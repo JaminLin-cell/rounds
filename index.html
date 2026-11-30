@@ -230,6 +230,25 @@ code{font-size:12px;background:var(--chip);padding:1px 4px;border-radius:4px}
 .wdsel button{border:1px solid var(--line);background:none;border-radius:6px;width:28px;height:28px;font-size:12px;padding:0}
 .wdsel button.on{background:var(--text);color:var(--bg);border-color:var(--text)}
 .warnbox{font-size:12px;color:var(--red);margin-top:4px}
+.mk.warn{color:var(--amber);border-color:var(--amber);font-weight:500;letter-spacing:0}
+.dxl{margin:6px 0 0;padding:0 0 0 16px;font-size:14px}
+.dxl li{margin:2px 0}
+.dxl li:first-child{list-style:none;margin-left:-16px;font-weight:500}
+.tl{list-style:none;margin:0;padding:0;font-size:14px}
+.tl li{display:flex;gap:8px;padding:4px 0;border-top:1px solid var(--line)}
+.tl li:first-child{border-top:0}
+.tl .d{flex:none;width:38px;font:600 12px ui-monospace,Menlo,monospace;color:var(--muted);padding-top:2px}
+.flags{border:1px solid var(--amber);border-radius:10px;padding:6px 10px;margin-bottom:8px;font-size:13px}
+.flags .fh{font-size:11px;color:var(--amber);margin-bottom:2px}
+.flags .fr{display:flex;gap:6px;align-items:flex-start;padding:2px 0}
+.flags .fr span{flex:1}
+.pend{color:var(--red)}
+.lbl2{font-size:11px;color:var(--muted);margin:10px 0 2px}
+.pl{margin:0;padding-left:18px;font-size:14px}
+.pl li{margin:2px 0}
+details.more{font-size:13px;margin:4px 0}
+details.more summary{color:var(--accent);cursor:pointer;padding:3px 0}
+pre.raw{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);border-radius:8px;padding:8px;margin:4px 0 0;max-height:50vh;overflow:auto}
 </style>
 </head>
 <body>
@@ -278,15 +297,16 @@ function undoAt(i){
 }
 
 // ---------- Claude ----------
-let _Anthropic;
+let _Anthropic, _client, _clientKey;
 async function askClaude(content, schema, system){
   const key = S.settings.apiKey;
   if(!key) throw new Error('請先到「設定」輸入 Claude API key');
   if(!_Anthropic) _Anthropic = (await import(SDK_URL)).default;
-  const client = new _Anthropic({apiKey:key, dangerouslyAllowBrowser:true});
+  if(!_client || _clientKey !== key){ _client = new _Anthropic({apiKey:key, dangerouslyAllowBrowser:true, maxRetries:4}); _clientKey = key; }
+  const client = _client;
   let res;
   try{ res = await client.beta.messages.create({
-    model: MODEL, max_tokens: 8000,
+    model: MODEL, max_tokens: 16000,
     betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
     system,
     output_config: {effort:'low', format:{type:'json_schema', schema}},
@@ -299,6 +319,7 @@ async function askClaude(content, schema, system){
     throw err;
   }
   if(res.stop_reason === 'refusal') throw new Error('Claude 無法處理這份內容');
+  if(res.stop_reason === 'max_tokens') throw new Error('內容太長，Claude 沒有整理完');
   return JSON.parse(res.content.filter(b => b.type === 'text').map(b => b.text).join(''));
 }
 async function fileToB64(file){
@@ -343,66 +364,123 @@ const IO_SYSTEM = `你負責從台灣長庚醫院 HIS「護理紀錄 I/O（攝�
 - d / e / n：白班、小夜、大夜的量（cc）。畫面若有三班統計就填，沒有就 null。
 - total：全天統計；沒有全天值但有三班時填三班加總。
 值為 0 的項目也要列出。date 為統計日期 YYYY-MM-DD，看不到則 null。不要推測看不清楚的數字。`;
+const STR = {type:'string'}, STRS = {type:'array', items:{type:'string'}};
 const ORG_SCHEMA = {
   type:'object', additionalProperties:false, required:['patients'],
   properties:{patients:{type:'array', items:{
     type:'object', additionalProperties:false,
-    required:['key','short','dx','opDate','sex','hx','ipsa','pv','mri','anti','exams','cultures','note'],
+    required:['key','short','dx','inferred','opDate','sex','hx','preEval','course','labs','diet','ivf','exams','cultures','pending','plan','flags','ipsa','pv','mri','anti','note'],
     properties:{
-      key:{type:'string'}, short:S_NULL, dx:S_NULL, opDate:S_NULL, sex:{type:['string','null'], enum:['M','F',null]},
-      hx:{type:'array', items:{type:'string'}}, ipsa:S_NULL, pv:S_NULL, mri:S_NULL,
-      anti:{type:'array', items:{type:'object', additionalProperties:false, required:['drug','holdDays'], properties:{drug:{type:'string'}, holdDays:N_NULL}}},
-      exams:{type:'array', items:{type:'object', additionalProperties:false, required:['text','date'], properties:{text:{type:'string'}, date:S_NULL}}},
-      cultures:{type:'array', items:{type:'object', additionalProperties:false, required:['site','org'], properties:{site:{type:'string'}, org:{type:'string'}}}},
+      key:STR, short:S_NULL, dx:S_NULL, inferred:{type:'boolean'}, opDate:S_NULL, sex:{type:['string','null'], enum:['M','F',null]},
+      hx:STRS, preEval:S_NULL,
+      course:{type:'array', items:{type:'object', additionalProperties:false, required:['date','text'], properties:{date:S_NULL, text:STR}}},
+      labs:{type:'array', items:{type:'object', additionalProperties:false, required:['date','item','value'], properties:{date:STR, item:{type:'string', enum:LAB_KEYS.map(k => k[0])}, value:{type:'number'}}}},
+      diet:S_NULL, ivf:S_NULL,
+      exams:{type:'array', items:{type:'object', additionalProperties:false, required:['text','date'], properties:{text:STR, date:S_NULL}}},
+      cultures:{type:'array', items:{type:'object', additionalProperties:false, required:['site','org'], properties:{site:STR, org:STR}}},
+      pending:STRS, plan:STRS, flags:STRS,
+      ipsa:S_NULL, pv:S_NULL, mri:S_NULL,
+      anti:{type:'array', items:{type:'object', additionalProperties:false, required:['drug','holdDays'], properties:{drug:STR, holdDays:N_NULL}}},
       note:S_NULL
     }
   }}}
 };
-const ORG_SYSTEM = `你幫一位台灣泌尿科住院醫師整理他自己打的病人重點筆記（中英夾雜）。把每位病人的文字分類到欄位，保留他原本的寫法，不要翻譯、不要改寫醫學內容、不要補充沒寫的資訊。
-- dx：這次住院的主問題，去掉開頭的 #、POD 數字與手術日期。
-- short：手機清單用的精簡版，最多約 20 個字元，格式「側別 + 疾病或術式 + 計數」，依病人來源：
-  手術：術式，例如 Lt RAPN、RARP、TURBT（POD 由 App 計算，不要寫進 short）
-  化療／標靶／免疫：癌別 · 療程 C#D#，例如 Bladder UC · GC C3D1、mCRPC · Docetaxel C2D1
-  急診感染：診斷 + Abx，例如 Lt APN urosepsis Abx（天數由 App 計算，寫 Abx 就好）
-  急診阻塞／出血：AUR · post Foley、Clot retention · CBI、Lt UV stone · s/p DJ 10/29
-  新診斷 staging：New Bladder UC · staging
-  他寫了「簡稱 | 完整診斷」時，簡稱就是 short。
-- opDate：手術日 YYYY-MM-DD。寫「POD n」就用今天日期減 n 天；寫「OP 11/5」就換算；沒寫就 null。
-- sex：文中寫 70F、M、F 等才填，否則 null。
-- hx：underlying disease，每個疾病一項；縮排的續行（s/p 治療經過）併入上一項。抗凝／抗血小板藥寫在對應疾病那一項裡（例如 CAD s/p PCI, on aspirin）。
-- ipsa / pv / mri：前列腺相關，沒有就 null；pv 只填數字。
-- anti：提到的抗凝血／抗血小板藥。holdDays 只有明確寫了停幾天才填，否則 null。
-- exams：已排定的檢查，一項一筆，text 保留原文（例如 Chest CT 11/2 10am），date 為 YYYY-MM-DD 或 null。
-- cultures：培養結果，例如 {site:"U/C", org:"E. coli"}。
-- note：其他無法分類的內容，保留原文換行；沒有就 null。
+const ORG_SYSTEM = `你幫一位台灣長庚醫院住院醫師把病人資料整理成查房摘要。每位病人的輸入有：
+1. 用藥清單：TeamPro 今日用藥，最可靠。
+2. 病程文字：可能是住院醫師自己打的 1–3 行重點；可能是從 HIS 複製的雜亂病歷（Course and treatment、Active problem、[ Underlying disease ]、SOAP、Plan、檢驗數值）；也可能完全沒有。
+病歷文字常有錯誤或過時，只當參考；和用藥清單衝突時以用藥清單為準。
+原則：保留醫學原文用詞與英文縮寫，不翻譯成中文，不補充沒寫的資訊，不給治療建議。寫得精簡，查房一眼看得懂。
+
+欄位：
+- short：清單第一層，最多約 40 字元，格式「疾病 · 術式或療程或目前重點」。手術日／POD 由 App 依 opDate 顯示，不要寫進 short。例如：
+  S7 HCC · Lap S7+S2 subseg
+  Pancreatic tail CA s/p Lap RAMPS
+  Gastric CA s/p Lap TG · jejunal stenosis
+  Pancreatic head CA · NALIRIFOX C2D6（化療寫 C#D#，D 從這個 cycle 第 1 天算到今天）
+  BTI/UTI · ERCP stents
+  Fever r/o BTI · Abx（使用抗生素中的感染寫 Abx 就好，天數由 App 計算）
+  泌尿科：Lt RAPN、Bladder UC · GC C3D1、Lt APN urosepsis Abx、AUR · post Foley、New Bladder UC · staging
+  住院醫師寫了「簡稱 | 完整診斷」時，簡稱就是 short。
+- dx：主診斷，可多行（用換行分隔）。第一行是這次住院的主問題，含分期、大小、已做或預定的手術與日期；其後幾行是重要細節（培養結果、術後併發症、腫瘤標記）。每行精簡，最多 5 行。去掉開頭的 #。
+- inferred：病程文字沒有可用的診斷、只能從用藥推測時為 true，並把推測寫進 dx（例如「肝移植術後？MMF + Prednisolone + Ganciclovir」）與 short（例如「s/p LT? · Zavicefta+Teico」）。其他情況 false。
+- opDate：這次住院的主要手術日 YYYY-MM-DD（已完成或已排定）。寫「POD n」就用今天減 n 天。沒有手術則 null。同一次住院先做的次要處置（例如 URS）寫進 course，不當 opDate。
+- hx：Underlying，每個疾病一項，相關治療併在同一項（例如「HCC pT2N0 s/p central hepatectomy 2025/2」「CAD s/p PCI, on aspirin」）。不要放這次住院的主診斷。
+- preEval：術前評估數值一行（ICG、volumetry、AFP、PIVKA-II、CEA、CA19-9、Thallium、cardiac echo…），沒有則 null。
+- course：這次住院的關鍵事件，依日期排序，每項 {date: YYYY-MM-DD 或 null, text}。只留：入院原因、手術與處置（ERCP、drainage、biopsy…）、轉入轉出 ICU、休克／插管／拔管、抗生素更換、管路放置與拔除、飲食進展、重要併發症、化療。同一天的事件合成一項，用 → 串接。不要列例行事項（follow up lab、EKG、CXR、monitor vital sign、chest care）。病程日期明顯筆誤時（例如寫在手術日之前的術後進展）用合理的日期，並在 flags 說明。
+- labs：病程文字裡出現的檢驗數值，每個數值一筆 {date, item, value}。單位換算：WBC 與 Plt 用 ×10³/µL（WBC:10900 → 10.9；PLT:72000 → 72；42K → 42），CRP 用 mg/dL。沒有日期的數值不要填。沒有就空陣列。
+- diet：目前飲食（NPO、Sip water、Clear liquid、PG1、Full liquid、Soft、Full、NJ feeding…），依病程最後的記載；不知道就 null。
+- ivf：目前點滴／營養，依用藥清單（TPN、SMOFlipid、Kabiven、NS、LR、D5S、B-fluid…），速度可參考病程，例如「TPN 60 mL/hr + SMOFlipid」；沒有則 null。抗生素不要寫在這裡（App 會從用藥清單計算）。
+- exams：已排定、尚未做的檢查或處置 {text, date}，例如 {text:"EUS biopsy", date:"2026-12-04"}；日期不知道就 null。
+- cultures：已有結果的培養 {site, org}，例如 {site:"B/C", org:"KP (CR), Enterococcus"}。
+- pending：還沒有結果、需要追的項目，例如「Ascites/C 11/27」「CVC tip/C 11/30」「ICG 結果」「病理報告」。
+- plan：今日 plan，精簡條列；排除例行事項（monitor vital sign、record I/O、check lab regularly）。
+- flags：需要醫師確認的地方，每項一句中文。只列：(a) 病程寫的藥物或處置和用藥清單不符，例如「病程寫加 Teicoplanin，用藥清單是 Tigecycline」；(b) 明顯的日期筆誤；(c) 危險異常值但 plan 沒有處理，例如「11/30 Hb 6.9、PLT 42k，plan 未提輸血」；(d) 病史和用藥矛盾，例如「病史寫 denied HTN，但用藥有 Exforge HCT」。沒有就空陣列，不要為了列而列。
+- sex：文中明寫 M／F（例如 70F）才填，否則 null。
+- ipsa、pv、mri：前列腺相關，沒有就 null；pv 只填數字。
+- anti：病程提到或用藥清單中的抗凝血／抗血小板藥；holdDays 只有明寫停幾天才填，否則 null。
+- note：住院醫師自己打、但無法歸類的重要內容，保留原文；HIS 病歷通常是 null。
 key 照輸入原樣回傳。`;
-async function organizeNotes(items){
-  const payload = `今天是 ${today()}。\n\n` + items.map(i => `=== key: ${i.key} ===\n${i.text}`).join('\n\n');
-  const res = await askClaude([{type:'text', text:payload}], ORG_SCHEMA, ORG_SYSTEM);
-  const out = {};
-  for(const r of res.patients || []){
-    const o = {};
-    for(const k of ['short','dx','opDate','ipsa','pv','mri','note','sex']) if(has(r[k])) o[k] = String(r[k]).trim();
-    if(o.dx) o.dx = stripHash(o.dx);
-    if(o.short) o.short = stripHash(o.short);
-    if(o.opDate && !/^\d{4}-\d{2}-\d{2}$/.test(o.opDate)) delete o.opDate;
-    if(r.hx && r.hx.length) o.hx = r.hx.map(s => s.trim()).filter(Boolean);
-    o.anti = (r.anti || []).map(a => ({drug:a.drug, holdDays:a.holdDays}));
-    o.exams = (r.exams || []).map(e => ({id:uid(), text:e.text, date:e.date}));
-    o.cultures = r.cultures || [];
-    const cyc = parseCycle(o.short || o.dx, today()); if(cyc) o.cycle = cyc;
-    out[r.key] = o;
-  }
-  return out;
+// One patient's block for Claude: who, today's meds (the reliable part), then the notes as pasted.
+function orgBlock(i){
+  const lines = [`=== key: ${i.key} ===`];
+  if(i.head) lines.push('基本資料：' + i.head);
+  if(i.meds) lines.push('用藥清單：', ...(i.meds.length ? i.meds.map(m => `${m.n} ${m.d} ${m.f}${m.own ? '（自備）' : ''}`.trim()) : ['（無）']));
+  lines.push('病程文字：', i.text && i.text.trim() ? i.text : '（沒有病程文字）');
+  return lines.join('\n');
 }
-// Claude when a key is set, otherwise the built-in rules.
-async function organize(items){
-  if(S.settings.apiKey){
-    try{ return {info: await organizeNotes(items), by:'claude'}; }
-    catch(err){ const info = {}; for(const i of items) info[i.key] = parseNotes(i.text.split('\n'), today()); return {info, by:'rules', err:err.message}; }
+function normalizeOrg(r){
+  const o = {};
+  for(const k of ['short','dx','opDate','ipsa','pv','mri','note','sex','preEval','diet','ivf']) if(has(r[k])) o[k] = String(r[k]).trim();
+  if(o.dx) o.dx = o.dx.split('\n').map(stripHash).map(s => s.trim()).filter(Boolean).join('\n');
+  if(o.short) o.short = stripHash(o.short);
+  if(o.opDate && !/^\d{4}-\d{2}-\d{2}$/.test(o.opDate)) delete o.opDate;
+  if(r.hx && r.hx.length) o.hx = r.hx.map(s => s.trim()).filter(Boolean);
+  o.inferred = !!r.inferred;
+  o.course = (r.course || []).filter(c => c.text && c.text.trim()).map(c => ({d: /^\d{4}-\d{2}-\d{2}$/.test(c.date || '') ? c.date : null, t:c.text.trim()}));
+  o.labs = {};
+  for(const l of r.labs || []){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(l.date) || !LAB_KEYS.some(k => k[0] === l.item) || !isFinite(l.value)) continue;
+    (o.labs[l.date] = o.labs[l.date] || {})[l.item] = l.value;
   }
-  const info = {}; for(const i of items) info[i.key] = parseNotes(i.text.split('\n'), today());
-  return {info, by:'rules'};
+  for(const k of ['pending','plan','flags']) o[k] = (r[k] || []).map(s => s.trim()).filter(Boolean);
+  o.anti = (r.anti || []).map(a => ({drug:a.drug, holdDays:a.holdDays}));
+  o.exams = (r.exams || []).map(e => ({id:uid(), text:e.text, date: /^\d{4}-\d{2}-\d{2}$/.test(e.date || '') ? e.date : null}));
+  o.cultures = r.cultures || [];
+  const cyc = parseCycle(o.short || o.dx, today()); if(cyc) o.cycle = cyc;
+  return o;
+}
+// A few patients per request, a few requests at a time; a failed batch falls back to the rules for its patients.
+const ORG_BATCH = 3, ORG_PARALLEL = 3;
+async function organizeNotes(items, onProgress){
+  const batches = [];
+  for(let i = 0; i < items.length; i += ORG_BATCH) batches.push(items.slice(i, i + ORG_BATCH));
+  const out = {}, errors = [];
+  let done = 0, next = 0;
+  const worker = async () => {
+    while(next < batches.length){
+      const b = batches[next++];
+      try{
+        const payload = `今天是 ${today()}。\n\n` + b.map(orgBlock).join('\n\n');
+        const res = await askClaude([{type:'text', text:payload}], ORG_SCHEMA, ORG_SYSTEM);
+        for(const r of res.patients || []) if(b.some(i => i.key === r.key)) out[r.key] = normalizeOrg(r);
+      }catch(err){ errors.push(err.message); if(/API key|餘額/.test(err.message)) throw err; }
+      done += b.length; onProgress && onProgress(done, items.length);
+    }
+  };
+  await Promise.all(Array.from({length:Math.min(ORG_PARALLEL, batches.length)}, worker));
+  const missing = items.filter(i => !out[i.key]);
+  if(missing.length && !Object.keys(out).length) throw new Error(errors[0] || 'Claude 沒有回傳結果');
+  return {out, missing, err:errors[0]};
+}
+const ruleInfo = i => parseNotes(String(i.text || '').split('\n'), today());
+// Claude when a key is set, otherwise the built-in rules (also for any patient Claude couldn't do).
+async function organize(items, onProgress){
+  const rules = list => Object.fromEntries(list.map(i => [i.key, ruleInfo(i)]));
+  if(!S.settings.apiKey) return {info:rules(items), by:'rules'};
+  try{
+    const r = await organizeNotes(items, onProgress);
+    return {info:{...rules(r.missing), ...r.out}, by:'claude', failed:r.missing.map(i => i.key), err:r.err};
+  }catch(err){ return {info:rules(items), by:'rules', err:err.message}; }
 }
 // Supplement: add to what is there instead of replacing Hx.
 function mergeInfo(p, info){
@@ -533,6 +611,10 @@ function remindersHtml(d){
   const rows = [];
   for(const {p, x} of remindersOn(d)) rows.push(`<div class="r ${x.due<d?'late':''}" data-go="${p.mrn}"><span class="b">${esc(bedShort(p.bed))}</span><span>${esc(p.name)} · ${esc(x.kind === 'lab' ? '看 Lab' : x.t)}${x.due<d?` <span class="small">${md(x.due)}</span>`:''}</span></div>`);
   if(d === t){
+    for(const p of patientsOn(t, S.settings.filter || '')){
+      const pc = pendingCultures(p);
+      if(pc.length) rows.push(`<div class="r" data-go="${p.mrn}"><span class="b">${esc(bedShort(p.bed))}</span><span>${esc(p.name)} · 追 ${esc(pc.join('、'))}</span></div>`);
+    }
     for(const s of Object.values(S.surgeries)){
       if(s.cancelled || s.date < t) continue;
       const st = surgState(s);
@@ -625,9 +707,14 @@ const CARD_RENDER = {
     const pod = podLabel(p.opDate, d);
     const hd = p.adm ? dayDiff(p.adm, d) + 1 : '';
     const lines = hxLines(p);
+    const short = displayShort(p, d);
+    const dxl = String(p.dx || '').split('\n').map(s => s.trim()).filter(Boolean);
+    const multi = dxl.length > 1 || (dxl.length === 1 && short && dxl[0] !== p.short);
     return `<div class="card">
-      <h2>主診斷<span class="sp"></span><button data-act="editdx">編輯</button></h2>
-      <div class="big">${esc(displayShort(p, d) && p.dx && p.dx !== p.short ? p.dx : displayShort(p, d)) || '<span class="faint" style="font-weight:400">尚未填寫</span>'}${pod ? ` <span style="color:var(--accent)">${pod}</span>` : ''}</div>
+      <h2>主診斷${p.inferred ? '<span class="mk warn">從用藥推測</span>' : ''}<span class="sp"></span><button data-act="editdx">編輯</button></h2>
+      <div class="big">${esc(short || dxl[0] || '') || '<span class="faint" style="font-weight:400">尚未填寫</span>'}${pod ? ` <span style="color:var(--accent)">${pod}</span>` : ''}</div>
+      ${multi ? `<ul class="dxl">${dxl.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
+      ${p.preEval ? `<div class="kv"><span><b>術前</b>${esc(p.preEval)}</span></div>` : ''}
       <div class="idline">#${esc(p.mrn.startsWith('tmp-') ? '無病歷號' : p.mrn)}${has(p.age)?` · ${esc(p.age)}`:''}
         <span class="sexsw"><button data-sex="M" class="${p.sex==='M'?'on':''}">M</button><button data-sex="F" class="${p.sex==='F'?'on':''}">F</button></span></div>
       ${lines.length ? `<ul class="hx">${lines.map(l => `<li>${esc(l.text)}${l.tag?`<span class="tag">${esc(l.tag)}</span>`:''}</li>`).join('')}</ul>` : ''}
@@ -636,6 +723,21 @@ const CARD_RENDER = {
       ${p.note ? `<div class="kv"><span style="white-space:pre-line">${esc(p.note)}</span></div>` : ''}
       <div class="kv small muted" style="margin-top:8px">${isPending(p) ? `預約入院 ${md(p.plannedAdm)}` : (p.adm ? `入院 ${md(p.adm)}（HD${hd}）` : '')}${p.bedChangedOn===today()&&p.prevBed?` · <span style="color:var(--amber)">原床 ${esc(bedShort(p.prevBed))}</span>`:''}${p.mbd?` · MBD ${md(p.mbd)}`:''}${p.rtc?` · RTC ${md(p.rtc)}`:''}${p.dischargedOn ? ` · 出院 ${md(p.dischargedOn)}` : ''}</div>
       ${(p.history||[]).length ? `<div class="kv small muted">${p.history.map(h => `前次住院 ${md(h.adm)}${h.dischargedOn?`–${md(h.dischargedOn)}`:''}${h.dx?`：${esc(h.dx)}`:''}`).join('<br>')}</div>` : ''}
+    </div>`;
+  },
+  course(p, d){
+    const c = p.course || [], plan = p.plan || [], pend = p.pending || [], flags = p.flags || [];
+    if(!c.length && !plan.length && !pend.length && !flags.length && !p.rawNote) return '';
+    const SHOW = 6;
+    const li = x => `<li><span class="d">${x.d ? md(x.d) : ''}</span><span>${esc(x.t)}</span></li>`;
+    const older = c.slice(0, Math.max(0, c.length - SHOW)), recent = c.slice(-SHOW);
+    return `<div class="card"><h2>病程<span class="sp"></span><button data-act="editcourse">編輯</button></h2>
+      ${flags.length ? `<div class="flags"><div class="fh">需確認（以用藥清單為準）</div>${flags.map((f,i) => `<div class="fr"><span>${esc(f)}</span><button class="xbtn" data-delflag="${i}">×</button></div>`).join('')}</div>` : ''}
+      ${older.length ? `<details class="more"><summary>較早 ${older.length} 項</summary><ul class="tl">${older.map(li).join('')}</ul></details>` : ''}
+      ${recent.length ? `<ul class="tl">${recent.map(li).join('')}</ul>` : '<div class="faint small">沒有病程記錄</div>'}
+      ${pend.length ? `<div class="kv"><span><b>Pending</b><span class="pend">${esc(pend.join(' · '))}</span></span></div>` : ''}
+      ${plan.length ? `<div class="lbl2">Plan</div><ul class="pl">${plan.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${p.rawNote ? `<details class="more"><summary>原始病程（HIS）</summary><pre class="raw">${esc(p.rawNote)}</pre></details>` : ''}
     </div>`;
   },
   status(p, d){
@@ -788,7 +890,7 @@ function placeOrder(p, kind, data, extra){
 }
 
 function detailClick(e, p){
-  const el = e.target.closest('[data-act],[data-ocat],[data-o],[data-ivft],[data-labset],[data-examt],[data-part],[data-contrast],[data-examself],[data-drugself],[data-dcmeds],[data-sex],[data-delexam],[data-chk],[data-iodate],[data-labedit]');
+  const el = e.target.closest('[data-act],[data-ocat],[data-o],[data-ivft],[data-labset],[data-examt],[data-part],[data-contrast],[data-examself],[data-drugself],[data-dcmeds],[data-sex],[data-delexam],[data-chk],[data-iodate],[data-labedit],[data-delflag]');
   if(!el) return;
   const u = orderUI, ds = el.dataset;
   const panelVal = sel => { const x = document.querySelector(sel); return x ? x.value.trim() : ''; };
@@ -796,6 +898,7 @@ function detailClick(e, p){
   if(ds.act){
     const a = ds.act;
     if(a === 'editdx') editPatient(p);
+    if(a === 'editcourse') courseSheet(p);
     if(a === 'paste') pastePatient(p);
     if(a === 'lab') labForm(p, today());
     if(a === 'labhist') labHistory(p);
@@ -814,6 +917,7 @@ function detailClick(e, p){
     return;
   }
   if(ds.sex !== undefined){ p.sex = p.sex === ds.sex ? '' : ds.sex; save(); render(); return; }
+  if(ds.delflag !== undefined){ act('已移除這項確認', () => p.flags.splice(+ds.delflag, 1)); return; }
   if(ds.delexam){ act('已移除檢查', () => { p.status.exams = p.status.exams.filter(x => x.id !== ds.delexam); }); return; }
   if(ds.chk){ const [sid, cid] = ds.chk.split(':'); const s = S.surgeries[sid]; if(s){ s.checks = s.checks || {}; s.checks[cid] = el.checked ? today() : null; save(); render(); } return; }
   if(ds.iodate !== undefined){ if(ds.iodate){ u.ioDate = ds.iodate; render(); } return; }
@@ -877,7 +981,7 @@ function editPatient(p){
       <div class="row2" style="margin-top:6px"><button type="button" class="btn sec sm" data-org>整理</button></div>
       <div class="small muted" data-status style="margin-top:4px"></div>
       <label class="f">清單顯示（簡短）</label><input class="t" name="short" value="${esc(v.short)}" placeholder="Lt RAPN、Lt APN urosepsis Abx、Bladder UC · GC C3D1">
-      <label class="f">完整主診斷</label><input class="t" name="dx" value="${esc(v.dx)}">
+      <label class="f">完整主診斷（可多行，第一行是主問題）</label><textarea class="t" name="dx" rows="3">${esc(v.dx)}</textarea>
       <label class="f">手術日：可輸入 POD1、11/5、今天、昨天</label><input class="t" name="op" value="${esc(v.opDate ? md(v.opDate) : '')}" autocomplete="off">
       <div class="hint" data-ophint></div>
       <label class="f">Underlying（一行一項，抗凝藥寫在該項裡）</label><textarea class="t" name="hx" rows="3">${esc(v.hx)}</textarea>
@@ -935,9 +1039,12 @@ function editPatient(p){
             else Object.assign(q, {planned:false, adm:q.adm || start, dischargedOn:null});
             linkSurgery(q);
           }
+          const before = isNew ? null : JSON.parse(JSON.stringify(q));
           for(const k of ['bed','name','attending','short','dx','hx','ipsa','pv','mri','note']) q[k] = g(k);
+          q.dx = q.dx.split('\n').map(s => stripHash(s).trim()).filter(Boolean).join('\n');
           q.opDate = opDate;
-          q.short = stripHash(q.short || q.dx); q.dx = stripHash(q.dx);
+          q.short = stripHash(q.short || firstLine(q.dx));
+          if(before) lockEdited(q, before);
           const cyc = parseCycle(q.short, base); q.cycle = cyc || null;
           q.anti = g('anti') ? g('anti').split(/[,，、]/).map(s => s.trim()).filter(Boolean).map(s => { const m = s.match(/^(.*?)\s*(\d+)\s*天?$/); return m ? {drug:m[1], holdDays:+m[2]} : {drug:s, holdDays:null}; }) : [];
           const extra = fillInfo.extra; if(extra){ if(extra.sex) q.sex = extra.sex; applyInfo(q, {exams:extra.exams, cultures:extra.cultures}); }
@@ -972,6 +1079,34 @@ function pastePatient(p){
       apply.onclick = () => { close(); act('已補充資料', () => mergeInfo(p, result)); };
     });
 }
+// Edit the course timeline, plan, pending items and pre-op values; edited parts are kept on later imports.
+function courseSheet(p){
+  sheet(`<h3>編輯病程<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+    <form data-f>
+      <label class="f">病程（一行一項，開頭寫日期，例如 11/12 septic shock → CVC + Levophed）</label>
+      <textarea class="t" name="course" rows="8">${esc(courseToText(p.course))}</textarea>
+      <label class="f">Plan（一行一項）</label><textarea class="t" name="plan" rows="4">${esc((p.plan || []).join('\n'))}</textarea>
+      <label class="f">Pending（一行一項，culture 會出現在首頁提醒）</label><textarea class="t" name="pending" rows="2">${esc((p.pending || []).join('\n'))}</textarea>
+      <label class="f">術前評估</label><input class="t" name="preEval" value="${esc(p.preEval)}">
+      <div class="small muted" style="margin-top:6px">改過的欄位，之後匯入 TeamPro 不會覆蓋；清空欄位就恢復自動更新。${(p.locked || []).length ? `<br>目前鎖定：${esc(p.locked.join('、'))}` : ''}</div>
+      <div class="row2"><button class="btn">儲存</button></div>
+    </form>`, (el, close) => {
+      const form = el.querySelector('[data-f]');
+      form.onsubmit = e => {
+        e.preventDefault();
+        const lines = k => form[k].value.split('\n').map(s => s.replace(BULLET, '').trim()).filter(Boolean);
+        close();
+        act('已儲存病程', () => {
+          const before = JSON.parse(JSON.stringify(p));
+          p.course = textToCourse(form.course.value, selDate);
+          p.plan = lines('plan');
+          p.pending = lines('pending');
+          p.preEval = form.preEval.value.trim();
+          lockEdited(p, before);
+        });
+      };
+    });
+}
 function infoSummary(i){
   const rows = [];
   if(i.short || i.dx) rows.push(['主診斷', (i.short && i.dx && i.short !== i.dx ? `${i.short}（${i.dx}）` : i.short || i.dx) + (i.opDate ? ` · 手術 ${md(i.opDate)}` : '')]);
@@ -981,6 +1116,8 @@ function infoSummary(i){
   if(i.anti && i.anti.length) rows.push(['抗凝', i.anti.map(a => a.drug + (a.holdDays ? ` 停 ${a.holdDays} 天` : '')).join('、')]);
   if(i.exams && i.exams.length) rows.push(['檢查', i.exams.map(e => e.text).join('；')]);
   if(i.cultures && i.cultures.length) rows.push(['Culture', i.cultures.map(c => `${c.site}: ${c.org}`).join('；')]);
+  if(i.course && i.course.length) rows.push(['病程', i.course.map(c => (c.d ? md(c.d) + ' ' : '') + c.t).join('；')]);
+  if(i.plan && i.plan.length) rows.push(['Plan', i.plan.join('；')]);
   if(i.note) rows.push(['備註', i.note]);
   return rows.map(([k,v]) => `<div><span class="muted">${k}</span> ${esc(v)}</div>`).join('');
 }
@@ -1360,10 +1497,12 @@ function viewImport(){
     <div class="wrap">${mode === 'teampro' ? `
     <label class="f">貼上 TeamPro 傳來的文字。每位主治前放一行代號（例如 MA1234）；每一段都視為該主治的<b>完整名單</b>。</label>
     <textarea class="paste" id="paste" placeholder="MA1234&#10;病歷號:6012345 姓名:… 年齡:60   S99Z9999A 入院日期:2026/11/03&#10;Lt RAPN POD2&#10;F, Hx: DM, CAD s/p PCI on aspirin&#10;Repaglinide 1mg/tab   1PC TID&#10;…"></textarea>
-    <div class="row2"><button class="btn sec" id="clip">從剪貼簿貼上</button><button class="btn" id="parse">解析</button></div>
+    <div class="row2"><label class="btn sec" style="text-align:center">選擇 txt 檔<input type="file" accept=".txt,text/plain" hidden id="txtfile"></label><button class="btn sec" id="clip">從剪貼簿貼上</button><button class="btn" id="parse">解析</button></div>
     <div id="preview"></div>
     <details class="card small" style="margin-top:14px"><summary class="muted">傳給 App 前怎麼整理 TeamPro 文字</summary>
       <div style="margin-top:8px;line-height:1.7">
+      <b>病房 patient list（txt 檔）</b>：直接選檔即可。檔名有主治代號（例如 <code>MA4770 Patient list.txt</code>）會自動當成該主治的完整名單。藥後面從 HIS 複製的病程（Course and treatment、Active problem、SOAP…）會由 Claude 整理成主診斷、病程、Plan；下午再匯入時，病程沒變的病人不會重新整理（不另外花費）。<br>
+      你在病人頁手動改過的主診斷、病程、Plan，之後匯入不會被覆蓋。<br><br>
       <b>每位病人只在第一次出現那天整理一次</b>，之後 POD、Abx 天數、C#D# 都自動算。<br>
       在病人那一行和第一個藥之間打 1–3 行：<br>
       第 1 行 主診斷：<code>Lt RAPN POD2</code>、<code>Bladder UC · GC C3D1</code>、<code>Lt APN urosepsis Abx</code>、<code>AUR · post Foley</code>、<code>New Bladder UC · staging</code><br>
@@ -1379,20 +1518,46 @@ function viewImport(){
   if(mode === 'teampro'){
     $('#clip').onclick = async () => { try{ $('#paste').value = await navigator.clipboard.readText(); }catch(e){ toast('無法讀取剪貼簿，請長按文字框貼上'); } };
     $('#parse').onclick = parseTeamProUI;
+    $('#txtfile').onchange = async e => {
+      const f = e.target.files[0]; if(!f) return;
+      let text = await f.text();
+      if(!/病歷號/.test(text)){ try{ const t2 = new TextDecoder('big5').decode(await f.arrayBuffer()); if(/病歷號/.test(t2)) text = t2; }catch(err){} }
+      const att = attFromName(f.name);
+      const hasAtt = text.split(/\r?\n/).some(l => ATT_LINE.test(l.trim()));
+      $('#paste').value = (att && !hasAtt ? att + '\n' : '') + text;
+      e.target.value = '';
+      parseTeamProUI();
+    };
   } else $('#suppparse').onclick = parseSuppUI;
 }
 async function parseTeamProUI(){
   const parsed = parseTeamPro($('#paste').value);
   const prev = $('#preview');
   if(!parsed.pts.length && !parsed.pres.length){ prev.innerHTML = '<div class="card">找不到病人資料。請確認每位病人的第一行是「病歷號:… 姓名:… 年齡:… 床號 入院日期:…」。</div>'; return; }
-  const withNotes = [...parsed.pts, ...parsed.pres].filter(q => noteText(q));
+  // Summarise only what changed: new stays, notes that differ from the last import, and
+  // patients with no notes and no dx yet (Claude infers from the meds).
+  const all = [...parsed.pts, ...parsed.pres];
+  for(const q of all){ q.rawNote = noteText(q); q.noteHash = hashStr(q.rawNote); }
+  const need = all.filter(q => {
+    const p = S.patients[q.mrn];
+    if(!p || isReadmit(p, q) || (isPending(p) && q.adm)) return !!q.rawNote || !!S.settings.apiKey;
+    if(q.rawNote) return p.noteHash !== q.noteHash;
+    return !!S.settings.apiKey && !(p.dx || p.short);
+  });
+  const same = all.filter(q => !need.includes(q) && q.rawNote);
+  for(const q of all) if(!need.includes(q)) q.info = {};
   let orgNote = '';
-  if(withNotes.length && S.settings.apiKey){
-    prev.innerHTML = `<div class="card small muted"><span class="spin"></span> Claude 正在整理 ${withNotes.length} 位病人的重點…</div>`;
-    const r = await organize(withNotes.map(q => ({key:q.mrn, text:noteText(q)})));
-    if(r.by === 'claude'){ for(const q of withNotes) if(r.info[q.mrn]) q.info = r.info[q.mrn]; orgNote = `<li>Claude 已整理 ${withNotes.length} 位病人的重點</li>`; }
-    else orgNote = `<li class="faint">Claude 整理失敗，改用基本規則（${esc(r.err)}）</li>`;
-  }
+  if(need.length){
+    if(S.settings.apiKey) prev.innerHTML = `<div class="card small muted"><span class="spin"></span> Claude 正在整理 <span id="orgn">0</span>/${need.length} 位病人…</div>`;
+    const r = await organize(need.map(q => ({key:q.mrn, text:q.rawNote, meds:q.meds, head:[q.name, has(q.age) ? q.age + ' 歲' : '', q.adm ? `入院 ${q.adm}（HD${dayDiff(q.adm, today()) + 1}）` : '', q.bed || ''].filter(Boolean).join(' · ')})),
+      (n) => { const x = document.getElementById('orgn'); if(x) x.textContent = n; });
+    for(const q of need) if(r.info[q.mrn]) q.info = {...r.info[q.mrn], full: r.info[q.mrn].full || (r.by === 'claude' && !(r.failed || []).includes(q.mrn))};
+    const failed = r.failed || [];
+    if(r.by === 'claude') orgNote = `<li>Claude 已整理 ${need.length - failed.length} 位${same.length ? `（病程沒變的 ${same.length} 位沿用上次整理）` : ''}</li>` +
+      (failed.length ? `<li style="color:var(--amber)">${failed.length} 位整理失敗，先用基本規則：${esc(failed.map(k => (all.find(q => q.mrn === k) || {}).name || k).join('、'))}（${esc(r.err || '')}）</li>` : '');
+    else if(r.err) orgNote = `<li class="faint">Claude 整理失敗，改用基本規則（${esc(r.err)}）</li>`;
+    else if(need.some(q => q.rawNote && q.rawNote.length > 300)) orgNote = '<li class="faint">尚未設定 API key：病程只用基本規則粗略整理</li>';
+  } else if(same.length) orgNote = `<li>病程都沒變，沿用上次整理</li>`;
   const plan = planImport(parsed);
   pendingImport = parsed;
   const medChanged = parsed.pts.filter(q => { const p = S.patients[q.mrn]; if(!p || isReadmit(p, q)) return false; const base = p.medsDate && p.medsDate !== today() ? p.meds : p.medsPrev; return base && medDiffCount({medDiff:diffMeds(base, q.meds)}); });

@@ -37,7 +37,7 @@ const DEFAULT_CHECKLIST = [
   {id:'call', label:'已聯絡病人報到', when:'outpatient'}
 ];
 const PREOP_DAYS = 3;               // every checklist item is due 3 days before surgery
-const CARDS = [['dx','主診斷'],['status','Current status'],['preop','術前準備'],['io','I/O'],['labs','Lab'],['orders','Order'],['meds','用藥']];
+const CARDS = [['dx','主診斷'],['course','病程'],['status','Current status'],['preop','術前準備'],['io','I/O'],['labs','Lab'],['orders','Order'],['meds','用藥']];
 const ABX_RE = /cef|ceph|penem|piperacillin|tazobactam|tazocin|betamycin|ampicillin|amoxicillin|sulbactam|unasyn|augmentin|curam|oxacillin|penicillin|vancomycin|teicoplanin|floxacin|metronidazole|gentamicin|amikacin|colistin|cycline|clindamycin|baktar|sulfamethoxazole|trimethoprim|fluconazole|micafungin|anidulafungin|voriconazole|isavuconazole|nitrofurantoin|fosfomycin|linezolid|daptomycin|azithromycin|clarithromycin|flomoxef|cefa/i;
 // Typical pre-op hold days (reference only; follow attending / anesthesia instructions)
 const ANTI = [
@@ -61,9 +61,13 @@ const ym = s => s.slice(0,7);
 const uid = () => Math.random().toString(36).slice(2,10);
 const has = v => v !== null && v !== undefined && v !== '';
 const stripHash = s => String(s||'').replace(/^\s*#\s*/, '');
+// S03F0321A -> 3F21A, S10G1072A -> 10G72A (wing letter kept), S05F2599 -> 5F2599 (bed number doesn't repeat the floor)
 function bedShort(b){
-  const m = String(b||'').match(/^[A-Z]*0*(\d+)F\d{2}(\d{2}[A-Z]?)$/i);
-  return m ? `${m[1]}F${m[2]}` : (b||'');
+  const m = String(b||'').match(/^[A-Z]*?0*(\d+)([A-Z])(\d{4})([A-Z]?)$/i);
+  if(!m) return b || '';
+  const [, fl, wing, num, suf] = m;
+  const bed = num.slice(0,2) === pad(fl) ? num.slice(2) : num;
+  return `${fl}${wing.toUpperCase()}${bed}${suf.toUpperCase()}`;
 }
 function mdToYmd(mo, d, ref){
   const y = +ref.slice(0,4);
@@ -110,6 +114,7 @@ function migrate(s){
   s.attendings = s.attendings || [];
   s.months = s.months || {};
   s.settings = {...base.settings, ...(s.settings || {})};
+  if(!s.settings.layout.includes('course')){ const i = s.settings.layout.indexOf('dx'); s.settings.layout.splice(i < 0 ? 0 : i + 1, 0, 'course'); }
   for(const c of CARDS) if(!s.settings.layout.includes(c[0])) s.settings.layout.push(c[0]);
   for(const p of Object.values(s.patients)){
     if(p.active === false && !p.dischargedOn && !p.planned) p.dischargedOn = p.lastSeen || today();
@@ -118,6 +123,7 @@ function migrate(s){
     p.short = stripHash(p.short); p.dx = stripHash(p.dx);
     p.status = {...emptyStatus(), ...(p.status || {})};
     p.todos = p.todos || []; p.labs = p.labs || {}; p.io = p.io || {}; p.meds = p.meds || []; p.abx = p.abx || {}; p.history = p.history || [];
+    p.course = p.course || []; p.plan = p.plan || []; p.flags = p.flags || []; p.pending = p.pending || []; p.locked = p.locked || [];
     for(const d of Object.keys(p.io)){
       for(const it of p.io[d].items || []) if(!it.cat){ it.cat = guessCat(it.name); if(has(it.value) && !has(it.total)) it.total = it.value; delete it.value; }
     }
@@ -134,7 +140,7 @@ function saveState(){
   if(NO_SAVE) return true;
   try{ localStorage.setItem(KEY, JSON.stringify(S)); return true; }catch(e){ return false; }
 }
-function newPatient(mrn){ return {mrn, labs:{}, io:{}, todos:[], abx:{}, meds:[], history:[], status:emptyStatus()}; }
+function newPatient(mrn){ return {mrn, labs:{}, io:{}, todos:[], abx:{}, meds:[], history:[], status:emptyStatus(), course:[], plan:[], flags:[], pending:[], locked:[]}; }
 
 // ---------- list membership by date ----------
 const isPending = p => !!(p.planned && !p.adm);   // pre-admission, not yet seen in TeamPro
@@ -164,7 +170,7 @@ function displayShort(p, d){
 
 // ---------- TeamPro parsing ----------
 const HEAD = /病歷號[:：]\s*(\d+)\s+姓名[:：]\s*(\S+)\s+年齡[:：]\s*(\d+)\s+(\S+)\s+入院日期[:：]\s*(\d{4})\/(\d{1,2})\/(\d{1,2})/;
-const MED = /^(.+?)\s+([\d.\/]+)\s*(PC|MG|GT|BT|PU|PK|ML|UN|IU|U|G|GM|MCG|CC|AMP|VI|TAB|CAP|SUP|PUFF|DROP)\s+([A-Z0-9]+)\s*$/i;
+const MED = /^(.+?)\s+([\d.\/]+)\s*(PC|MG|GT|BT|PU|PK|ML|UN|IU|U|G|GM|MCG|CC|AMP|VI|TAB|CAP|SUP|PUFF|DROP|QS|SP|BAG|BOT|KIT|SET|TUBE|PACK)\s+([A-Z0-9]+)\s*$/i;
 const ATT_LINE = /^([A-Z]{1,3}\d{3,5})$/i;        // attending code on its own line, e.g. MA1234
 const PRE_HEAD = /^病歷號[:：]\s*(\d+)\s*(.*)$/;     // pre-admission entry: 病歷號 without bed/admission date
 const HX_HEAD = /^(underlying(?:\s+(?:hx|disease|history))?|hx|u\/d|past\s+(?:medical\s+)?history|pmh|病史)\s*[:：]?\s*(.*)$/i;
@@ -218,7 +224,50 @@ function parseCycle(s, ref){
 
 // Free-text lines typed under a patient: dx, sex, Hx block, iPSA/PV/MRI, exams, cultures, notes.
 // Offline fallback; with an API key Claude sorts the text instead (organizeNotes in index.html).
+const HIS_MARK = /^\s*(course and treatment|active problems?|\[\s*underlying|underlying disease|plan\s*[:：]|[AＡPＰ]\s*[:：]|assessment|ph\s*[:：]|＜chronic)/im;
+const ROUTINE = /monitor (the )?vital|record i\/o|check lab|measurable goal|follow up (lab|ekg|cxr|chest x-ray)/i;
+// HIS-copied progress notes (Course and treatment / Active problem / [ Underlying disease ] / SOAP / Plan).
+// Offline fallback only — Claude produces the real summary.
+function parseHisNote(rawLines, ref){
+  const o = {full:true, dx:'', hx:[], course:[], plan:[], anti:findAnti(rawLines.join('\n'))};
+  const dxLines = [];
+  let sec = 'course';
+  const add = (arr, l) => { l = l.replace(BULLET, '').trim(); if(l) arr.push(l); };
+  for(const raw of rawLines){
+    const l = raw.trim(); if(!l) continue;
+    let m;
+    if(/^course and treatment/i.test(l)){ sec = 'course'; continue; }
+    if((m = l.match(/^(active problems?|assessment|[AＡ])\s*[:：]?\s*(.*)$/i)) && /^(active|assess|[AＡ]\s*[:：])/i.test(l)){ sec = 'dx'; if(m[2]) add(dxLines, m[2]); continue; }
+    if(/^(\[\s*underlying[^\]]*\]|underlying disease|ph\s*[:：]|＜chronic problems＞)/i.test(l)){ sec = 'hx'; const r = l.replace(/^(\[[^\]]*\]|underlying disease\s*[:：]?|ph\s*[:：]|＜chronic problems＞)/i, '').trim(); if(r) add(o.hx, r); continue; }
+    if(/^(plan|[PＰ])\s*[:：]/i.test(l)){ sec = 'plan'; continue; }
+    if(/^[SO]\s*[:：]/.test(l)){ sec = 'skip'; continue; }
+    if(sec === 'skip') continue;
+    if(sec === 'course'){
+      if((m = l.match(/^(\d{1,2})\/(\d{1,2})\s*(.*)$/))) o.course.push({d:mdToYmd(m[1], m[2], ref), t:m[3].trim()});
+      else if(o.course.length && /^\s{2,}/.test(raw)) o.course[o.course.length-1].t += '；' + l;
+      continue;
+    }
+    if(sec === 'dx'){ if(/^[-]?\s*s\/p/i.test(l) && dxLines.length) dxLines[dxLines.length-1] += ' ' + l.replace(/^-\s*/, ''); else add(dxLines, l); continue; }
+    if(sec === 'hx'){ if(/^[-]?\s*s\/p/i.test(l) && o.hx.length) o.hx[o.hx.length-1] += ', ' + l.replace(/^-\s*/, ''); else add(o.hx, l); continue; }
+    if(sec === 'plan' && !ROUTINE.test(l)) add(o.plan, l);
+  }
+  o.course = o.course.filter(c => !ROUTINE.test(c.t) || c.t.length > 40);
+  o.dx = dxLines.slice(0, 4).join('\n');
+  o.short = (dxLines[0] || '').replace(/\s+/g, ' ').slice(0, 40);
+  if(!o.dx) delete o.dx;
+  if(!o.short) delete o.short;
+  // "arrange 3D laparoscopic ... on 12/03" / "on 2026/12/02" in the plan, or "2026/11/25 s/p" in the dx
+  for(const l of [...o.plan, ...dxLines]){
+    let m;
+    if(!/arrange|op\b|s\/p|ectomy|resection/i.test(l)) continue;
+    if((m = l.match(/(\d{4})\/(\d{1,2})\/(\d{1,2})/)) && /ectomy|resection|plasty|OP\b/i.test(l) && Math.abs(dayDiff(`${m[1]}-${pad(m[2])}-${pad(m[3])}`, ref)) <= 60){ o.opDate = `${m[1]}-${pad(m[2])}-${pad(m[3])}`; break; }
+    if((m = l.match(/\bon\s+(\d{1,2})\/(\d{1,2})\b/i)) && /ectomy|resection|plasty|OP\b/i.test(l)){ o.opDate = mdToYmd(m[1], m[2], ref); break; }
+  }
+  return o;
+}
+
 function parseNotes(rawLines, ref){
+  if(HIS_MARK.test(rawLines.join('\n'))) return parseHisNote(rawLines, ref);
   const o = {}; const extra = []; const hx = []; const exams = []; const cultures = [];
   let inHx = false;
   for(const raw of rawLines){
@@ -261,9 +310,16 @@ function parseNotes(rawLines, ref){
   return o;
 }
 
-function parseTeamPro(text){
+// A med line the MED regex missed (odd unit/frequency), but not a dated course line or a bullet.
+const MED_HINT = /\/(tab|vial|amp|bot|bag|cap|tube|syringe|pc|dose|pack|sachet|kit)\b|^自備藥口服|^\[到期\]/i;
+const NOTE_START = /^(\d{1,2}\/\d{1,2}|\d{4}\/\d{1,2}|[.\-•·*‧・]|[A-Za-zＡ-Ｚ]{1,2}\s*[:：]|\[(?!到期)|＜|<)/;
+const looksLikeMed = l => MED_HINT.test(l) && !NOTE_START.test(l);
+
+// opts.att: attending for a paste without code lines (e.g. taken from the file name "MA4770 Patient list.txt")
+function parseTeamPro(text, opts){
   const pts = [], pres = [], bad = [], atts = [];
-  let cur = null, att = '';
+  let cur = null, att = ((opts && opts.att) || '').toUpperCase();
+  if(att) atts.push(att);
   const t = today();
   for(const raw0 of String(text).split(/\r?\n/)){
     const raw = raw0.replace(/ /g,' ');
@@ -283,27 +339,90 @@ function parseTeamPro(text){
       pres.push(cur); continue;
     }
     if(!cur){ bad.push(line); continue; }
-    const m = line.match(MED);
-    if(cur.meds === null || (!m && !cur.meds.length)){ cur.notes.push(raw); continue; }
+    if(cur.meds === null){ cur.notes.push(raw); continue; }
+    // Notes may come before the meds (typed in TeamPro) or after them (copied from HIS); once notes
+    // follow the meds, only an unmistakable med line counts as a med.
+    const m = NOTE_START.test(line) ? null : line.match(MED);
+    const isMed = cur.tail ? !!(m && MED_HINT.test(line)) : !!m || (cur.meds.length > 0 && looksLikeMed(line));
+    if(!isMed){ cur.notes.push(raw); if(cur.meds.length) cur.tail = true; continue; }
     const name = m ? m[1] : line;
     cur.meds.push({n:cleanMed(name), d:m?fmtDose(m[2],m[3]):'', f:m?m[4].toUpperCase():'', own:/自備藥/.test(name), abx:isAbx(name)});
   }
-  for(const q of [...pts, ...pres]) q.info = parseNotes(q.notes, t);
+  for(const q of [...pts, ...pres]){ delete q.tail; q.info = parseNotes(q.notes, t); }
   return {pts, pres, bad, atts};
 }
-const noteText = q => q.notes.join('\n').trim();
+const noteText = q => q.notes.join('\n').replace(/^\s*\n|\n\s*$/g, '').trim();
+// Attending code in a file name: "MA4770 Patient list .txt" -> MA4770
+const attFromName = name => { const m = String(name||'').match(/\b([A-Z]{1,3}\d{3,5})\b/i); return m ? m[1].toUpperCase() : ''; };
+// Small stable hash, to skip re-summarising notes that haven't changed since the last import.
+function hashStr(s){ let h = 5381; s = String(s||''); for(let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + ':' + s.length; }
 
+// Fields the user edited by hand are "locked": later imports don't overwrite them.
+const LOCKABLE = ['short','dx','opDate','hx','preEval','course','plan'];
+const firstLine = s => String(s||'').split('\n')[0].trim();
+const isCultureText = s => /\/C\b|culture|培養/i.test(s);
+// info.full = a complete summary of the current notes (Claude or the HIS fallback): course, plan,
+// flags and pending are replaced as a whole, and the previously imported exams/cultures with them.
 function applyInfo(p, info){
-  for(const k of ['dx','opDate','ipsa','pv','mri','sex']) if(has(info[k])) p[k] = info[k];
+  const lk = k => (p.locked || []).includes(k);
+  for(const k of ['opDate','ipsa','pv','mri','sex']) if(has(info[k]) && !lk(k)) p[k] = info[k];
+  if(has(info.dx) && !lk('dx')) p.dx = info.dx;
+  if((has(info.short) || has(info.dx)) && !lk('short')) p.short = info.short || firstLine(info.dx);
   if(has(info.note)) p.note = [p.note, info.note].filter(Boolean).filter((v,i,a) => a.indexOf(v) === i).join('\n');
-  if(info.hx && info.hx.length) p.hx = info.hx.join('\n');
-  if(has(info.dx)) p.short = info.short || info.dx;
+  if(info.hx && info.hx.length && !lk('hx')) p.hx = info.hx.join('\n');
   if(info.anti && info.anti.length) p.anti = info.anti;
   if(info.cycle) p.cycle = info.cycle;
-  p.status = p.status || emptyStatus();
-  for(const e of info.exams || []) if(!p.status.exams.some(x => x.text === e.text)) p.status.exams.push({...e, id:e.id || uid()});
-  for(const c of info.cultures || []) if(!p.status.cultures.some(x => x.site === c.site && x.org === c.org)) p.status.cultures.push(c);
+  if(info.full){
+    if(!lk('preEval')) p.preEval = info.preEval || '';
+    if(!lk('course')) p.course = info.course || [];
+    if(!lk('plan')) p.plan = info.plan || [];
+    p.flags = info.flags || [];
+    p.pending = info.pending || [];
+    p.inferred = !!info.inferred && !lk('dx');
+  } else {
+    if(has(info.preEval) && !lk('preEval')) p.preEval = info.preEval;
+    if(info.course && info.course.length && !lk('course')) p.course = info.course;
+    if(info.plan && info.plan.length && !lk('plan')) p.plan = info.plan;
+  }
+  // labs written in the course fill only values not already entered
+  for(const [date, vals] of Object.entries(info.labs || {})){
+    const rec = p.labs[date] = p.labs[date] || {};
+    for(const [k, v] of Object.entries(vals)) if(has(v) && !has(rec[k])) rec[k] = v;
+    if(!Object.keys(rec).length) delete p.labs[date];
+  }
+  const st = p.status = {...emptyStatus(), ...(p.status || {})};
+  // diet / IVF from the notes, unless set by an order in the app
+  if(has(info.diet) && (!st.diet || st.diet.src === 'import')) st.diet = {v:info.diet, since:null, src:'import'};
+  if(has(info.ivf) && (!st.ivf || st.ivf.src === 'import')) st.ivf = {v:info.ivf, since:null, src:'import'};
+  if(info.full){
+    st.exams = st.exams.filter(e => e.src !== 'import');
+    st.cultures = st.cultures.filter(c => c.src !== 'import');
+  }
+  const src = info.full ? {src:'import'} : {};
+  for(const e of info.exams || []) if(!st.exams.some(x => x.text === e.text)) st.exams.push({...e, id:e.id || uid(), ...src});
+  for(const c of info.cultures || []) if(!st.cultures.some(x => x.site === c.site && x.org === c.org)) st.cultures.push({...c, ...src});
 }
+// Lock the fields whose value the user changed; clearing a field unlocks it.
+function lockEdited(p, before){
+  const set = new Set(p.locked || []);
+  for(const k of LOCKABLE){
+    const a = JSON.stringify(before[k] ?? ''), b = JSON.stringify(p[k] ?? '');
+    if(a === b) continue;
+    const empty = !has(p[k]) || (Array.isArray(p[k]) && !p[k].length);
+    if(empty) set.delete(k); else set.add(k);
+  }
+  p.locked = [...set];
+  if(set.has('dx')) p.inferred = false;
+}
+// Course lines typed as "11/12 septic shock → CVC" <-> [{d, t}]
+function courseToText(list){ return (list || []).map(c => (c.d ? md(c.d) + ' ' : '') + c.t).join('\n'); }
+function textToCourse(text, ref){
+  return String(text||'').split('\n').map(s => s.trim()).filter(Boolean).map(l => {
+    const m = l.match(/^(\d{1,2})\/(\d{1,2})\s+(.*)$/);
+    return m ? {d:mdToYmd(m[1], m[2], ref), t:m[3].trim()} : {d:null, t:l};
+  });
+}
+const pendingCultures = p => (p.pending || []).filter(isCultureText);
 
 function diffMeds(a, b){
   const group = list => { const g = new Map(); for(const m of list){ const k = m.n.toLowerCase(); g.set(k, [...(g.get(k)||[]), `${m.d} ${m.f}`].sort()); } return g; };
@@ -322,7 +441,8 @@ function archiveStay(p){
   p.history = p.history || [];
   p.history.unshift({adm:p.adm, dischargedOn:p.dischargedOn || '', dx:p.short || p.dx || '', opDate:p.opDate || ''});
   Object.assign(p, {adm:'', dischargedOn:null, dx:'', short:'', opDate:'', cycle:null, todos:[], io:{}, abx:{}, meds:[], medsPrev:null,
-    medDiff:null, medsDate:null, bed:'', prevBed:'', anti:null, mbd:null, surgId:null, status:emptyStatus()});
+    medDiff:null, medsDate:null, bed:'', prevBed:'', anti:null, mbd:null, surgId:null, status:emptyStatus(),
+    course:[], plan:[], flags:[], pending:[], locked:[], preEval:'', inferred:false, noteHash:null});
 }
 function planImport(parsed){
   const mrns = new Set(parsed.pts.map(p => p.mrn));
@@ -366,6 +486,8 @@ function applyImport(parsed, dischargeMrns, mergePairs){
     if(p.bed && p.bed !== q.bed && admittedNow(p)){ p.prevBed = p.bed; p.bedChangedOn = t; }
     Object.assign(p, {name:q.name, age:q.age, bed:q.bed, adm:q.adm, attending:q.att || p.attending || '', planned:false, plannedAdm:null, dischargedOn:null, lastSeen:t});
     applyInfo(p, q.info);
+    if(q.noteHash) p.noteHash = q.noteHash;
+    if(q.rawNote) p.rawNote = q.rawNote;
     linkSurgery(p);
     if(p.medsDate !== t){ if(p.medsDate) p.medsPrev = p.meds; p.medsDate = t; }
     p.meds = q.meds;
@@ -385,7 +507,7 @@ function applyImport(parsed, dischargeMrns, mergePairs){
 function parseSupplement(text){
   const groups = []; let cur = null;
   for(const raw of String(text).split(/\r?\n/)){
-    const m = raw.trim().match(/^([A-Z]?\d{1,2}F\d{2,4}[A-Z]?)\s*[:：]?\s*(.*)$/i);
+    const m = raw.trim().match(/^([A-Z]?\d{1,2}[FG]\d{2,4}[A-Z]?)\s*[:：]?\s*(.*)$/i);
     if(m){ cur = {bed:m[1].toUpperCase(), lines:m[2] ? [m[2]] : []}; groups.push(cur); continue; }
     if(cur) cur.lines.push(raw);
   }
