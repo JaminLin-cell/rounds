@@ -230,6 +230,16 @@ code{font-size:12px;background:var(--chip);padding:1px 4px;border-radius:4px}
 .wdsel button{border:1px solid var(--line);background:none;border-radius:6px;width:28px;height:28px;font-size:12px;padding:0}
 .wdsel button.on{background:var(--text);color:var(--bg);border-color:var(--text)}
 .warnbox{font-size:12px;color:var(--red);margin-top:4px}
+.er{display:flex;gap:4px;align-items:flex-start;padding:4px 0}
+.er textarea{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--bg);resize:none;line-height:1.35;overflow:hidden;font-size:16px}
+[data-list="dx"] .er:first-child textarea{font-weight:600}
+.eb{display:flex;gap:3px;flex:none;padding-top:2px}
+.eb button{border:1px solid var(--line);background:var(--card);border-radius:7px;min-width:30px;height:32px;font-size:13px;padding:0 5px;color:var(--text);cursor:pointer}
+.eb button.sw{color:var(--accent);min-width:38px}
+.eb button:disabled{opacity:.25}
+.addrow{border:0;background:none;color:var(--accent);font-size:13px;padding:4px 0;cursor:pointer}
+.cam{display:inline-flex;align-items:center;gap:3px;color:var(--accent);font-size:13px;padding:2px 4px;cursor:pointer}
+.cam svg.i{width:17px;height:17px}
 .mk.warn{color:var(--amber);border-color:var(--amber);font-weight:500;letter-spacing:0}
 .dxl{margin:6px 0 0;padding:0 0 0 16px;font-size:14px}
 .dxl li{margin:2px 0}
@@ -524,6 +534,7 @@ const ICON = {
   back:'<svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   fwd:'<svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
   up:'<svg class="i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
+  cam:'<svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   down:'<svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>'
 };
 
@@ -700,6 +711,12 @@ function viewDetail(mrn){
   $('#app').innerHTML = html;
   $('#app').onclick = e => detailClick(e, p);
   $('#app').oninput = e => { if(e.target.matches('[data-ivfrate]')) orderUI.ivfRate = e.target.value; };
+  // camera button on the Lab / I/O card: pick photos, open the form and let Claude read them
+  $('#app').onchange = e => {
+    const t = e.target; if(!t.dataset || !t.dataset.cardphoto) return;
+    const fs = [...t.files]; t.value = ''; if(!fs.length) return;
+    if(t.dataset.cardphoto === 'lab') labForm(p, today(), fs); else ioForm(p, today(), fs);
+  };
 }
 
 const CARD_RENDER = {
@@ -727,7 +744,7 @@ const CARD_RENDER = {
   },
   course(p, d){
     const c = p.course || [], plan = p.plan || [], pend = p.pending || [], flags = p.flags || [];
-    if(!c.length && !plan.length && !pend.length && !flags.length && !p.rawNote) return '';
+    if(!c.length && !plan.length && !pend.length && !flags.length) return '';
     const SHOW = 6;
     const li = x => `<li><span class="d">${x.d ? md(x.d) : ''}</span><span>${esc(x.t)}</span></li>`;
     const older = c.slice(0, Math.max(0, c.length - SHOW)), recent = c.slice(-SHOW);
@@ -737,7 +754,6 @@ const CARD_RENDER = {
       ${recent.length ? `<ul class="tl">${recent.map(li).join('')}</ul>` : '<div class="faint small">沒有病程記錄</div>'}
       ${pend.length ? `<div class="kv"><span><b>Pending</b><span class="pend">${esc(pend.join(' · '))}</span></span></div>` : ''}
       ${plan.length ? `<div class="lbl2">Plan</div><ul class="pl">${plan.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-      ${p.rawNote ? `<details class="more"><summary>原始病程（HIS）</summary><pre class="raw">${esc(p.rawNote)}</pre></details>` : ''}
     </div>`;
   },
   status(p, d){
@@ -766,7 +782,7 @@ const CARD_RENDER = {
     const dates = Object.keys(p.io||{}).sort();
     const cur = orderUI.ioDate && p.io[orderUI.ioDate] ? orderUI.ioDate : dates[dates.length-1];
     const i = dates.indexOf(cur);
-    let html = `<div class="card"><h2>I/O ${cur?`<button data-iodate="${dates[i-1]||''}" ${i>0?'':'disabled style="opacity:.2"'}>‹</button><span class="muted">${md(cur)}</span><button data-iodate="${dates[i+1]||''}" ${i<dates.length-1?'':'disabled style="opacity:.2"'}>›</button>`:''}<span class="sp"></span>${cur?`<button data-act="ioedit" data-date="${cur}">編輯</button>`:''}<button data-act="io">輸入</button></h2>`;
+    let html = `<div class="card"><h2>I/O ${cur?`<button data-iodate="${dates[i-1]||''}" ${i>0?'':'disabled style="opacity:.2"'}>‹</button><span class="muted">${md(cur)}</span><button data-iodate="${dates[i+1]||''}" ${i<dates.length-1?'':'disabled style="opacity:.2"'}>›</button>`:''}<span class="sp"></span>${cur?`<button data-act="ioedit" data-date="${cur}">編輯</button>`:''}<label class="cam">${ICON.cam}拍照<input type="file" accept="image/*" multiple hidden data-cardphoto="io"></label><button data-act="io">手動</button></h2>`;
     if(!cur) return html + '<div class="faint small">尚無資料</div></div>';
     const rows = ioRows(p, cur);
     const shifts = rows.some(r => [r.d, r.e, r.n].some(has));
@@ -778,7 +794,7 @@ const CARD_RENDER = {
   labs(p){
     const labDates = Object.keys(p.labs||{}).sort();
     const lastDate = labDates[labDates.length-1];
-    let html = `<div class="card"><h2>Lab ${lastDate?`<span class="faint">${md(lastDate)}</span>`:''}<span class="sp"></span>${labDates.length?'<button data-act="labhist">歷史 / 編輯</button>':''}<button data-act="lab">輸入</button></h2>`;
+    let html = `<div class="card"><h2>Lab ${lastDate?`<span class="faint">${md(lastDate)}</span>`:''}<span class="sp"></span>${labDates.length?'<button data-act="labhist">歷史 / 編輯</button>':''}<label class="cam">${ICON.cam}拍照<input type="file" accept="image/*" multiple hidden data-cardphoto="lab"></label><button data-act="lab">手動</button></h2>`;
     if(!labDates.length) return html + '<div class="faint small">尚無資料</div></div>';
     return html + '<div class="labs">' + LAB_KEYS.map(([k,label,lo,hi]) => {
       const {cur, prev} = latestLab(p, k);
@@ -969,22 +985,26 @@ function editPatient(p){
   const isNew = !p;
   const v = p || {};
   const base = selDate;
+  const lines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
   sheet(`<h3>${isNew ? '新增病人' : '編輯'}<span class="sp"></span><button class="ib" data-close>取消</button></h3>
     <form data-f>
+      <label class="f">清單顯示（簡短）</label><input class="t" name="short" value="${esc(v.short)}" placeholder="Lt RAPN、Lt APN urosepsis Abx、Bladder UC · GC C3D1">
+      <div class="hint" data-shorthint></div>
+      <div data-dxed>
+        <label class="f">主診斷（第一行是主問題；↑↓ 調順序，「→U」移到 Underlying）</label><div data-list="dx"></div>
+        <label class="f">Underlying（「設主」移到主診斷第一行；抗凝藥寫在該項裡）</label><div data-list="hx"></div>
+      </div>
+      <label class="f">手術日：可輸入 POD1、11/5、今天、昨天</label><input class="t" name="op" value="${esc(v.opDate ? md(v.opDate) : '')}" autocomplete="off">
+      <div class="hint" data-ophint></div>
       <div class="grid2"><div><label class="f">床號</label><input class="t" name="bed" value="${esc(v.bed)}" placeholder="3F21A"></div><div><label class="f">姓名</label><input class="t" name="name" value="${esc(v.name)}"></div></div>
       ${isNew ? `<div class="grid2">
         <div><label class="f">病歷號</label><input class="t" name="mrn" inputmode="numeric"></div>
         <div><label class="f">${base > today() ? '預計入院日' : '加入清單日期'}</label><input class="t" type="date" name="start" value="${base}"></div></div>` : ''}
       <label class="f">主治</label><input class="t" name="attending" list="attl" value="${esc(v.attending || S.settings.filter || '')}"><datalist id="attl">${S.attendings.map(a => `<option value="${esc(a)}">`).join('')}</datalist>
       <label class="f">貼上重點，按「整理」自動分類</label>
-      <textarea class="t" rows="4" data-raw placeholder="Robotic Lt' partial Nx POD 2&#10;70F, Hx: DM, CAD s/p PCI on aspirin"></textarea>
+      <textarea class="t" rows="3" data-raw placeholder="Robotic Lt' partial Nx POD 2&#10;70F, Hx: DM, CAD s/p PCI on aspirin"></textarea>
       <div class="row2" style="margin-top:6px"><button type="button" class="btn sec sm" data-org>整理</button></div>
       <div class="small muted" data-status style="margin-top:4px"></div>
-      <label class="f">清單顯示（簡短）</label><input class="t" name="short" value="${esc(v.short)}" placeholder="Lt RAPN、Lt APN urosepsis Abx、Bladder UC · GC C3D1">
-      <label class="f">完整主診斷（可多行，第一行是主問題）</label><textarea class="t" name="dx" rows="3">${esc(v.dx)}</textarea>
-      <label class="f">手術日：可輸入 POD1、11/5、今天、昨天</label><input class="t" name="op" value="${esc(v.opDate ? md(v.opDate) : '')}" autocomplete="off">
-      <div class="hint" data-ophint></div>
-      <label class="f">Underlying（一行一項，抗凝藥寫在該項裡）</label><textarea class="t" name="hx" rows="3">${esc(v.hx)}</textarea>
       <div class="grid2">
         <div><label class="f">iPSA</label><input class="t" name="ipsa" inputmode="decimal" value="${esc(v.ipsa)}"></div>
         <div><label class="f">PV (mL)</label><input class="t" name="pv" inputmode="decimal" value="${esc(v.pv)}"></div>
@@ -1005,11 +1025,18 @@ function editPatient(p){
         hint.textContent = `→ ${md(r)}（${wd(r)}）手術 · ${md(base)} 顯示 ${podLabel(r, base)}`;
       };
       form.op.oninput = showOp; if(v.opDate) showOp();
+      // The list label follows the first dx line when it changes, unless the label was typed by hand.
+      let shortTouched = false;
+      form.short.oninput = () => { shortTouched = true; el.querySelector('[data-shorthint]').textContent = ''; };
+      const dxEd = dxEditor(el.querySelector('[data-dxed]'), {dx:lines(v.dx), hx:lines(v.hx)}, first => {
+        if(shortTouched || !first) return;
+        form.short.value = first;
+        el.querySelector('[data-shorthint]').textContent = '已改成新的第一行，可再縮短';
+      });
       const fillInfo = info => {
-        if(info.short || info.dx) form.short.value = info.short || info.dx;
-        if(info.dx) form.dx.value = info.dx;
+        if(info.short || info.dx) form.short.value = info.short || firstLine(info.dx);
+        dxEd.set(info.dx ? lines(info.dx) : null, info.hx || null);
         if(info.opDate){ form.op.value = md(info.opDate); showOp(); }
-        if(info.hx) form.hx.value = info.hx.join('\n');
         for(const k of ['ipsa','pv','mri']) if(info[k]) form[k].value = info[k];
         if(info.anti && info.anti.length) form.anti.value = info.anti.map(a => a.drug + (a.holdDays ? ' ' + a.holdDays : '')).join(', ');
         if(info.note) form.note.value = [form.note.value, info.note].filter(Boolean).join('\n');
@@ -1040,8 +1067,10 @@ function editPatient(p){
             linkSurgery(q);
           }
           const before = isNew ? null : JSON.parse(JSON.stringify(q));
-          for(const k of ['bed','name','attending','short','dx','hx','ipsa','pv','mri','note']) q[k] = g(k);
-          q.dx = q.dx.split('\n').map(s => stripHash(s).trim()).filter(Boolean).join('\n');
+          for(const k of ['bed','name','attending','short','ipsa','pv','mri','note']) q[k] = g(k);
+          const ed = dxEd.get();
+          q.dx = ed.dx.map(stripHash).join('\n');
+          q.hx = ed.hx.join('\n');
           q.opDate = opDate;
           q.short = stripHash(q.short || firstLine(q.dx));
           if(before) lockEdited(q, before);
@@ -1053,6 +1082,46 @@ function editPatient(p){
         });
       };
     });
+}
+// Two linked lists, main dx and Underlying: edit each line, reorder, move a line to the other list
+// ("設主" puts an Underlying item on top of the main dx), delete, add.
+function dxEditor(root, init, onFirstChange){
+  const L = {dx:[...init.dx], hx:[...init.hx]};
+  const grow = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
+  const draw = () => {
+    for(const k of ['dx','hx']){
+      root.querySelector(`[data-list="${k}"]`).innerHTML = L[k].map((t, i) => `<div class="er" data-k="${k}" data-i="${i}">
+          <textarea rows="1" class="et" placeholder="${k === 'dx' ? '主診斷' : '疾病'}">${esc(t)}</textarea>
+          <div class="eb"><button type="button" data-op="up" ${i ? '' : 'disabled'} aria-label="上移">↑</button><button type="button" data-op="down" ${i < L[k].length - 1 ? '' : 'disabled'} aria-label="下移">↓</button><button type="button" data-op="sw" class="sw">${k === 'dx' ? '→U' : '設主'}</button><button type="button" data-op="rm" aria-label="刪除">×</button></div>
+        </div>`).join('') + `<button type="button" class="addrow" data-add="${k}">＋ ${k === 'dx' ? '新增一行' : '新增一項'}</button>`;
+    }
+    root.querySelectorAll('textarea.et').forEach(grow);
+  };
+  root.addEventListener('input', e => { const r = e.target.closest('.er'); if(!r) return; L[r.dataset.k][+r.dataset.i] = e.target.value; grow(e.target); });
+  root.addEventListener('click', e => {
+    const b = e.target.closest('button'); if(!b || !root.contains(b)) return;
+    const first = L.dx[0];
+    if(b.dataset.add){
+      L[b.dataset.add].push(''); draw();
+      const ts = root.querySelectorAll(`[data-list="${b.dataset.add}"] textarea`); ts[ts.length - 1].focus(); return;
+    }
+    const r = b.closest('.er'); if(!r) return;
+    const k = r.dataset.k, i = +r.dataset.i, a = L[k];
+    switch(b.dataset.op){
+      case 'up': if(i > 0) [a[i-1], a[i]] = [a[i], a[i-1]]; break;
+      case 'down': if(i < a.length - 1) [a[i+1], a[i]] = [a[i], a[i+1]]; break;
+      case 'rm': a.splice(i, 1); break;
+      case 'sw': { const [t] = a.splice(i, 1); (k === 'hx' ? L.dx : L.hx).unshift(t); break; }
+    }
+    draw();
+    if(L.dx[0] !== first && onFirstChange) onFirstChange((L.dx[0] || '').trim());
+  });
+  draw();
+  const clean = list => list.flatMap(s => String(s).split('\n')).map(s => s.trim()).filter(Boolean);
+  return {
+    get: () => ({dx:clean(L.dx), hx:clean(L.hx)}),
+    set: (dx, hx) => { if(dx) L.dx = [...dx]; if(hx) L.hx = [...hx]; draw(); }
+  };
 }
 // "貼上" on the patient page: add info to an existing patient.
 function pastePatient(p){
@@ -1164,7 +1233,7 @@ function layoutSheet(){
   });
 }
 
-function labForm(p, date){
+function labForm(p, date, files){
   const existing = (p.labs || {})[date] || {};
   let extra = [];
   sheet(`<h3>${Object.keys(existing).length ? '編輯' : '輸入'} Lab<span class="sp"></span><button class="ib" data-close>取消</button></h3>
@@ -1194,6 +1263,7 @@ function labForm(p, date){
         catch(err){ status.textContent = '判讀失敗：' + err.message; }
       };
       el.querySelector('[data-photo]').onchange = e => { const fs = [...e.target.files]; if(fs.length) run(fs, ''); };
+      if(files && files.length) run(files, '');
       el.querySelector('[data-pastebtn]').onclick = () => { el.querySelector('[data-pastebox]').hidden = false; el.querySelector('[data-pastetext]').focus(); };
       el.querySelector('[data-parse]').onclick = () => { const tx = el.querySelector('[data-pastetext]').value.trim(); if(tx) run([], tx); };
       const del = el.querySelector('[data-del]');
@@ -1222,7 +1292,7 @@ function labHistory(p){
       el.querySelectorAll('[data-d]').forEach(th => th.onclick = () => { close(); labForm(p, th.dataset.d); });
     });
 }
-function ioForm(p, date){
+function ioForm(p, date, files){
   const dates = Object.keys(p.io||{}).sort(); const last = dates[dates.length-1];
   const tubeRows = (p.status.tubes || []).map(t => ({name:t.name, cat:/Foley|PCN|Cystostomy/.test(t.name) ? 'urine' : /VB|JP/.test(t.name) ? 'vb' : 'other'}));
   const base = p.io[date] ? p.io[date].items.map(x => ({...x}))
@@ -1281,8 +1351,7 @@ function ioForm(p, date){
         const c = b.dataset.addcat; const name = c === 'vb' ? (readRows(el).some(i => i.name === 'VB(L)') ? 'VB(R)' : 'VB(L)') : c === 'urine' ? 'Foley' : '';
         rows.insertAdjacentHTML('beforeend', rowHtml({name, cat:c})); const n = rows.lastElementChild.querySelector('input.n'); if(!name) n.focus();
       });
-      el.querySelector('[data-photo]').onchange = async e => {
-        const fs = [...e.target.files]; if(!fs.length) return;
+      const runPhotos = async fs => {
         status.innerHTML = '<span class="spin"></span> Claude 判讀中…';
         try{
           const res = await askClaude(await buildContent(fs, '', '請擷取 I/O。'), IO_SCHEMA, IO_SYSTEM);
@@ -1294,6 +1363,8 @@ function ioForm(p, date){
           status.textContent = `已填入${res.date ? ` ${md(res.date)} 的` : ''}數值，顏色請手動點選，核對後儲存`;
         }catch(err){ status.textContent = '判讀失敗：' + err.message; }
       };
+      el.querySelector('[data-photo]').onchange = e => { const fs = [...e.target.files]; if(fs.length) runPhotos(fs); };
+      if(files && files.length) runPhotos(files);
       const del = el.querySelector('[data-del]');
       if(del) del.onclick = () => { close(); act(`已刪除 ${md(date)} 的 I/O`, () => { delete p.io[date]; }); };
       el.querySelector('[data-save]').onclick = () => {

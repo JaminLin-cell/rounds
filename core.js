@@ -124,6 +124,7 @@ function migrate(s){
     p.status = {...emptyStatus(), ...(p.status || {})};
     p.todos = p.todos || []; p.labs = p.labs || {}; p.io = p.io || {}; p.meds = p.meds || []; p.abx = p.abx || {}; p.history = p.history || [];
     p.course = p.course || []; p.plan = p.plan || []; p.flags = p.flags || []; p.pending = p.pending || []; p.locked = p.locked || [];
+    delete p.rawNote;
     for(const d of Object.keys(p.io)){
       for(const it of p.io[d].items || []) if(!it.cat){ it.cat = guessCat(it.name); if(has(it.value) && !has(it.total)) it.total = it.value; delete it.value; }
     }
@@ -487,7 +488,6 @@ function applyImport(parsed, dischargeMrns, mergePairs){
     Object.assign(p, {name:q.name, age:q.age, bed:q.bed, adm:q.adm, attending:q.att || p.attending || '', planned:false, plannedAdm:null, dischargedOn:null, lastSeen:t});
     applyInfo(p, q.info);
     if(q.noteHash) p.noteHash = q.noteHash;
-    if(q.rawNote) p.rawNote = q.rawNote;
     linkSurgery(p);
     if(p.medsDate !== t){ if(p.medsDate) p.medsPrev = p.meds; p.medsDate = t; }
     p.meds = q.meds;
