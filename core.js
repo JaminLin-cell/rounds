@@ -15,17 +15,27 @@ const LAB_SETS = [
   ['全套','CBC/DC, BUN/Crea, AST/ALT/Bil-T, Na/K, CRP'],['CBC/DC','CBC/DC'],['BCS','BUN/Crea, Na/K'],
   ['肝功能','AST/ALT/Bil-T'],['CRP','CRP']
 ];
-const DIETS = ['NG decompression','NPO','Sip water','Clear liquid','Full liquid','Soft','Full'];
+const DIETS = ['NG decompression','NG clamp','NPO','Sip water','Clear liquid','Full liquid','Soft','Full'];
 const IVF_TYPES = ['NS','LR','D5S','D5W','B-fluid','TPN'];
 const IVF_SPECIAL = ['Keep open','On lock'];
-const IVF_RATES = [40,60,80,100,120];
+const IVF_RATES = Array.from({length:15}, (_, i) => (i + 1) * 20);   // wheel: 20 … 300 mL/hr
 const TUBES = ['Foley','VB(L)','VB(R)','JP','NG','DJ(L)','DJ(R)','PCN(L)','PCN(R)','Cystostomy'];
-const EXAMS = ['KUB','CT','MRI','Bone scan','Renal echo','Cystography'];
-const IMG_PARTS = [['B','Brain'],['C','Chest'],['A','Abdomen'],['P','Pelvis']];
-const CONSULTS = ['腎臟科','感染科','心臟科','胸腔科','腸胃科','新陳代謝科','神經內科','復健科','營養師','安寧'];
+// Image orders, two steps: category, then items (multi). [item, text in the order]; contrast = +/- Contrast choice.
+const IMAGE_CATS = [
+  {k:'X光', items:[['CXR','CXR'],['KUB','KUB'],['Abdomen','Abdomen X-ray']]},
+  {k:'Echo', items:[['Kidney','Kidney echo'],['Liver','Liver echo'],['RU','RU echo'],['TRUS','TRUS']]},
+  {k:'CT', items:[['Brain'],['Chest'],['Abdomen']], contrast:true},
+  {k:'MRI', items:[['Brain'],['Abdomen'],['Liver'],['Prostate']], contrast:true},
+  {k:'麻評', items:[['2D','2D echo'],['Thallium','Thallium scan'],['肺功能','肺功能']]},
+  {k:'其他', items:[['Bone scan'],['PET'],['Angio'],['Cystography'],['IVP']], other:true}
+];
+const ORDER_TUBES = ['Foley','NG','VB'];
+const RTC_SLOTS = ['AM','PM','都可'];
 const VB_COLORS = ['Fresh blood','Dark red','Serosanguineous','Ascites'];
 const FOLEY_COLORS = ['Clear','Pink','Light red'];
 const CULTURE_SITES = ['U/C','B/C','Sp/C','W/C','Pus/C'];
+// Quick-pick antibiotics for Current status (first word is the key, matching names from the med list)
+const ABX_CHOICES = ['Cefazolin','Cefuroxime','Ceftriaxone','Flomoxef','Cefepime','Tazocin','Unasyn','Ertapenem','Meropenem','Levofloxacin','Ciprofloxacin','Gentamicin','Vancomycin','Teicoplanin','Metronidazole'];
 const DEFAULT_PROCS = ['RARP','RANUx','RAPN','TURBT','TURP','RIRS','PCNL','URS'];
 const DEFAULT_ROOMS = ['9','10','11','12','38','39','53'];
 const DEFAULT_ROBOT_ROOMS = ['10','38','39','53'];
@@ -37,7 +47,7 @@ const DEFAULT_CHECKLIST = [
   {id:'call', label:'已聯絡病人報到', when:'outpatient'}
 ];
 const PREOP_DAYS = 3;               // every checklist item is due 3 days before surgery
-const CARDS = [['dx','主診斷'],['course','病程'],['status','Current status'],['preop','術前準備'],['io','I/O'],['labs','Lab'],['orders','Order'],['meds','用藥']];
+const CARDS = [['dx','主診斷'],['status','Current status'],['preop','術前準備'],['io','I/O'],['labs','Lab'],['orders','Order'],['meds','用藥']];
 const ABX_RE = /cef|ceph|penem|piperacillin|tazobactam|tazocin|betamycin|ampicillin|amoxicillin|sulbactam|unasyn|augmentin|curam|oxacillin|penicillin|vancomycin|teicoplanin|floxacin|metronidazole|gentamicin|amikacin|colistin|cycline|clindamycin|baktar|sulfamethoxazole|trimethoprim|fluconazole|micafungin|anidulafungin|voriconazole|isavuconazole|nitrofurantoin|fosfomycin|linezolid|daptomycin|azithromycin|clarithromycin|flomoxef|cefa/i;
 // Typical pre-op hold days (reference only; follow attending / anesthesia instructions)
 const ANTI = [
@@ -114,7 +124,8 @@ function migrate(s){
   s.attendings = s.attendings || [];
   s.months = s.months || {};
   s.settings = {...base.settings, ...(s.settings || {})};
-  if(!s.settings.layout.includes('course')){ const i = s.settings.layout.indexOf('dx'); s.settings.layout.splice(i < 0 ? 0 : i + 1, 0, 'course'); }
+  s.settings.layout = s.settings.layout.filter(id => CARDS.some(c => c[0] === id));   // retired cards (e.g. 病程) drop out
+  s.settings.hidden = (s.settings.hidden || []).filter(id => CARDS.some(c => c[0] === id));
   for(const c of CARDS) if(!s.settings.layout.includes(c[0])) s.settings.layout.push(c[0]);
   for(const p of Object.values(s.patients)){
     if(p.active === false && !p.dischargedOn && !p.planned) p.dischargedOn = p.lastSeen || today();
@@ -122,7 +133,7 @@ function migrate(s){
     delete p.active;
     p.short = stripHash(p.short); p.dx = stripHash(p.dx);
     p.status = {...emptyStatus(), ...(p.status || {})};
-    p.todos = p.todos || []; p.labs = p.labs || {}; p.io = p.io || {}; p.meds = p.meds || []; p.abx = p.abx || {}; p.history = p.history || [];
+    p.todos = p.todos || []; p.labs = p.labs || {}; p.io = p.io || {}; p.meds = p.meds || []; p.abx = p.abx || {}; p.abxManual = p.abxManual || {}; p.history = p.history || [];
     p.course = p.course || []; p.plan = p.plan || []; p.flags = p.flags || []; p.pending = p.pending || []; p.locked = p.locked || [];
     delete p.rawNote;
     for(const d of Object.keys(p.io)){
@@ -141,7 +152,7 @@ function saveState(){
   if(NO_SAVE) return true;
   try{ localStorage.setItem(KEY, JSON.stringify(S)); return true; }catch(e){ return false; }
 }
-function newPatient(mrn){ return {mrn, labs:{}, io:{}, todos:[], abx:{}, meds:[], history:[], status:emptyStatus(), course:[], plan:[], flags:[], pending:[], locked:[]}; }
+function newPatient(mrn){ return {mrn, labs:{}, io:{}, todos:[], abx:{}, abxManual:{}, meds:[], history:[], status:emptyStatus(), course:[], plan:[], flags:[], pending:[], locked:[]}; }
 
 // ---------- list membership by date ----------
 const isPending = p => !!(p.planned && !p.adm);   // pre-admission, not yet seen in TeamPro
@@ -163,7 +174,7 @@ const admittedNow = p => { if(isPending(p)) return false; const st = stayOn(p, t
 // List label: short dx with live counters ("Abx D3", "C3D2"); the POD/OP date is shown separately.
 function displayShort(p, d){
   let s = p.short || p.dx || '';
-  const starts = Object.values(p.abx || {}).sort();
+  const starts = abxList(p).map(a => a.start).sort();
   if(starts.length) s = s.replace(/\bAbx(\s*D\d+)?\b/i, `Abx D${dayDiff(starts[0], d) + 1}`);
   if(p.cycle && p.cycle.d1) s = s.replace(/\bC\d+\s*D\d+\b/i, `C${p.cycle.c}D${dayDiff(p.cycle.d1, d) + 1}`);
   return s;
@@ -441,7 +452,7 @@ const isReadmit = (p, q) => !!(p && p.adm && p.dischargedOn && p.adm !== q.adm);
 function archiveStay(p){
   p.history = p.history || [];
   p.history.unshift({adm:p.adm, dischargedOn:p.dischargedOn || '', dx:p.short || p.dx || '', opDate:p.opDate || ''});
-  Object.assign(p, {adm:'', dischargedOn:null, dx:'', short:'', opDate:'', cycle:null, todos:[], io:{}, abx:{}, meds:[], medsPrev:null,
+  Object.assign(p, {adm:'', dischargedOn:null, dx:'', short:'', opDate:'', cycle:null, todos:[], io:{}, abx:{}, abxManual:{}, meds:[], medsPrev:null,
     medDiff:null, medsDate:null, bed:'', prevBed:'', anti:null, mbd:null, surgId:null, status:emptyStatus(),
     course:[], plan:[], flags:[], pending:[], locked:[], preEval:'', inferred:false, noteHash:null});
 }
@@ -539,17 +550,39 @@ function applyOrder(p, kind, data, d){
       st.exams.push(e);
       t = 'Arrange ' + data.text; break;
     }
-    case 'tubeOut': st.tubes = st.tubes.filter(x => x.name !== data.name); t = `拔 ${data.name}`; break;
-    case 'tubeIn': if(!st.tubes.some(x => x.name === data.name)) st.tubes.push({name:data.name, since:d}); t = `放 ${data.name}`; break;
+    case 'tubeOut': st.tubes = st.tubes.filter(x => x.name !== data.name); t = `remove ${data.name}`; break;
+    case 'tubeIn': if(!st.tubes.some(x => x.name === data.name)) st.tubes.push({name:data.name, since:d}); t = `on ${data.name}`; break;
     case 'drugAdd': t = `Add ${data.name}${data.self ? '（自費）' : ''}`; break;
     case 'drugDC': t = `DC ${data.name}`; break;
     case 'consult': t = `Consult ${data.dept}`; break;
-    case 'mbd': p.mbd = data.date; t = `MBD ${md(data.date)}`; break;
-    case 'rtc': p.rtc = data.date; t = `RTC ${md(data.date)}（${wd(data.date)}）`; break;
+    case 'mbd': p.mbd = data.date; t = `MBD ${md(data.date)}${data.label ? `（${data.label}）` : ''}`; break;
+    case 'rtc': p.rtc = data.date; t = `RTC ${md(data.date)}（${wd(data.date)}）${data.slot || ''}`; break;
     default: t = data.text || '';
   }
   return t;
 }
+// "CT Chest+Abdomen +C [急] [自費] 12/3", "CXR, KUB", "2D echo, 肺功能"
+function imageText(o){
+  const c = IMAGE_CATS.find(x => x.k === o.cat); if(!c) return '';
+  const label = it => (c.items.find(x => x[0] === it) || [])[1] || it;
+  const picked = c.items.map(x => x[0]).filter(it => (o.items || []).includes(it));
+  const other = String(o.other || '').trim();
+  let name;
+  if(c.contrast) name = picked.length ? `${c.k} ${picked.join('+')}` : '';
+  else name = [...picked.map(label), other].filter(Boolean).join(', ');
+  if(!name) return '';
+  if(c.contrast && o.contrast) name += o.contrast === '+' ? ' +C' : ' -C';
+  return [name, o.urgent ? '[急]' : '', o.self ? '[自費]' : '', o.date ? md(o.date) : ''].filter(Boolean).join(' ');
+}
+// Discharge: 今辦明出 / 後天出 / next Sat / next Sun
+function mbdOptions(t){ return [['今辦明出', addDays(t, 1)], ['後天出', addDays(t, 2)], ['W6', nextWeekday(t, 6)], ['W7', nextWeekday(t, 7)]]; }
+// RTC: Monday–Friday of next week
+function nextWeekDays(t){
+  const mon = addDays(t, 7 - ((new Date(t+'T00:00').getDay() + 6) % 7));
+  return [0,1,2,3,4].map(i => addDays(mon, i));
+}
+// wheel start from the current rate ("NS 80" -> 80), snapped to 20s; 60 when there is none
+const nearestRate = v => { const m = String(v || '').match(/(\d+)\s*$/); const n = m ? +m[1] : 0; return n ? Math.min(300, Math.max(20, Math.round(n / 20) * 20)) : 60; };
 function addTodo(p, text, opts){
   text = String(text||'').trim(); if(!text) return null;
   const o = opts || {};
@@ -564,6 +597,37 @@ function labDue(p, d){
 function markLabsDone(p, date){
   for(const x of p.todos || []) if(x.kind === 'lab' && !x.done && x.due && x.due <= date){ x.done = true; x.doneOn = date; }
 }
+// Things to follow up on day d (lab drawn, image done): shown as an unread badge on the bed until handled.
+const FOLLOW_KINDS = ['lab','exam'];
+function followUps(p, d){
+  return (p.todos || []).filter(x => FOLLOW_KINDS.includes(x.kind) && !x.done && x.due && (x.due === d || (d === today() && x.due < d)));
+}
+// Antibiotics in use: from the med list (p.abx, kept by imports) plus ones picked by hand (p.abxManual).
+const abxName = k => k[0].toUpperCase() + k.slice(1);
+function abxList(p){
+  const m = new Map();
+  for(const [k, start] of Object.entries(p.abx || {})) m.set(k, {k, name:abxName(k), start, manual:false});
+  for(const [k, o] of Object.entries(p.abxManual || {})){
+    const cur = m.get(k);
+    m.set(k, {k, name:o.name || abxName(k), start: cur && cur.start < o.start ? cur.start : o.start, manual:true});
+  }
+  return [...m.values()].sort((a,b) => a.start.localeCompare(b.start) || a.name.localeCompare(b.name));
+}
+// Current status edited directly (no order): diet / ivf / tube / abx.
+function setStatus(p, kind, v, d){
+  const st = p.status = {...emptyStatus(), ...(p.status || {})};
+  switch(kind){
+    case 'diet': st.diet = !v ? null : st.diet && st.diet.v === v ? st.diet : {v, since:d}; break;
+    case 'ivf': st.ivf = !v || v === 'DC' ? null : st.ivf && st.ivf.v === v ? st.ivf : {v, since:d}; break;
+    case 'tube':
+      if(st.tubes.some(t => t.name === v)) st.tubes = st.tubes.filter(t => t.name !== v);
+      else st.tubes.push({name:v, since:d});
+      break;
+    case 'abxAdd': { const k = abxKey(v.name); p.abxManual = p.abxManual || {}; if(!abxList(p).some(a => a.k === k)) p.abxManual[k] = {name:v.name.trim(), start:v.start || d}; break; }
+    case 'abxStart': { const k = v.k; if(p.abxManual && p.abxManual[k]) p.abxManual[k].start = v.start; if(p.abx && p.abx[k]) p.abx[k] = v.start; break; }
+    case 'abxStop': if(p.abxManual) delete p.abxManual[v]; if(p.abx) delete p.abx[v]; break;
+  }
+}
 function remindersOn(d){
   const out = [];
   for(const p of patientsOn(d, '')) for(const x of p.todos || [])
@@ -573,7 +637,7 @@ function remindersOn(d){
 function dischargeMeds(p){ return (p.meds || []).filter(m => !m.own); }
 function antiList(p){
   const list = [...(p.anti || [])];
-  for(const a of findAnti(p.hx || '')) if(!list.some(x => x.drug === a.drug)) list.push(a);
+  for(const a of findAnti([p.dx, p.hx].filter(Boolean).join('\n'))) if(!list.some(x => x.drug === a.drug)) list.push(a);
   for(const a of findAnti((p.meds || []).map(m => m.n).join('\n'))) if(!list.some(x => x.drug === a.drug)) list.push({...a, onMed:true});
   return list.map(a => {
     const days = a.holdDays ?? (ANTI.find(x => x[0] === a.drug) || [])[2] ?? null;
@@ -581,8 +645,17 @@ function antiList(p){
   });
 }
 // Hx lines with the antithrombotic stop date written inline: "CAD s/p PCI, on aspirin（11/4 停用）".
-function hxLines(p){
-  const lines = String(p.hx || '').split('\n').map(s => s.trim()).filter(Boolean).map(text => ({text, anti:null}));
+const splitLines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
+function hxLines(p){ return tagAnti(p, splitLines(p.hx)); }
+// One diagnosis list: the first item is the main dx, the rest are Underlying (p.dx lines, then p.hx lines).
+function diagItems(p){ const l = [...splitLines(p.dx), ...splitLines(p.hx)]; return l.length ? l : splitLines(p.short); }
+function diagLines(p){ return tagAnti(p, diagItems(p)); }
+function setDiag(p, items){
+  const l = items.map(s => stripHash(String(s).trim())).filter(Boolean);
+  p.dx = l[0] || ''; p.hx = l.slice(1).join('\n');
+}
+function tagAnti(p, texts){
+  const lines = texts.map(text => ({text, anti:null}));
   for(const a of antiList(p)){
     const re = (ANTI.find(x => x[0] === a.drug) || [])[1];
     const line = re && lines.find(l => re.test(l.text));
