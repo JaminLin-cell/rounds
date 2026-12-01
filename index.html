@@ -13,12 +13,12 @@
 <style>
 :root{
   --bg:#f6f6f7; --card:#fff; --text:#111; --muted:#86868b; --faint:#b4b4b9; --line:#ececee;
-  --accent:#0a7cff; --accent-soft:#e8f1ff; --red:#e5372b; --blue:#0a7cff; --amber:#c27400; --green:#1f9d55; --chip:#f1f1f3;
+  --accent:#0a7cff; --accent-soft:#e8f1ff; --red:#e5372b; --low:#7b4fd6; --blue:#0a7cff; --amber:#c27400; --green:#1f9d55; --chip:#f1f1f3;
 }
 @media (prefers-color-scheme: dark){
   :root{
     --bg:#000; --card:#151516; --text:#f2f2f4; --muted:#8e8e93; --faint:#55555a; --line:#262628;
-    --accent:#3d9bff; --accent-soft:#132640; --red:#ff5a4f; --blue:#5aa8ff; --amber:#f0a73a; --green:#34c26b; --chip:#232325;
+    --accent:#3d9bff; --accent-soft:#132640; --red:#ff5a4f; --low:#b39bff; --blue:#5aa8ff; --amber:#f0a73a; --green:#34c26b; --chip:#232325;
   }
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -77,7 +77,7 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6;stro
 .who{flex:none;width:58px}
 .who .b{font:600 14px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:-.02em}
 .who .nm{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.who .nm.lab{color:var(--accent);font-weight:600}
+.who .nm.lab{color:var(--muted)}
 .who .b.moved{color:var(--amber)}
 .who .b{position:relative;display:inline-block;padding-right:2px}
 .badge{position:absolute;top:-7px;right:-14px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--red);color:#fff;font:700 11px/17px -apple-system,sans-serif;text-align:center;box-shadow:0 0 0 2px var(--card)}
@@ -110,9 +110,9 @@ ol.hx.ul{padding-left:20px;list-style:decimal}
 .dx{flex:1;min-width:0;font-size:15px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
 .dx.empty{color:var(--faint);font-size:13px}
 .side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
-.pod{font-weight:600;color:var(--accent);font-size:14px;white-space:nowrap}
+.pod{font-weight:600;color:var(--text);font-size:13px;white-space:nowrap;background:var(--chip);border-radius:6px;padding:1px 6px}
 .mk{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px;white-space:nowrap}
-.mk.lab{color:var(--accent);border-color:var(--accent)}
+.mk.lab{color:var(--red);border-color:var(--red);font-weight:500}
 .remind{background:var(--card);border-radius:12px;padding:10px 12px;margin:6px 0 4px}
 .remind .h{font-size:12px;color:var(--muted);margin-bottom:4px;display:flex}
 .remind .h .sp{flex:1}
@@ -122,7 +122,7 @@ ol.hx.ul{padding-left:20px;list-style:decimal}
 .card{background:var(--card);border-radius:12px;padding:12px;margin:10px 0}
 .card h2{font-size:12px;color:var(--muted);font-weight:500;margin:0 0 8px;display:flex;align-items:center;gap:6px;letter-spacing:.02em}
 .card h2 .sp{flex:1}
-.card h2 button{border:0;background:none;color:var(--accent);font-size:13px;padding:2px 4px;cursor:pointer}
+.card h2 button{border:0;background:none;color:var(--accent);font-size:13px;padding:6px 6px;margin:-6px 0;cursor:pointer}
 .big{font-size:18px;font-weight:600;line-height:1.35}
 .muted{color:var(--muted)} .faint{color:var(--faint)} .small{font-size:13px}
 .idline{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-top:4px;flex-wrap:wrap}
@@ -134,20 +134,25 @@ ol.hx.ul{padding-left:20px;list-style:decimal}
 .hx .tag{color:var(--red);font-weight:500}
 .kv{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin-top:6px}
 .kv b{font-weight:500;color:var(--muted);font-size:12px;margin-right:3px}
-.st{display:grid;grid-template-columns:44px 1fr;gap:6px 8px;font-size:14px;align-items:start}
+.st{display:grid;grid-template-columns:52px 1fr;gap:0;font-size:14px;align-items:stretch}
 .st .k{font-size:12px;color:var(--muted);padding-top:1px;cursor:pointer}
 .st .v{cursor:pointer;min-width:0}
 .st .v .none{color:var(--faint)}
+.st .k[data-scat],.st .v[data-scat]{padding:8px 0;line-height:20px;border-bottom:1px solid var(--line)}
+.st .v[data-scat]{position:relative;padding-right:18px}
+.st .v[data-scat]::after{content:'›';position:absolute;right:2px;top:50%;transform:translateY(-50%);color:var(--faint);font-size:18px;transition:transform .15s}
+.st .v[data-scat].on::after{transform:translateY(-50%) rotate(90deg);color:var(--accent)}
 .st .since{font-size:11px;color:var(--faint);margin-left:4px}
 .st .cul{color:var(--red);font-weight:500}
 .st .ex{display:flex;align-items:baseline;gap:6px}
 .st .ex span{flex:1}
-.st .ex button,.xbtn{border:0;background:none;color:var(--faint);font-size:16px;padding:0 4px;cursor:pointer}
+.st .ex button,.xbtn{border:0;background:none;color:var(--faint);font-size:18px;min-width:36px;min-height:36px;padding:0;cursor:pointer}
 .labs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 4px}
 .lab{cursor:pointer}
 .lab .k{font-size:11px;color:var(--muted)}
 .lab .v{font:600 16px ui-monospace,SFMono-Regular,Menlo,monospace}
-.lab .v.H{color:var(--red)} .lab .v.L{color:var(--blue)} .lab .v.old{color:var(--faint);font-weight:400}
+.lab .v.H{color:var(--red)} .lab .v.L{color:var(--low)}
+.lab .v .fl{font:700 10px -apple-system,sans-serif;margin-left:2px;vertical-align:4px} .lab .v.old{color:var(--faint);font-weight:400}
 .lab .p{font-size:11px;color:var(--faint)}
 table.io{width:100%;border-collapse:collapse;font-size:14px}
 table.io th{font-size:11px;color:var(--muted);font-weight:500;text-align:right;padding:0 0 4px}
@@ -167,9 +172,10 @@ table.io .sub{display:block;font-size:11px;color:var(--muted);font-family:-apple
 .meds li.stop{color:var(--faint);text-decoration:line-through}
 .own{font-size:10px;padding:0 4px;border-radius:4px;border:1px solid var(--line);color:var(--muted);margin-left:4px;vertical-align:1px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chips button,.opt{border:1px solid var(--line);background:none;border-radius:999px;padding:5px 11px;font-size:13px;cursor:pointer;white-space:nowrap}
+.chips button,.opt{border:1px solid var(--line);background:none;border-radius:999px;padding:7px 12px;font-size:14px;cursor:pointer;white-space:nowrap}
 .chips button.on,.opt.on{border-color:var(--text);background:var(--text);color:var(--bg)}
 .chips button.cur{border-color:var(--accent);color:var(--accent)}
+.chips button.cur::after{content:' ✓'}
 .chips button:active{background:var(--chip)}
 .cats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .cats::-webkit-scrollbar{display:none}
@@ -186,13 +192,15 @@ table.io .sub{display:block;font-size:11px;color:var(--muted);font-family:-apple
 .btn.sec{background:var(--chip);color:var(--text);font-weight:500}
 .btn.sm{padding:6px 11px;font-size:13px;border-radius:8px}
 .btn.danger{background:var(--red);color:#fff}
+.dangerzone{text-align:center;margin:28px 0 8px}
+.dangerzone button{border:0;background:none;color:var(--red);font-size:13px;opacity:.8;padding:8px;cursor:pointer}
 .btn:disabled{opacity:.5}
 .todos{list-style:none;margin:8px 0 0;padding:0}
-.todos li{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+.todos li{display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line)}
 .todos li.done span.t{color:var(--faint);text-decoration:line-through}
 .todos input[type=checkbox],.chk input{width:20px;height:20px;accent-color:var(--text);flex:none}
 .todos span.t{flex:1}
-.todos .due{font-size:12px;color:var(--accent);border:0;background:none;padding:0 2px;cursor:pointer;white-space:nowrap}
+.todos .due{font-size:12px;color:var(--accent);border:0;background:none;padding:8px 4px;cursor:pointer;white-space:nowrap}
 .todos .due.none{color:var(--faint)}
 .chk{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:14px;cursor:pointer}
 .chk:first-of-type{border-top:0}
@@ -266,7 +274,7 @@ code{font-size:12px;background:var(--chip);padding:1px 4px;border-radius:4px}
 .eb button.sw{color:var(--accent);min-width:38px}
 .eb button:disabled{opacity:.25}
 .addrow{border:0;background:none;color:var(--accent);font-size:13px;padding:4px 0;cursor:pointer}
-.cam{display:inline-flex;align-items:center;gap:3px;color:var(--accent);font-size:13px;padding:2px 4px;cursor:pointer}
+.cam{display:inline-flex;align-items:center;gap:3px;color:var(--accent);font-size:13px;padding:6px 6px;margin:-6px 0;cursor:pointer}
 .cam svg.i{width:17px;height:17px}
 .mk.warn{color:var(--amber);border-color:var(--amber);font-weight:500;letter-spacing:0}
 .dxl{margin:6px 0 0;padding:0 0 0 16px;font-size:14px}
@@ -739,7 +747,7 @@ function viewDetail(mrn){
   </div><div class="wrap">`;
   const hidden = S.settings.hidden || [];
   for(const id of S.settings.layout) if(!hidden.includes(id)) html += (CARD_RENDER[id] || (() => ''))(p, d);
-  html += `<div class="row2"><button class="btn sec sm" data-act="layout">編輯版面</button><button class="btn sec sm" style="color:var(--red)" data-act="purge">永久刪除</button></div></div>`;
+  html += `<div class="row2"><button class="btn sec sm" data-act="layout">編輯版面</button></div><div class="dangerzone"><button data-act="purge">永久刪除這位病人的所有資料</button></div></div>`;
   $('#app').innerHTML = html;
   $('#app').onclick = e => detailClick(e, p);
   initWheels();
@@ -764,7 +772,7 @@ const CARD_RENDER = {
     const tagHtml = l => l.tag ? `<span class="tag">${esc(l.tag)}</span>` : '';
     return `<div class="card">
       <h2>主診斷${p.inferred ? '<span class="mk warn">從用藥推測</span>' : ''}<span class="sp"></span><button data-act="editdx">編輯 / 排序</button></h2>
-      <div class="big" data-act="editdx">${main ? esc(main.text) + tagHtml(main) : '<span class="faint" style="font-weight:400">尚未填寫</span>'}${pod ? ` <span style="color:var(--accent)">${pod}</span>` : ''}</div>
+      <div class="big" data-act="editdx">${main ? esc(main.text) + tagHtml(main) : '<span class="faint" style="font-weight:400">尚未填寫</span>'}${pod ? ` <span class="pod" style="font-size:14px;vertical-align:2px">${pod}</span>` : ''}</div>
       ${p.preEval ? `<div class="kv"><span><b>術前</b>${esc(p.preEval)}</span></div>` : ''}
       <div class="idline">#${esc(p.mrn.startsWith('tmp-') ? '無病歷號' : p.mrn)}${has(p.age)?` · ${esc(p.age)}`:''}
         <span class="sexsw"><button data-sex="M" class="${p.sex==='M'?'on':''}">M</button><button data-sex="F" class="${p.sex==='F'?'on':''}">F</button></span></div>
@@ -792,7 +800,7 @@ const CARD_RENDER = {
         ${row('abx', 'Abx', (abx.length ? abx.join(' · ') : '無') + (cul.length ? '<br>' + cul.join(' · ') : ''))}
         ${exams.length ? `<div class="k" data-ocat="exam">Exam</div><div>${exams.map(e => `<div class="ex"><span>${esc(e.text)}</span><button data-delexam="${e.id}">×</button></div>`).join('')}</div>` : ''}
       </div>
-      ${o ? '' : '<div class="small faint" style="margin-top:6px">點 Diet / IVF / Tube / Abx 直接修改目前狀態</div>'}</div>`;
+      </div>`;
   },
   preop(p){
     const s = linkedSurgery(p); if(!s) return '';
@@ -805,7 +813,7 @@ const CARD_RENDER = {
     const dates = Object.keys(p.io||{}).sort();
     const cur = orderUI.ioDate && p.io[orderUI.ioDate] ? orderUI.ioDate : dates[dates.length-1];
     const i = dates.indexOf(cur);
-    let html = `<div class="card"><h2>I/O ${cur?`<button data-iodate="${dates[i-1]||''}" ${i>0?'':'disabled style="opacity:.2"'}>‹</button><span class="muted">${md(cur)}</span><button data-iodate="${dates[i+1]||''}" ${i<dates.length-1?'':'disabled style="opacity:.2"'}>›</button>`:''}<span class="sp"></span>${cur?`<button data-act="ioedit" data-date="${cur}">編輯</button>`:''}<label class="cam">${ICON.cam}拍照<input type="file" accept="image/*" multiple hidden data-cardphoto="io"></label><button data-act="io">手動</button></h2>`;
+    let html = `<div class="card"><h2>I/O ${cur?`<button data-iodate="${dates[i-1]||''}" ${i>0?'':'disabled style="opacity:.2"'}>‹</button><span class="muted">${md(cur)}</span><button data-iodate="${dates[i+1]||''}" ${i<dates.length-1?'':'disabled style="opacity:.2"'}>›</button>`:''}<span class="sp"></span>${cur?`<button data-act="ioedit" data-date="${cur}">編輯</button>`:''}<label class="cam">${ICON.cam}拍照<input type="file" accept="image/*" multiple hidden data-cardphoto="io"></label><button data-act="io">＋ 輸入</button></h2>`;
     if(!cur) return html + '<div class="faint small">尚無資料</div></div>';
     const rows = ioRows(p, cur);
     const shifts = rows.some(r => [r.d, r.e, r.n].some(has));
@@ -817,15 +825,15 @@ const CARD_RENDER = {
   labs(p){
     const labDates = Object.keys(p.labs||{}).sort();
     const lastDate = labDates[labDates.length-1];
-    let html = `<div class="card"><h2>Lab ${lastDate?`<span class="faint">${md(lastDate)}</span>`:''}<span class="sp"></span>${labDates.length?'<button data-act="labhist">歷史 / 編輯</button>':''}<label class="cam">${ICON.cam}拍照<input type="file" accept="image/*" multiple hidden data-cardphoto="lab"></label><button data-act="lab">手動</button></h2>`;
+    let html = `<div class="card"><h2>Lab ${lastDate?`<span class="faint">${md(lastDate)}</span>`:''}<span class="sp"></span>${labDates.length?'<button data-act="labhist">歷史</button>':''}<label class="cam">${ICON.cam}拍照<input type="file" accept="image/*" multiple hidden data-cardphoto="lab"></label><button data-act="lab">＋ 輸入</button></h2>`;
     if(!labDates.length) return html + '<div class="faint small">尚無資料</div></div>';
     return html + '<div class="labs">' + LAB_KEYS.map(([k,label,lo,hi]) => {
       const {cur, prev} = latestLab(p, k);
       if(!cur) return `<div class="lab" data-labedit="${lastDate}"><div class="k">${label}</div><div class="v old">—</div></div>`;
       const old = cur.d !== lastDate;
       return `<div class="lab" data-labedit="${cur.d}"><div class="k">${label}${old?` <span class="faint">${md(cur.d)}</span>`:''}</div>
-        <div class="v ${old?'old':flag(cur.v,lo,hi)}">${fmtNum(cur.v)}${arrow(cur.v, prev&&prev.v)}</div>
-        ${prev&&!old?`<div class="p">${fmtNum(prev.v)}</div>`:''}</div>`;
+        <div class="v ${old?'old':flag(cur.v,lo,hi)}">${fmtNum(cur.v)}${!old && flag(cur.v,lo,hi) ? `<span class="fl">${flag(cur.v,lo,hi)}</span>` : ''}</div>
+        ${prev&&!old?`<div class="p">${arrow(cur.v, prev.v) ? arrow(cur.v, prev.v) + ' ' : ''}前 ${fmtNum(prev.v)}</div>`:''}</div>`;
     }).join('') + '</div></div>';
   },
   orders(p, d){
@@ -836,7 +844,7 @@ const CARD_RENDER = {
       <div class="cats">${cats.map(([k,l]) => `<button data-ocat="${k}" class="${orderUI.cat===k?'on':''}">${l}</button>`).join('')}</div>
       ${orderUI.cat ? `<div class="panel">${orderPanel(p, d)}</div>` : ''}
       <form class="addline" data-form="todo"><input name="t" placeholder="其他 order（可用麥克風口述）" autocomplete="off" enterkeyhint="done"><button class="btn sm">加入</button></form>
-      ${todos.length ? `<ul class="todos">${todos.map(x => `<li class="${x.done?'done':''}"><input type="checkbox" data-todo="${x.id}" ${x.done?'checked':''}><span class="t">${esc(x.t)}${x.d!==d&&!x.due?` <span class="faint small">${md(x.d)}</span>`:''}</span><button class="due ${x.due?'':'none'}" data-due="${x.id}">${x.due?`提醒 ${md(x.due)}`:'提醒'}</button><button class="xbtn" data-deltodo="${x.id}">×</button></li>`).join('')}</ul>` : ''}
+      ${todos.length ? `<ul class="todos">${todos.map(x => `<li class="${x.done?'done':''}"><input type="checkbox" data-todo="${x.id}" ${x.done?'checked':''}><span class="t">${esc(x.t)}${x.d!==d&&!x.due?` <span class="faint small">${md(x.d)}</span>`:''}</span><button class="due ${x.due?'':'none'}" data-due="${x.id}">${x.due?`提醒 ${md(x.due)}`:'設提醒'}</button><button class="xbtn" data-deltodo="${x.id}" aria-label="刪除這筆 order">×</button></li>`).join('')}</ul>` : ''}
     </div>`;
   },
   meds(p){
@@ -862,16 +870,16 @@ function statusPanel(p, k, d){
   const b = (attrs, label, cls) => `<button class="opt ${cls||''}" ${attrs}>${esc(label)}</button>`;
   switch(k){
     case 'diet':
-      return `<div class="chips">${DIETS.map(v => b(`data-sset="diet" data-v="${esc(v)}"`, v, st.diet && st.diet.v === v ? 'on' : '')).join('')}${st.diet ? b('data-sset="diet" data-v=""', '清除', 'clr') : ''}</div>`;
+      return `<div class="chips">${DIETS.map(v => b(`data-sset="diet" data-v="${esc(v)}"`, v, st.diet && st.diet.v === v ? 'cur' : '')).join('')}${st.diet ? b('data-sset="diet" data-v=""', '清除', 'clr') : ''}</div>`;
     case 'ivf':
       return `${ivfPicker(st, statusUI, 'status', 'data-sset="ivfwheel"')}
-        <div class="chips" style="margin-top:8px">${IVF_SPECIAL.map(v => b(`data-sset="ivf" data-v="${v}"`, v, st.ivf && st.ivf.v === v ? 'on' : '')).join('')}${b('data-sset="ivf" data-v="DC"', '無點滴', 'clr')}</div>`;
+        <div class="chips" style="margin-top:8px">${IVF_SPECIAL.map(v => b(`data-sset="ivf" data-v="${v}"`, v, st.ivf && st.ivf.v === v ? 'cur' : '')).join('')}${b('data-sset="ivf" data-v="DC"', '無點滴', 'clr')}</div>`;
     case 'tube': {
       const cur = st.tubes.map(t => t.name);
       const extra = cur.filter(n => !TUBES.includes(n));
-      return `<div class="chips">${[...TUBES, ...extra].map(n => b(`data-sset="tube" data-v="${esc(n)}"`, n, cur.includes(n) ? 'on' : '')).join('')}</div>
+      return `<div class="chips">${[...TUBES, ...extra].map(n => b(`data-sset="tube" data-v="${esc(n)}"`, n, cur.includes(n) ? 'cur' : '')).join('')}</div>
         <div class="inl"><input data-stubeother placeholder="其他管路"><button class="btn sm sec" data-sset="tubeother">加入</button></div>
-        <div class="small faint" style="margin-top:4px">黑底＝身上有；再點一次＝拔除</div>`;
+        <div class="small faint" style="margin-top:4px">有 ✓＝目前身上有；再點一次＝拔除</div>`;
     }
     case 'abx': {
       const list = abxList(p);
@@ -988,9 +996,9 @@ function orderPanel(p, d){
   const keep = (k, ph, type) => `<input ${type ? `type="${type}"` : ''} data-keep="${k}" placeholder="${esc(ph)}" value="${esc(u[k] || '')}">`;
   switch(u.cat){
     case 'diet':
-      return `<div class="chips">${DIETS.map(v => b(`data-o="diet" data-v="${esc(v)}"`, v, st.diet && st.diet.v === v ? 'cur' : '')).join('')}</div>`;
+      return `<div class="lbl" style="margin-top:0">目前：${st.diet ? esc(st.diet.v) : '無'}</div><div class="chips">${DIETS.map(v => b(`data-o="diet" data-v="${esc(v)}"`, v, st.diet && st.diet.v === v ? 'cur' : '')).join('')}</div>`;
     case 'ivf':
-      return `<div class="lbl">目前：${st.ivf ? esc(st.ivf.v) : '無'}</div>
+      return `<div class="lbl" style="margin-top:0">目前：${st.ivf ? esc(st.ivf.v) : '無'}</div>
         ${ivfPicker(st, u, 'order', 'data-o="ivfwheel"')}
         <div class="lbl">其他</div>
         <div class="chips">${IVF_SPECIAL.map(v => b(`data-o="ivf" data-v="${v}"`, v)).join('')}${b('data-o="ivf" data-v="DC"', 'DC IVF')}</div>`;
@@ -1041,8 +1049,8 @@ function orderPanel(p, d){
       const clinic = clinicDays(p.attending, today());
       return `<div class="lbl">MBD${p.mbd ? `（目前 ${md(p.mbd)}）` : ''}</div>
         <div class="chips">${mbdOptions(today()).map(([l, x]) => b(`data-o="mbd" data-v="${x}" data-label="${l}"`, `${l} ${md(x)}`, p.mbd === x ? 'cur' : '')).join('')}</div>
-        <div class="lbl">RTC 下週${clinic.length ? `（藍框＝${esc(p.attending)} 門診日）` : ''}</div>
-        <div class="chips">${nextWeekDays(today()).map((x, i) => b(`data-rtcday="${x}"`, `W${i + 1} ${md(x)}`, x === u.rtcDay ? 'on' : clinic.includes(new Date(x+'T00:00').getDay()) ? 'cur' : '')).join('')}</div>
+        <div class="lbl">RTC 下週${clinic.length ? `（標「門診」＝${esc(p.attending)} 門診日）` : ''}</div>
+        <div class="chips">${nextWeekDays(today()).map((x, i) => b(`data-rtcday="${x}"`, `W${i + 1} ${md(x)}${clinic.includes(new Date(x+'T00:00').getDay()) ? ' · 門診' : ''}`, x === u.rtcDay ? 'on' : '')).join('')}</div>
         ${u.rtcDay ? `<div class="lbl">${md(u.rtcDay)}（${wd(u.rtcDay)}）時段（點了就下 order）</div><div class="chips">${RTC_SLOTS.map(sl => b(`data-o="rtc" data-v="${u.rtcDay}" data-slot="${sl}"`, sl)).join('')}</div>` : ''}
         <div class="lbl">出院帶藥／其他</div>
         <div class="chips">${b('data-dcmeds', '出院帶藥…')}${b('data-o="text" data-v="診斷書"', '診斷書')}</div>`;
