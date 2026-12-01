@@ -34,6 +34,15 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6;stro
 .ib{border:0;background:none;padding:6px;color:var(--accent);cursor:pointer;display:flex;align-items:center;font-size:15px}
 .ib:disabled{opacity:.25}
 .wrap{padding:4px 12px 24px}
+.pnav{position:sticky;top:44px;z-index:4;background:var(--bg);display:flex;justify-content:space-between;align-items:center;padding:0 10px 6px;gap:8px}
+.pnav button{border:0;background:var(--card);border-radius:999px;padding:6px 12px 6px 8px;font-size:13px;color:var(--muted);cursor:pointer;max-width:48%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px}
+.pnav button.nx{padding:6px 8px 6px 12px;margin-left:auto}
+.pnav b{color:var(--text);font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.pnav .ar{color:var(--accent);font-size:18px;line-height:1}
+.pnav .end{font-size:12px;color:var(--faint);padding:6px 4px}
+.ptbar{display:flex;align-items:baseline;gap:8px;background:var(--accent-soft);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:15px}
+.ptbar b{font:700 16px ui-monospace,SFMono-Regular,Menlo,monospace}
+.ptbar .mrn{margin-left:auto;font-size:12px;color:var(--muted)}
 /* week strip */
 .cal{background:var(--bg);position:sticky;top:44px;z-index:4;padding:0 0 6px}
 .calhead{display:flex;align-items:center;padding:0 16px 2px;font-size:13px;color:var(--muted);gap:8px}
@@ -222,8 +231,8 @@ input.t,select.t,textarea.t{width:100%;border:1px solid var(--line);border-radiu
 .hint{font-size:12px;color:var(--accent);margin-top:3px;min-height:16px}
 .hint.bad{color:var(--red)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
-.labform{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 10px}
-.labform label{display:flex;align-items:center;gap:6px;font-size:13px}
+.labform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}
+.labform label{display:flex;align-items:center;gap:6px;font-size:13px;min-width:0}
 .labform label span{width:42px;color:var(--muted)}
 .labform input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:7px 8px;background:var(--bg);font-family:ui-monospace,Menlo,monospace}
 .iorow{border-top:1px solid var(--line);padding:8px 0}
@@ -727,6 +736,9 @@ function latestLab(p, key){
   for(const d of dates){ const v = p.labs[d][key]; if(!has(v)) continue; if(!cur) cur = {d, v:+v}; else { prev = {d, v:+v}; break; } }
   return {cur, prev};
 }
+// Who this sheet writes into — shown at the top of every patient sheet so data never lands on the wrong patient.
+const ptName = p => [bedShort(p.bed), p.name].filter(Boolean).join(' ') || '#' + p.mrn;
+const ptBar = p => `<div class="ptbar"><b>${esc(bedShort(p.bed) || (isPending(p) ? '預約' : '—'))}</b><span>${esc(p.name || '')}</span><span class="mrn">#${esc(p.mrn)}</span></div>`;
 const flag = (v, lo, hi) => lo != null && v < lo ? 'L' : hi != null && v > hi ? 'H' : '';
 const arrow = (c, p) => !p || c === p ? '' : c > p ? '↑' : '↓';
 const fmtNum = v => Number.isInteger(v) ? String(v) : String(+v.toFixed(2));
@@ -743,7 +755,10 @@ function viewDetail(mrn){
     <button class="ib" data-back aria-label="返回">${ICON.back}</button>
     <h1>${esc(bedShort(p.bed) || (isPending(p) ? '預約' : ''))} ${esc(p.name || '#' + p.mrn)}</h1>
     <button class="ib" data-act="paste">貼上</button>
-    <button class="ib" ${prevP?`data-go="${prevP.mrn}"`:'disabled'} aria-label="上一床">${ICON.up}</button><button class="ib" ${nextP?`data-go="${nextP.mrn}"`:'disabled'} aria-label="下一床">${ICON.down}</button>
+  </div>
+  <div class="pnav">
+    ${prevP ? `<button data-go="${prevP.mrn}" aria-label="上一床"><span class="ar">‹</span><b>${esc(bedShort(prevP.bed) || '預約')}</b> ${esc(prevP.name || '')}</button>` : '<span class="end">第一床</span>'}
+    ${nextP ? `<button data-go="${nextP.mrn}" class="nx" aria-label="下一床">${esc(nextP.name || '')} <b>${esc(bedShort(nextP.bed) || '預約')}</b><span class="ar">›</span></button>` : '<span class="end">最後一床</span>'}
   </div><div class="wrap">`;
   const hidden = S.settings.hidden || [];
   for(const id of S.settings.layout) if(!hidden.includes(id)) html += (CARD_RENDER[id] || (() => ''))(p, d);
@@ -751,6 +766,7 @@ function viewDetail(mrn){
   $('#app').innerHTML = html;
   $('#app').onclick = e => detailClick(e, p);
   initWheels();
+  swipeNav(prevP, nextP);
   // camera button on the Lab / I/O card: pick photos, open the form and let Claude read them
   $('#app').onchange = e => {
     const t = e.target; if(!t.dataset) return;
@@ -920,7 +936,7 @@ const statusSystem = () => `你負責從台灣長庚醫院 HIS 畫面（醫囑�
 - abx：目前使用中的抗生素，name 用學名或常用商品名的英文（例如 Ceftriaxone、Tazocin），start 為開始日期 YYYY-MM-DD，看不到就 null。已停用的不要列。
 只填畫面上看得到的內容，不要推測。`;
 function statusPhoto(p, files){
-  sheet(`<h3>拍照更新 Current status<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+  sheet(`<h3>拍照更新 Current status<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}
     <div class="small muted" data-status><span class="spin"></span> Claude 判讀中…</div>
     <div data-res style="margin-top:8px"></div>`, async (el, close) => {
       const status = el.querySelector('[data-status]'), box = el.querySelector('[data-res]');
@@ -940,9 +956,43 @@ function statusPhoto(p, files){
       box.querySelector('[data-ok]').onclick = () => {
         const pick = [...box.querySelectorAll('[data-i]:checked')].map(x => items[+x.dataset.i]);
         close();
-        if(pick.length) act(`已更新 ${pick.length} 項狀態`, () => { for(const x of pick) setStatus(p, x.kind, x.v, selDate); });
+        if(pick.length) act(`已更新 ${ptName(p)} ${pick.length} 項狀態`, () => { for(const x of pick) setStatus(p, x.kind, x.v, selDate); });
       };
     });
+}
+
+// ---------- swipe left/right on the patient page = next/previous bed ----------
+let swipeOff = null;
+function swipeNav(prevP, nextP){
+  if(swipeOff) swipeOff();
+  const app = $('#app');
+  let x0, y0, t0, dx = 0, horiz = null, wrap = null;
+  const start = e => {
+    if(e.touches.length !== 1 || e.target.closest('input,textarea,select,.wheel,.dlist')){ x0 = null; return; }
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); dx = 0; horiz = null; wrap = app.querySelector('.wrap');
+  };
+  const move = e => {
+    if(x0 == null) return;
+    const ddx = e.touches[0].clientX - x0, ddy = e.touches[0].clientY - y0;
+    if(horiz === null && (Math.abs(ddx) > 12 || Math.abs(ddy) > 12)) horiz = Math.abs(ddx) > Math.abs(ddy) * 1.5;
+    if(!horiz) return;
+    dx = ddx;
+    const can = dx < 0 ? nextP : prevP;
+    if(wrap) wrap.style.transform = `translateX(${dx * (can ? .35 : .1)}px)`;
+  };
+  const end = () => {
+    if(x0 == null) return;
+    x0 = null;
+    if(wrap){ wrap.style.transition = 'transform .15s'; wrap.style.transform = ''; setTimeout(() => { if(wrap) wrap.style.transition = ''; }, 160); }
+    if(!horiz || Math.abs(dx) < 70 || Date.now() - t0 > 800) return;
+    const to = dx < 0 ? nextP : prevP;
+    if(to){ location.hash = '#/p/' + to.mrn; window.scrollTo(0, 0); }
+  };
+  app.addEventListener('touchstart', start, {passive:true});
+  app.addEventListener('touchmove', move, {passive:true});
+  app.addEventListener('touchend', end);
+  app.addEventListener('touchcancel', end);
+  swipeOff = () => { app.removeEventListener('touchstart', start); app.removeEventListener('touchmove', move); app.removeEventListener('touchend', end); app.removeEventListener('touchcancel', end); swipeOff = null; };
 }
 
 // ---------- IVF rate wheel (iOS-timer style, 20 mL/hr steps) ----------
@@ -1147,7 +1197,7 @@ function editPatient(p){
   const v = p || {};
   const base = selDate;
   const lines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
-  sheet(`<h3>${isNew ? '新增病人' : '編輯'}<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+  sheet(`<h3>${isNew ? '新增病人' : '編輯'}<span class="sp"></span><button class="ib" data-close>取消</button></h3>${isNew ? '' : ptBar(p)}
     <form data-f>
       <label class="f">清單顯示（簡短）</label><input class="t" name="short" value="${esc(v.short)}" placeholder="Lt RAPN、Lt APN urosepsis Abx、Bladder UC · GC C3D1">
       <div class="hint" data-shorthint></div>
@@ -1295,7 +1345,7 @@ function diagEditor(root, init, onFirstChange){
 // "貼上" on the patient page: add info to an existing patient.
 function pastePatient(p){
   let target = 'auto', result = null;
-  sheet(`<h3>貼上補充資料<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+  sheet(`<h3>貼上補充資料<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}
     <div class="chips" data-tg>${[['auto','自動分類'],['dx','主診斷'],['hx','Underlying']].map(([k,l]) => `<button data-t="${k}" class="${k==='auto'?'on':''}">${l}</button>`).join('')}</div>
     <textarea class="t" rows="6" data-raw style="margin-top:8px" placeholder="貼上或輸入"></textarea>
     <div class="row2"><button class="btn sec" data-org>整理</button></div>
@@ -1314,7 +1364,7 @@ function pastePatient(p){
         prev.innerHTML = infoSummary(result) || '沒有找到可以分類的內容';
         apply.disabled = false;
       };
-      apply.onclick = () => { close(); act('已補充資料', () => mergeInfo(p, result)); };
+      apply.onclick = () => { close(); act(`已補充 ${ptName(p)} 的資料`, () => mergeInfo(p, result)); };
     });
 }
 function infoSummary(i){
@@ -1332,7 +1382,7 @@ function infoSummary(i){
 }
 function cultureSheet(p){
   let site = 'U/C';
-  sheet(`<h3>Culture<span class="sp"></span><button class="ib" data-close>關閉</button></h3>
+  sheet(`<h3>Culture<span class="sp"></span><button class="ib" data-close>關閉</button></h3>${ptBar(p)}
     ${p.status.cultures.map((c,i) => `<div class="lrow"><span class="grow">${esc(c.site)}: ${esc(c.org)}</span><button class="xbtn" data-del="${i}">×</button></div>`).join('') || '<div class="faint small">尚無</div>'}
     <div class="chips" style="margin-top:12px" data-sites>${CULTURE_SITES.map(s => `<button data-s="${s}" class="${s===site?'on':''}">${s}</button>`).join('')}</div>
     <div class="inl"><input data-org placeholder="菌種，例如 E. coli（ESBL）"><button class="btn sm" data-add>加入</button></div>`, (el, close) => {
@@ -1343,7 +1393,7 @@ function cultureSheet(p){
 }
 function dischargeMedsSheet(p){
   const meds = dischargeMeds(p);
-  sheet(`<h3>出院帶藥<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+  sheet(`<h3>出院帶藥<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}
     <div class="small muted">目前用藥（已排除自備藥），勾選要帶回家的</div>
     ${meds.map((m,i) => `<label class="chk"><input type="checkbox" data-i="${i}" ${m.abx || /PRN|ONCE|STAT/.test(m.f) ? '' : 'checked'}>${esc(m.n)}<span class="when">${esc(m.d)} ${esc(m.f)}</span></label>`).join('') || '<div class="faint small">沒有可帶的藥</div>'}
     <div class="row2"><button class="btn" data-ok>加入 order</button></div>`, (el, close) => {
@@ -1376,7 +1426,7 @@ function layoutSheet(){
 function labForm(p, date, files){
   const existing = (p.labs || {})[date] || {};
   let extra = [];
-  sheet(`<h3>${Object.keys(existing).length ? '編輯' : '輸入'} Lab<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+  sheet(`<h3>${Object.keys(existing).length ? '編輯' : '輸入'} Lab<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}
     <div class="row2" style="margin-top:4px">
       <label class="btn sec" style="text-align:center">拍照 / 選照片<input type="file" accept="image/*" multiple hidden data-photo></label>
       <button class="btn sec" data-pastebtn>貼上文字</button>
@@ -1414,7 +1464,7 @@ function labForm(p, date, files){
         const rec = {};
         for(const [k] of LAB_KEYS){ const v = form[k].value.trim(); if(v !== '' && !isNaN(+v)) rec[k] = +v; }
         close();
-        act(`已儲存 ${md(d2)} Lab`, () => {
+        act(`已存入 ${ptName(p)}：${md(d2)} Lab`, () => {
           for(const r of extra){ const o = {}; for(const [k] of LAB_KEYS) if(has(r[k])) o[k] = +r[k]; if(Object.keys(o).length) p.labs[r.date] = {...(p.labs[r.date]||{}), ...o}; }
           if(d2 !== date && p.labs[date] && Object.keys(existing).length) delete p.labs[date];
           if(Object.keys(rec).length){ p.labs[d2] = rec; markLabsDone(p, d2); } else delete p.labs[d2];
@@ -1424,7 +1474,7 @@ function labForm(p, date, files){
 }
 function labHistory(p){
   const dates = Object.keys(p.labs).sort().reverse();
-  sheet(`<h3>Lab 歷史<span class="sp"></span><button class="ib" data-close>關閉</button></h3>
+  sheet(`<h3>Lab 歷史<span class="sp"></span><button class="ib" data-close>關閉</button></h3>${ptBar(p)}
     <div class="small muted">點日期可以編輯或刪除那一天</div>
     <div class="histwrap"><table class="hist"><tr><th></th>${dates.map(d => `<th data-d="${d}">${md(d)}</th>`).join('')}</tr>
     ${LAB_KEYS.map(([k,l,lo,hi]) => `<tr><td>${l}</td>${dates.map(d => { const v = p.labs[d][k]; return `<td class="${has(v)?flag(+v,lo,hi):''}">${has(v)?fmtNum(+v):''}</td>`; }).join('')}</tr>`).join('')}
@@ -1456,7 +1506,7 @@ function ioForm(p, date, files){
     r.querySelectorAll('input.v').forEach(i => { if(i.value.trim() !== '' && !isNaN(+i.value)) it[i.dataset.k] = +i.value; });
     return it;
   }).filter(it => it.name);
-  sheet(`<h3>I/O<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+  sheet(`<h3>I/O<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}
     <div class="grid2"><div><label class="f">日期</label><input class="t" type="date" data-iod value="${date}"></div>
       <div><label class="f">記錄方式</label><div class="chips"><button type="button" data-mode="0" class="${shifts?'':'on'}">只記 Total</button><button type="button" data-mode="1" class="${shifts?'on':''}">三班</button></div></div></div>
     <div class="row2"><label class="btn sec" style="text-align:center">拍照 / 選照片<input type="file" accept="image/*" multiple hidden data-photo></label></div>
@@ -1511,7 +1561,7 @@ function ioForm(p, date, files){
         const d2 = el.querySelector('[data-iod]').value || date;
         const items = readRows(el).map(it => { if(!shifts) delete it.d, delete it.e, delete it.n; else delete it.total; return it; });
         close();
-        act(`已儲存 ${md(d2)} I/O`, () => {
+        act(`已存入 ${ptName(p)}：${md(d2)} I/O`, () => {
           if(d2 !== date) delete p.io[date];
           if(items.some(i => ioTotal(i) != null)) p.io[d2] = {items}; else delete p.io[d2];
           orderUI.ioDate = d2;
@@ -1889,6 +1939,7 @@ function render(){
   const h = location.hash.replace(/^#\/?/, '');
   const [route, arg] = h.split('/');
   $('#app').onclick = null; $('#app').onchange = null; $('#app').oninput = null;
+  if(swipeOff) swipeOff();
   openRow = null;
   if(route === 'p') viewDetail(decodeURIComponent(arg||''));
   else if(route === 'or') viewOR();
