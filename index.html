@@ -510,6 +510,8 @@ const ORG_SCHEMA = {
     }
   }}}
 };
+// Same fields as ORG_SCHEMA for one patient read from photos, plus the MRN seen on the screen (wrong-patient check)
+const PHOTO_ORG_SCHEMA = {type:'object', additionalProperties:false, required:['mrn','patients'], properties:{mrn:S_NULL, patients:ORG_SCHEMA.properties.patients}};
 const ORG_SYSTEM = `你幫一位台灣長庚醫院住院醫師把病人資料整理成查房摘要。每位病人的輸入有：
 1. 用藥清單：TeamPro 今日用藥，最可靠。
 2. 病程文字：可能是住院醫師自己打的 1–3 行重點；可能是從 HIS 複製的雜亂病歷（Course and treatment、Active problem、[ Underlying disease ]、SOAP、Plan、檢驗數值）；也可能完全沒有。
@@ -1519,12 +1521,29 @@ function pastePatient(p){
   let target = 'auto', result = null;
   sheet(`<h3>貼上補充資料<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}
     <div class="chips" data-tg>${[['auto','自動分類'],['dx','主診斷'],['hx','Underlying']].map(([k,l]) => `<button data-t="${k}" class="${k==='auto'?'on':''}">${l}</button>`).join('')}</div>
-    <textarea class="t" rows="6" data-raw style="margin-top:8px" placeholder="貼上或輸入"></textarea>
-    <div class="row2"><button class="btn sec" data-org>整理</button></div>
+    <textarea class="t" rows="6" data-raw style="margin-top:8px" placeholder="貼上或輸入，也可以直接拍 HIS 病歷畫面"></textarea>
+    <div class="row2"><label class="btn sec" style="text-align:center">${ICON.cam} 拍照<input type="file" accept="image/*" multiple hidden data-pphoto></label><button class="btn sec" data-org>整理</button></div>
     <div data-prev class="small" style="margin-top:8px"></div>
     <div class="row2"><button class="btn" data-apply disabled>套用</button></div>`, (el, close) => {
       el.querySelector('[data-tg]').onclick = e => { const b = e.target.closest('[data-t]'); if(!b) return; target = b.dataset.t; el.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); };
       const prev = el.querySelector('[data-prev]'), apply = el.querySelector('[data-apply]');
+      // keep only what the chosen category asks for (自動分類 keeps everything)
+      const only = r => target === 'hx' ? {hx:r.hx || []} : target === 'dx' ? {short:r.short, dx:r.dx, opDate:r.opDate} : r;
+      el.querySelector('[data-pphoto]').onchange = async e => {
+        const fs = [...e.target.files]; e.target.value = ''; if(!fs.length) return;
+        if(!S.settings.apiKey){ prev.textContent = '拍照判讀需要先在「設定」填入 Claude API key'; return; }
+        prev.innerHTML = `<span class="spin"></span> Claude 判讀中…（${fs.length} 張）`; apply.disabled = true;
+        const raw = el.querySelector('[data-raw]').value.trim();
+        const head = `今天是 ${today()}。\n` + orgBlock({key:'0', meds:p.meds || [], text:raw || '（以照片為主）'});
+        try{
+          const res = await askClaude(await buildContent(fs, '', head + '\n\n照片是這位病人的 HIS 病歷畫面（例如 admission note、progress note、Active problem、Underlying disease、手術紀錄）。請依欄位整理成一筆，key 填 "0"。mrn 填畫面上看得到的病歷號（只要數字），看不到填 null。'), PHOTO_ORG_SCHEMA, ORG_SYSTEM);
+          const r = (res.patients || [])[0];
+          if(!r){ prev.textContent = '沒有讀到內容，請再拍一次'; return; }
+          result = only(normalizeOrg(r));
+          prev.innerHTML = mrnWarn(p, res.mrn) + (infoSummary(result) || '沒有找到可以分類的內容');
+          apply.disabled = false;
+        }catch(err){ prev.textContent = '判讀失敗：' + err.message; }
+      };
       el.querySelector('[data-org]').onclick = async () => {
         const raw = el.querySelector('[data-raw]').value; if(!raw.trim()) return;
         if(target === 'hx') result = {hx: raw.split('\n').map(s => s.replace(BULLET, '').trim()).filter(Boolean)};
