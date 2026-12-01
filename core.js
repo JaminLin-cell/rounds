@@ -539,9 +539,9 @@ function archiveStay(p){
 }
 function planImport(parsed){
   const mrns = new Set(parsed.pts.map(p => p.mrn));
-  const atts = new Set(parsed.pts.map(q => q.att));
-  // TeamPro paste = the complete list for each attending it contains; missing ones have been discharged
-  const missing = Object.values(S.patients).filter(p => admittedNow(p) && !mrns.has(p.mrn) && atts.has(p.attending || '') && !p.mrn.startsWith('tmp-'));
+  // TeamPro paste = all of my current patients: anyone admitted but not on it has been discharged (any attending).
+  // Pre-admissions and patients added by hand without an MRN are left alone; the import screen lets you untick any.
+  const missing = Object.values(S.patients).filter(p => admittedNow(p) && !mrns.has(p.mrn) && !p.mrn.startsWith('tmp-'));
   // manually added patients without MRN that look like one of the imported patients
   const merges = [];
   for(const q of parsed.pts){
