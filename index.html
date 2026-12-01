@@ -976,7 +976,7 @@ const CARD_RENDER = {
       <div class="cats">${cats.map(([k,l]) => `<button data-ocat="${k}" class="${orderUI.cat===k?'on':''}">${l}</button>`).join('')}</div>
       ${orderUI.cat ? `<div class="panel">${orderPanel(p, d)}</div>` : ''}
       <form class="addline" data-form="todo"><input name="t" placeholder="其他 order（可用麥克風口述）" autocomplete="off" enterkeyhint="done"><button class="btn sm">加入</button></form>
-      ${todos.length ? `<ul class="todos">${todos.map(x => `<li class="${x.done?'done':''}"><input type="checkbox" data-todo="${x.id}" ${x.done?'checked':''}><span class="t">${esc(x.t)}${x.d!==d&&!x.due?` <span class="faint small">${md(x.d)}</span>`:''}</span><button class="due ${x.due?'':'none'}" data-due="${x.id}">${x.due?`提醒 ${md(x.due)}`:'設提醒'}</button><button class="xbtn" data-deltodo="${x.id}" aria-label="刪除這筆 order">×</button></li>`).join('')}</ul>` : ''}
+      ${todos.length ? `<ul class="todos">${todos.map(x => `<li class="${x.done?'done':''}"><input type="checkbox" data-todo="${x.id}" ${x.done?'checked':''}><span class="t">${esc(x.t)}${x.d!==d&&!x.due?` <span class="faint small">${md(x.d)}</span>`:''}</span><button class="due ${x.due?'':'none'}" data-due="${x.id}">${x.rep && !x.done ? `下次 ${md(x.due)}（${wd(x.due)}）` : x.due?`提醒 ${md(x.due)}`:'設提醒'}</button><button class="xbtn" data-deltodo="${x.id}" aria-label="刪除這筆 order">×</button></li>`).join('')}</ul>` : ''}
     </div>`;
   },
   meds(p){
@@ -1238,7 +1238,7 @@ function orderPanel(p, d){
         ${items.length ? `<div class="lbl">${esc(items.join(', '))}</div>` : ''}
         <div class="inl">${keep('labOther', '其他（手寫，例如 PT/aPTT、U/A）')}</div>
         <div class="lbl">日期（點日期就下 order）</div>
-        <div class="chips">${dates.map(([l, due]) => b(`data-o="lab" data-label="${l}" data-due="${due}"`, `${l} ${md(due)}`)).join('')}</div>`;
+        <div class="chips">${dates.map(([l, due]) => b(`data-o="lab" data-label="${l}" data-due="${due}"`, `${l} ${md(due)}`)).join('')}${Object.entries(LAB_FREQ).map(([l, days]) => b(`data-o="lab" data-label="${l}" data-rep="${days}" data-due="${nextRep(days, today())}"`, `${l}（每週一、四）`)).join('')}</div>`;
     }
     case 'exam': {
       const c = IMAGE_CATS.find(x => x.k === u.imgCat);
@@ -1292,7 +1292,7 @@ function placeOrder(p, kind, data, extra){
     tubeNote:'', consultText:'', rtcDay:null, ivfRate:null, ivfType:null});
   const label = act('order', () => {
     const t = applyOrder(p, kind, data, selDate);
-    addTodo(p, t, {d:selDate, kind, due:(extra && extra.due) || null});
+    addTodo(p, t, {d:selDate, kind, due:(extra && extra.due) || null, rep:(extra && extra.rep) || null});
     return t;
   }, {toast:false});
   toast('已加入：' + label, {label:'復原', fn:() => undoAt(0)});
@@ -1353,7 +1353,8 @@ function detailClick(e, p){
   if(o === 'lab'){
     const set = [...(u.labSets || []), (u.labOther || '').trim()].filter(Boolean).join(', ');
     if(!set) return toast('先選 Lab 項目，再點日期');
-    return placeOrder(p, 'lab', {set, label:ds.label, due:ds.due}, {due:ds.due});
+    const rep = ds.rep ? ds.rep.split(',').map(Number) : null;
+    return placeOrder(p, 'lab', {set, label:ds.label, due:ds.due, rep}, {due:ds.due, rep});
   }
   if(o === 'exam'){
     const text = imageText({cat:u.imgCat, items:u.imgItems, other:u.imgOther, contrast:u.imgContrast, urgent:u.imgUrgent, self:u.imgSelf, date:u.imgDate});
@@ -2285,6 +2286,7 @@ document.addEventListener('change', e => {
   const cb = e.target.closest('[data-todo]'); if(!cb) return;
   const p = curPatient(); if(!p) return;
   const x = p.todos.find(x => x.id === cb.dataset.todo); if(!x) return;
+  if(cb.checked && x.rep){ finishTodo(x, selDate); save(); render(); toast(`下次抽血 ${md(x.due)}（${wd(x.due)}）；要停 Q1.4 請按 ×`); return; }
   x.done = cb.checked; x.doneOn = cb.checked ? selDate : null;
   save(); render();
 });

@@ -625,7 +625,7 @@ function applyOrder(p, kind, data, d){
       const pm = prev && prev.match(/^(.*?)\s*(\d+)$/), nm = data.v.match(/^(.*?)\s*(\d+)$/);
       t = 'IVF ' + (pm && nm && pm[1] === nm[1] ? `${prev} → ${nm[2]}` : prev ? `${prev} → ${data.v}` : data.v); break;
     }
-    case 'lab': t = `${data.set} on ${data.label} (${md(data.due)})`; break;
+    case 'lab': t = data.rep ? `${data.set} ${data.label}` : `${data.set} on ${data.label} (${md(data.due)})`; break;
     case 'exam': {
       const e = {id:uid(), text:data.text, date:data.date || null, time:data.time || null};
       st.exams.push(e);
@@ -769,7 +769,7 @@ function trackFlags(p, d){
   return out;
 }
 // Orders not ticked yet (the list row turns yellow until they are)
-const openTodos = p => (p.todos || []).filter(x => !x.done);
+const openTodos = p => (p.todos || []).filter(x => !x.done && !(x.rep && x.due > today()));   // a Q1.4 order counts only on its draw days
 // 加護病房: bed number 25xx on any floor (e.g. 5F2503)
 const isICU = p => /^\d+[A-Z]25\d\d/i.test(bedShort(p.bed));
 // Discharge: 今出 / 明出 / 後出 / next Sat / next Sun
@@ -785,6 +785,7 @@ function addTodo(p, text, opts){
   text = String(text||'').trim(); if(!text) return null;
   const o = opts || {};
   const x = {id:uid(), t:text, d:o.d || today(), done:false, due:o.due || null, kind:o.kind || null};
+  if(o.rep) x.rep = o.rep;   // standing order: weekdays it repeats on (1 = Mon … 7 = Sun)
   (p.todos = p.todos || []).push(x);
   return x;
 }
@@ -793,7 +794,19 @@ function labDue(p, d){
   return (p.todos || []).filter(x => x.kind === 'lab' && !x.done && x.due && (x.due === d || (d === today() && x.due < d)));
 }
 function markLabsDone(p, date){
-  for(const x of p.todos || []) if(x.kind === 'lab' && !x.done && x.due && x.due <= date){ x.done = true; x.doneOn = date; }
+  for(const x of p.todos || []) if(x.kind === 'lab' && !x.done && x.due && x.due <= date) finishTodo(x, date);
+}
+// Lab frequencies: Q1.4 = every Monday and Thursday
+const LAB_FREQ = {'Q1.4':[1,4]};
+// first day after `after` that falls on one of the weekdays (1 = Mon … 7 = Sun)
+function nextRep(days, after){
+  for(let i = 1; i <= 7; i++){ const x = addDays(after, i), w = new Date(x + 'T00:00').getDay() || 7; if(days.includes(w)) return x; }
+  return null;
+}
+// Tick an order. A standing order (Q1.4) moves on to its next day instead of closing.
+function finishTodo(x, d){
+  if(x.rep){ x.due = nextRep(x.rep, x.due && x.due > d ? x.due : d); return 'next'; }
+  x.done = true; x.doneOn = d; return 'done';
 }
 // Things to follow up on day d (lab drawn, image done): shown as an unread badge on the bed until handled.
 const FOLLOW_KINDS = ['lab','exam'];
