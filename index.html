@@ -202,6 +202,12 @@ table.io .sub{display:block;font-size:11px;color:var(--muted);font-family:-apple
 .btn.sm{padding:6px 11px;font-size:13px;border-radius:8px}
 .btn.danger{background:var(--red);color:#fff}
 .dangerzone{text-align:center;margin:28px 0 8px}
+.syncsteps{margin:4px 0 8px;padding-left:20px;font-size:14px;line-height:1.55}
+.slbl{font-size:12px;color:var(--muted);margin:12px 0 4px}
+.synclist{background:var(--bg);border-radius:8px;padding:6px 10px;font-size:14px;max-height:160px;overflow:auto}
+.synclist div{padding:2px 0}
+.synclist.del{color:var(--red)} .synclist.keep{color:var(--muted)}
+.syncok{background:var(--bg);border-radius:8px;padding:10px;margin:10px 0;font-size:14px;text-align:center;color:var(--muted)}
 .dangerzone button{border:0;background:none;color:var(--red);font-size:13px;opacity:.8;padding:8px;cursor:pointer}
 .btn:disabled{opacity:.5}
 .todos{list-style:none;margin:8px 0 0;padding:0}
@@ -316,6 +322,7 @@ const SDK_URL = 'https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@0.133.0/+esm';
 const MODEL = 'claude-opus-5-5';
 
 S = loadState();
+resetSnap(S);
 let selDate = today();           // patient list date
 let orSel = today();             // surgery tab selected date
 let orMonth = today().slice(0,7);
@@ -685,7 +692,7 @@ function remindersHtml(d){
   let html = rows.length ? `<div class="remind"><div class="h">提醒（${rows.length}）</div>${rows.join('')}</div>` : '';
   if(d === t && Object.keys(S.patients).length){
     const last = S.settings.lastBackup, n = last ? dayDiff(last, t) : null;
-    if(n === null || n >= 7) html += `<div class="remind"><div class="h">${n === null ? '還沒有備份過' : `已 ${n} 天沒備份`}<span class="sp"></span><button class="ib" style="padding:0;font-size:13px" data-backup>備份到 iCloud</button></div></div>`;
+    if(n === null || n >= 7) html += `<div class="remind"><div class="h">${n === null ? '還沒有存到 iCloud 過' : `已 ${n} 天沒存到 iCloud`}<span class="sp"></span><button class="ib" style="padding:0;font-size:13px" data-backup>存到 iCloud</button></div></div>`;
   }
   return html;
 }
@@ -1863,17 +1870,75 @@ async function parseSuppUI(){
 }
 
 // ================= settings =================
+// ---- sync through iCloud Drive: "存到 iCloud" writes a file, "從 iCloud 合併" reads one and merges ----
+const UA = navigator.userAgent;
+const DEVICE = /iPhone/.test(UA) ? 'iPhone' : (/iPad/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1)) ? 'iPad' : /Mac/.test(UA) ? 'Mac' : '電腦';
+const hm = ts => { const x = new Date(ts); return `${x.getMonth() + 1}/${x.getDate()} ${pad(x.getHours())}:${pad(x.getMinutes())}`; };
 async function backup(){
-  const t = today();
-  const json = JSON.stringify(S);
-  const name = `查房備份-${t}.json`;
-  const done = () => { S.settings.lastBackup = t; save(); render(); toast('已備份'); };
-  try{
+  save();
+  const now = Date.now(), x = new Date(now);
+  const json = JSON.stringify(syncFile(S, DEVICE, now));
+  const name = `查房同步-${pad(x.getMonth() + 1)}${pad(x.getDate())}-${pad(x.getHours())}${pad(x.getMinutes())}-${DEVICE}.json`;
+  const done = () => { S.settings.lastBackup = today(); S.settings.lastSync = {...(S.settings.lastSync || {}), out:now}; save(); render(); toast('已存出，記得選 iCloud Drive'); };
+  // phones/tablets: share sheet -> 儲存到檔案 -> iCloud Drive; Mac: plain download (Safari's download folder)
+  if(navigator.maxTouchPoints > 0) try{
     const file = new File([json], name, {type:'application/json'});
-    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:'查房備份'}); return done(); }
+    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:'查房同步'}); return done(); }
   }catch(e){ if(e.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], {type:'application/json'})); a.download = name; a.click();
   done();
+}
+function syncLabel(st, k){
+  if(k[0] === 'p'){ const p = st.patients[k.slice(2)]; return p ? ptName(p) : '#' + k.slice(2); }
+  if(k[0] === 's'){ const x = st.surgeries[k.slice(2)]; return '手術 ' + (x ? [x.date ? md(x.date) : '', x.name || x.proc || ''].filter(Boolean).join(' ') : ''); }
+  if(k[0] === 'm') return `${+k.slice(7)} 月主治設定`;
+  return '設定（術式、開刀房、清單範本等）';
+}
+async function syncIn(f){
+  let remote;
+  try{ remote = JSON.parse(await f.text()); if(!remote || !remote.patients) throw new Error('這不是查房的同步或備份檔'); }
+  catch(err){ toast('讀取失敗：' + err.message); return; }
+  const r = mergeState(S, remote);
+  const before = JSON.parse(JSON.stringify(S));
+  const rem = migrate(JSON.parse(JSON.stringify(remote)));
+  // name an item from whichever copy still has it; say so when this device deleted it
+  const lab = (st, k) => { const src = [st, before, r.state, rem].find(x => getItem(x, k) !== undefined) || st;
+    return esc(syncLabel(src, k)) + (getItem(before, k) === undefined && getItem(rem, k) !== undefined && r.kept.includes(k) ? ' <span class="faint">（這台已刪除）</span>' : ''); };
+  const list = (title, keys, st, cls) => keys.length ? `<div class="slbl">${title}（${keys.length}）</div><div class="synclist ${cls||''}">${keys.map(k => `<div>${lab(st, k)}</div>`).join('')}</div>` : '';
+  const from = remote.syncFrom ? `這份是 <b>${esc(remote.syncFrom.device)}</b> 在 <b>${hm(remote.syncFrom.at)}</b> 存的` : '這是舊版的備份檔（沒有修改時間），只會補上這台沒有的資料';
+  const nothing = !r.got.length && !r.added.length && !r.removed.length;
+  sheet(`<h3>從 iCloud 合併<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+    <div class="small muted">${from}</div>
+    ${nothing ? '<div class="syncok">兩邊一致，沒有需要從這份更新的資料</div>' : ''}
+    ${list('從這份更新', r.got, r.state)}
+    ${list('從這份新增', r.added, r.state)}
+    ${list('從這份刪除（另一台後來刪掉的）', r.removed, before, 'del')}
+    ${list('這台比較新，會保留', r.kept, before, 'keep')}
+    <div class="small faint" style="margin-top:8px">逐位病人比較，誰最後修改就用誰的，不會整份覆蓋。合併後仍可在「最近操作」復原。</div>
+    <div class="row2">${nothing && r.kept.length ? '<button class="btn" data-send>這台比較新 → 存到 iCloud</button>' : `<button class="btn" data-ok ${nothing ? 'disabled' : ''}>合併</button>`}</div>`, (el, close) => {
+      const send = el.querySelector('[data-send]'); if(send) send.onclick = () => { close(); backup(); };
+      if(send) return;
+      el.querySelector('[data-ok]').onclick = () => {
+        close();
+        UNDO.unshift({label:'從 iCloud 合併', before:JSON.stringify(S), at:new Date()}); if(UNDO.length > 20) UNDO.pop();
+        const keep = S.settings.apiKey;
+        S = r.state; if(!S.settings.apiKey) S.settings.apiKey = keep;
+        resetSnap(S);   // what came in keeps the other device's times
+        S.settings.lastSync = {...(S.settings.lastSync || {}), in:Date.now()};
+        save(); render();
+        const n = r.got.length + r.added.length + r.removed.length;
+        toast(`已合併 ${n} 項`, {label:'復原', fn:() => undoAt(0)});
+        if(r.kept.length) setTimeout(() => sendBack(r.kept.length), 400);
+      };
+    });
+}
+// After a merge where this device had newer items: offer to write the file back so the other device gets them.
+function sendBack(n){
+  sheet(`<h3>也更新另一台？<span class="sp"></span><button class="ib" data-close>稍後</button></h3>
+    <div class="small muted" style="margin-bottom:10px">這台有 ${n} 項比另一台新。現在存到 iCloud，另一台按「從 iCloud 合併」就會拿到。</div>
+    <div class="row2"><button class="btn" data-ok>存到 iCloud</button></div>`, (el, close) => {
+      el.querySelector('[data-ok]').onclick = () => { close(); backup(); };
+    });
 }
 function viewSettings(){
   const archived = Object.values(S.patients).filter(p => !isPending(p) && !admittedNow(p)).sort((a,b) => (b.dischargedOn||'').localeCompare(a.dischargedOn||''));
@@ -1882,9 +1947,15 @@ function viewSettings(){
   $('#app').innerHTML = `<div class="top"><h1>設定</h1></div><div class="wrap">
     <div class="card"><h2>本月主治與門診日<span class="sp"></span><button data-month>設定</button></h2>
       ${conf && conf.attendings.length ? conf.attendings.map(a => `<div class="lrow"><span class="grow">${esc(a.code)}</span><span class="muted small">${a.days.length ? '門診 ' + a.days.map(w => '週' + WD[w]).join('、') : '未設定門診日'}</span></div>`).join('') : '<div class="faint small">尚未設定</div>'}</div>
-    <div class="card"><h2>備份到 iCloud Drive</h2>
-      <div class="small muted">資料只存在這支手機的主畫面 App 裡。按「備份」→ 選「儲存到檔案」→ iCloud Drive，MacBook 的 iCloud Drive 就看得到備份檔。${st.lastBackup ? `上次備份：${md(st.lastBackup)}` : '還沒有備份過。'}</div>
-      <div class="row2"><button class="btn" data-backup>備份</button><label class="btn sec" style="text-align:center">從備份還原<input type="file" accept="application/json,.json" hidden id="restorefile"></label></div></div>
+    <div class="card" id="sync"><h2>iPhone ⇄ Mac 同步（iCloud Drive）</h2>
+      <ol class="syncsteps">
+        <li>要換到另一台前，在這台按<b>「存到 iCloud」</b>${DEVICE === 'Mac' ? '（檔案會存到 Safari 的下載位置，建議設成 iCloud Drive 的「查房同步」資料夾）' : '，選「儲存到檔案」→ iCloud Drive'}。</li>
+        <li>到另一台按<b>「從 iCloud 合併」</b>，選<b>最新的</b>「查房同步」檔。</li>
+      </ol>
+      <div class="small muted">逐位病人比較，誰最後修改就用誰的，兩邊各自改的都會保留。API key 不會存進檔案。</div>
+      <div class="small faint" style="margin-top:4px">這台：${DEVICE}${st.lastSync && st.lastSync.out ? ` · 上次存出 ${hm(st.lastSync.out)}` : st.lastBackup ? ` · 上次備份 ${md(st.lastBackup)}` : ''}${st.lastSync && st.lastSync.in ? ` · 上次合併 ${hm(st.lastSync.in)}` : ''}</div>
+      <div class="row2"><button class="btn" data-backup>存到 iCloud</button><label class="btn sec" style="text-align:center">從 iCloud 合併<input type="file" accept="application/json,.json" hidden id="syncfile"></label></div>
+      <div style="text-align:center;margin-top:10px"><label class="small" style="color:var(--muted);cursor:pointer;text-decoration:underline">用備份檔完整覆蓋這台（救援用）<input type="file" accept="application/json,.json" hidden id="restorefile"></label></div></div>
     <div class="card"><h2>Claude API key</h2>
       <input class="t" type="password" id="key" value="${esc(st.apiKey)}" placeholder="sk-ant-…" autocomplete="off">
       <div class="small muted" style="margin-top:6px">用於照片判讀與整理病史，只存在這支手機上。</div>
@@ -1926,9 +1997,10 @@ function viewSettings(){
     if(ds.restore) act('已恢復', () => { const p = S.patients[ds.restore]; if(!p.adm && p.history && p.history.length){ const h = p.history.shift(); Object.assign(p, {adm:h.adm, dx:h.dx, short:h.dx, opDate:h.opDate}); } p.dischargedOn = null; });
     if(ds.purge && confirm('永久刪除這位病人的所有資料？')) act('已刪除病人', () => { delete S.patients[ds.purge]; });
   };
+  $('#syncfile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(f) syncIn(f); };
   $('#restorefile').onchange = async e => {
     const f = e.target.files[0]; if(!f) return;
-    try{ const s = JSON.parse(await f.text()); if(!s.patients) throw new Error('格式不符'); if(confirm('用備份取代目前所有資料？')) act('已從備份還原', () => { const key = S.settings.apiKey; S = migrate(s); if(!S.settings.apiKey) S.settings.apiKey = key; }); }
+    try{ const s = JSON.parse(await f.text()); if(!s.patients) throw new Error('格式不符'); if(confirm('用這個檔案「整份取代」這台的所有資料？這台比較新的內容會不見。一般請用「從 iCloud 合併」。')) act('已從備份還原', () => { const key = S.settings.apiKey; S = migrate(s); if(!S.settings.apiKey) S.settings.apiKey = key; }); }
     catch(err){ toast('還原失敗：' + err.message); }
   };
   $('#wipe').onclick = () => { if(confirm('清除全部資料？清除後仍可以在「最近操作」復原，直到關閉 App。')) act('已清除全部資料', () => { const key = S.settings.apiKey; S = emptyState(); S.settings.apiKey = key; }); };

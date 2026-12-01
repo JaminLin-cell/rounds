@@ -150,7 +150,82 @@ function loadState(){
 }
 function saveState(){
   if(NO_SAVE) return true;
+  stampChanges(S, Date.now());
   try{ localStorage.setItem(KEY, JSON.stringify(S)); return true; }catch(e){ return false; }
+}
+
+// ================= sync between devices (iPhone <-> Mac) via a file in iCloud Drive =================
+// Every patient, surgery, month and the shared settings is an "item" with a key. Each save compares items
+// with the last saved copy and stamps the changed ones with the time (s.sync.mt) and removed ones with a
+// tombstone (s.sync.tomb). Merging two copies keeps, item by item, whichever side changed it last.
+const LOCAL_SETTINGS = ['apiKey','lastBackup','lastSync','medsOpen','filter'];   // stay on each device
+let SNAP = null;   // item key -> JSON of the last saved version (null = not yet seen this session)
+function syncItems(s){
+  const m = {};
+  for(const [k, p] of Object.entries(s.patients || {})) m['p:' + k] = p;
+  for(const [k, x] of Object.entries(s.surgeries || {})) m['s:' + k] = x;
+  for(const [k, x] of Object.entries(s.months || {})) m['m:' + k] = x;
+  const st = {}; for(const [k, v] of Object.entries(s.settings || {})) if(!LOCAL_SETTINGS.includes(k)) st[k] = v;
+  m['c:settings'] = st;
+  return m;
+}
+function syncMeta(s){ s.sync = s.sync || {}; s.sync.mt = s.sync.mt || {}; s.sync.tomb = s.sync.tomb || {}; return s.sync; }
+function stampChanges(s, now){
+  const meta = syncMeta(s), cur = {};
+  for(const [k, v] of Object.entries(syncItems(s))){
+    cur[k] = JSON.stringify(v);
+    if(SNAP && SNAP[k] !== cur[k]){ meta.mt[k] = now; delete meta.tomb[k]; }
+  }
+  if(SNAP) for(const k of Object.keys(SNAP)) if(!(k in cur) && k[0] !== 'c'){ meta.tomb[k] = now; delete meta.mt[k]; }
+  SNAP = cur;
+}
+// Take the current state as the baseline without stamping anything (after load / after a merge).
+function resetSnap(s){ SNAP = null; stampChanges(s, 0); }
+function getItem(s, k){
+  const id = k.slice(2);
+  if(k[0] === 'p') return (s.patients || {})[id];
+  if(k[0] === 's') return (s.surgeries || {})[id];
+  if(k[0] === 'm') return (s.months || {})[id];
+  if(k === 'c:settings') return syncItems(s)['c:settings'];
+}
+function setItem(s, k, v){
+  const id = k.slice(2);
+  const box = k[0] === 'p' ? 'patients' : k[0] === 's' ? 'surgeries' : k[0] === 'm' ? 'months' : null;
+  if(box){ if(v === undefined) delete s[box][id]; else s[box][id] = v; return; }
+  if(k === 'c:settings'){ const keep = {}; for(const x of LOCAL_SETTINGS) if(x in s.settings) keep[x] = s.settings[x]; s.settings = {...v, ...keep}; }
+}
+// Merge `remote` into a copy of `local`. Returns {state, got, added, removed, kept} (lists of item keys).
+//  got/added/removed: what came from the other device; kept: items this device has newer (send them back).
+function mergeState(local, remote){
+  const out = migrate(JSON.parse(JSON.stringify(local))), rem = migrate(JSON.parse(JSON.stringify(remote)));
+  const L = syncMeta(out), R = syncMeta(rem);
+  // a device that has never had any data takes the other side whenever neither has a timestamp
+  const fresh = !Object.keys(local.patients || {}).length && !Object.keys(L.mt).length && !Object.keys(L.tomb).length;
+  const li = syncItems(out), ri = syncItems(rem);
+  const keys = new Set([...Object.keys(li), ...Object.keys(ri), ...Object.keys(L.tomb), ...Object.keys(R.tomb)]);
+  const res = {got:[], added:[], removed:[], kept:[]};
+  const side = (items, M, k) => k in items ? {v:items[k], t:M.mt[k] || 0} : M.tomb[k] ? {del:true, t:M.tomb[k]} : null;
+  for(const k of keys){
+    const l = side(li, L, k), r = side(ri, R, k);
+    if(!r){ if(l && !l.del) res.kept.push(k); continue; }
+    const same = l && !l.del && !r.del && JSON.stringify(l.v) === JSON.stringify(r.v);
+    if(same){ if(r.t > l.t) L.mt[k] = r.t; continue; }
+    const takeRemote = !l || r.t > l.t || (r.t === l.t && fresh);
+    if(takeRemote){
+      if(r.del){ if(l && !l.del){ setItem(out, k, undefined); res.removed.push(k); } L.tomb[k] = r.t; delete L.mt[k]; }
+      else { setItem(out, k, JSON.parse(JSON.stringify(r.v))); (l && !l.del ? res.got : res.added).push(k); L.mt[k] = r.t; delete L.tomb[k]; }
+    } else if(l.t > r.t && !(l.del && r.del)) res.kept.push(k);   // this device changed it later (or deleted it)
+  }
+  out.attendings = [...new Set([...(out.attendings || []), ...(rem.attendings || [])])];
+  res.state = migrate(out);
+  return res;
+}
+// The file written to iCloud Drive: everything except what stays on this device (API key etc.).
+function syncFile(s, device, now){
+  const o = JSON.parse(JSON.stringify(s));
+  for(const k of LOCAL_SETTINGS) delete o.settings[k];
+  o.syncFrom = {device, at:now};
+  return o;
 }
 function newPatient(mrn){ return {mrn, labs:{}, io:{}, todos:[], abx:{}, abxManual:{}, meds:[], history:[], status:emptyStatus(), course:[], plan:[], flags:[], pending:[], locked:[]}; }
 
