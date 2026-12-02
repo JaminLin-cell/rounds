@@ -276,6 +276,16 @@ table.io tr.sum td.t{color:var(--text)}
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
 .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 0 5px;font-size:10px;color:var(--muted);text-decoration:none}
 .tabbar a.on{color:var(--text)}
+.tabbar a{position:relative}
+.tbn{position:absolute;top:3px;left:calc(50% + 6px);min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--red);color:#fff;font:600 10px/16px -apple-system,sans-serif;text-align:center}
+.ob{background:var(--card);border-radius:12px;margin:0 0 10px;padding:4px 12px 6px}
+.obh{display:flex;align-items:baseline;gap:8px;width:100%;border:0;background:none;padding:8px 0 6px;font-size:15px;cursor:pointer;color:var(--text);border-bottom:1px solid var(--line);text-align:left}
+.obh b{font:700 15px ui-monospace,SFMono-Regular,Menlo,monospace}
+.obh .ar{color:var(--faint);font-size:18px}
+.oi{display:flex;align-items:flex-start;gap:10px;padding:9px 0;font-size:15px;line-height:1.35;border-bottom:1px solid var(--line);cursor:pointer}
+.oi:last-child{border-bottom:0}
+.oi input{width:20px;height:20px;flex:none;margin:0}
+.oi.done span{color:var(--faint);text-decoration:line-through}
 textarea.paste{width:100%;min-height:180px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);font:13px/1.4 ui-monospace,Menlo,monospace}
 label.f{display:block;font-size:12px;color:var(--muted);margin:10px 0 3px}
 input.t,select.t,textarea.t{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg)}
@@ -651,6 +661,7 @@ function pickDate(title, start, cb){
 
 // ---------- icons ----------
 const ICON = {
+  todo:'<svg class="i" viewBox="0 0 24 24"><path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11 6h9M11 12h9M11 18h9"/></svg>',
   list:'<svg class="i" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>',
   cal:'<svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
   import:'<svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg>',
@@ -665,8 +676,38 @@ const ICON = {
 
 // ---------- tab bar ----------
 function tabbar(route){
-  const tabs = [['#/',ICON.list,'病人',['','p']],['#/or',ICON.cal,'手術',['or']],['#/import',ICON.import,'匯入',['import']],['#/settings',ICON.gear,'設定',['settings']]];
+  const n = admittedOpenOrders().reduce((a, x) => a + x.items.length, 0);
+  const tabs = [['#/',ICON.list,'病人',['','p']],['#/todo',ICON.todo,`Order${n ? `<span class="tbn">${n}</span>` : ''}`,['todo']],['#/or',ICON.cal,'手術',['or']],['#/import',ICON.import,'匯入',['import']],['#/settings',ICON.gear,'設定',['settings']]];
   $('#tabbar').innerHTML = tabs.map(([h,i,l,rs]) => `<a href="${h}" class="${rs.includes(route)?'on':''}">${i}${l}</a>`).join('');
+}
+
+// ================= Order 待辦: every bed's open orders on one page (after rounds) =================
+// Today's patients in list order (ward, then ICU) with their open orders; ticked-today ones stay visible, struck through.
+function admittedOpenOrders(){
+  const t = today(), all = patientsOn(t, '').filter(p => stayOn(p, t).current);
+  return [...all.filter(p => !isICU(p)), ...all.filter(isICU)].map(p => {
+    const open = openTodos(p);
+    return {p, items:open, done:(p.todos || []).filter(x => x.done && x.doneOn === t)};
+  }).filter(x => x.items.length);
+}
+function viewTodo(){
+  const t = today(), rows = admittedOpenOrders();
+  const n = rows.reduce((a, x) => a + x.items.length, 0);
+  let html = `<div class="top"><h1>Order 待辦</h1><span class="sp"></span><span class="small muted">${n ? `${rows.length} 床 · ${n} 項` : ''}</span></div><div class="wrap">`;
+  if(!n) html += '<div class="card" style="text-align:center;padding:28px 12px"><div style="font-size:28px">✓</div><div class="muted" style="margin-top:6px">所有 order 都處理完了</div></div>';
+  for(const {p, items} of rows){
+    const doneToday = (p.todos || []).filter(x => x.done && x.doneOn === t);
+    html += `<div class="ob"><button class="obh" data-go="${p.mrn}"><b>${esc(bedShort(p.bed) || '—')}</b><span>${esc(p.name || '#' + p.mrn)}</span><span class="sp"></span><span class="ar">›</span></button>
+      ${items.map(x => `<label class="oi"><input type="checkbox" data-otodo="${p.mrn}|${x.id}"><span>${esc(x.t)}</span></label>`).join('')}
+      ${doneToday.map(x => `<label class="oi done"><input type="checkbox" checked data-otodo="${p.mrn}|${x.id}"><span>${esc(x.t)}</span></label>`).join('')}</div>`;
+  }
+  $('#app').innerHTML = html + '</div>';
+  $('#app').onchange = e => {
+    const cb = e.target.closest('[data-otodo]'); if(!cb) return;
+    const [mrn, id] = cb.dataset.otodo.split('|'), p = S.patients[mrn], x = p && p.todos.find(y => y.id === id); if(!x) return;
+    if(cb.checked) act(`${bedShort(p.bed) || p.name}：已完成`, () => { if(finishTodo(x, t) === 'next') toast(`下次 ${md(x.due)}（${wd(x.due)}）`); });
+    else act(`${bedShort(p.bed) || p.name}：改回未完成`, () => { x.done = false; x.doneOn = null; });
+  };
 }
 
 // ================= patient list =================
@@ -2262,6 +2303,7 @@ function render(){
   openRow = null;
   if(route === 'p') viewDetail(decodeURIComponent(arg||''));
   else if(route === 'or') viewOR();
+  else if(route === 'todo') viewTodo();
   else if(route === 'import') viewImport();
   else if(route === 'settings') viewSettings();
   else viewList();
