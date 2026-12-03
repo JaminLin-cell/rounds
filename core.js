@@ -51,7 +51,7 @@ const DEFAULT_CHECKLIST = [
 ];
 const PREOP_DAYS = 3;               // every checklist item is due 3 days before surgery
 const CARDS = [['dx','主診斷'],['status','Current status'],['preop','術前準備'],['tpr','TPR'],['io','I/O'],['labs','Lab'],['orders','Order'],['meds','用藥']];
-const ABX_RE = /cef|ceph|penem|piperacillin|tazobactam|tazocin|betamycin|ampicillin|amoxicillin|sulbactam|unasyn|augmentin|curam|oxacillin|penicillin|vancomycin|teicoplanin|floxacin|metronidazole|gentamicin|amikacin|colistin|cycline|clindamycin|baktar|sulfamethoxazole|trimethoprim|fluconazole|micafungin|anidulafungin|voriconazole|isavuconazole|nitrofurantoin|fosfomycin|linezolid|daptomycin|azithromycin|clarithromycin|flomoxef|cefa/i;
+const ABX_RE = /cef|ceph|penem|piperacillin|tazobactam|tazocin|betamycin|ampicillin|amoxy?cillin|clavulan|sulbactam|unasyn|augmentin|curam|oxacillin|penicillin|vancomycin|teicoplanin|floxacin|metronidazole|gentamicin|amikacin|colistin|cycline|clindamycin|baktar|sulfamethoxazole|trimethoprim|fluconazole|micafungin|anidulafungin|voriconazole|isavuconazole|nitrofurantoin|fosfomycin|linezolid|daptomycin|azithromycin|clarithromycin|flomoxef|cefa/i;
 // Typical pre-op hold days (reference only; follow attending / anesthesia instructions)
 const ANTI = [
   ['Aspirin',/aspirin|bokey|\basa\b/i,7],['Clopidogrel',/clopidogrel|plavix/i,5],['Ticagrelor',/ticagrelor|brilinta/i,5],
@@ -262,7 +262,7 @@ function displayShort(p, d){
 
 // ---------- TeamPro parsing ----------
 const HEAD = /病歷號[:：]\s*(\d+)\s+姓名[:：]\s*(\S+)\s+年齡[:：]\s*(\d+)\s+(\S+)\s+入院日期[:：]\s*(\d{4})\/(\d{1,2})\/(\d{1,2})/;
-const MED = /^(.+?)\s+([\d.\/]+)\s*(PC|MG|GT|BT|PU|PK|ML|UN|IU|U|G|GM|MCG|CC|AMP|VI|TAB|CAP|SUP|PUFF|DROP|QS|SP|BAG|BOT|KIT|SET|TUBE|PACK)\s+([A-Z0-9]+)\s*$/i;
+const MED = /^(.+?)\s+([\d.\/]+)\s*(PC|MG|GT|BT|PU|PK|ML|UN|IU|U|G|GM|MCG|CC|AMP|VI|TAB|CAP|SUP|PUFF|DROP|QS|PI|SP|BAG|BOT|KIT|SET|TUBE|PACK)\s+([A-Z0-9]+)\s*$/i;
 const ATT_LINE = /^([A-Z]{1,3}\d{3,5})$/i;        // attending code on its own line, e.g. MA1234
 const PRE_HEAD = /^病歷號[:：]\s*(\d+)\s*(.*)$/;     // pre-admission entry: 病歷號 without bed/admission date
 const HX_HEAD = /^(underlying(?:\s+(?:hx|disease|history))?|hx|u\/d|past\s+(?:medical\s+)?history|pmh|病史)\s*[:：]?\s*(.*)$/i;
@@ -408,6 +408,7 @@ const NOTE_START = /^(\d{1,2}\/\d{1,2}|\d{4}\/\d{1,2}|[.\-•·*‧・]|[A-Za-z�
 const looksLikeMed = l => MED_HINT.test(l) && !NOTE_START.test(l);
 
 // opts.att: attending for a paste without code lines (e.g. taken from the file name "MA4770 Patient list.txt")
+// opts.icu (ICU app): also keep each med's original text (raw) and the [到期] mark (exp).
 function parseTeamPro(text, opts){
   const pts = [], pres = [], bad = [], atts = [];
   let cur = null, att = ((opts && opts.att) || '').toUpperCase();
@@ -438,7 +439,9 @@ function parseTeamPro(text, opts){
     const isMed = cur.tail ? !!(m && MED_HINT.test(line)) : !!m || (cur.meds.length > 0 && looksLikeMed(line));
     if(!isMed){ cur.notes.push(raw); if(cur.meds.length) cur.tail = true; continue; }
     const name = m ? m[1] : line;
-    cur.meds.push({n:cleanMed(name), d:m?fmtDose(m[2],m[3]):'', f:m?m[4].toUpperCase():'', own:/自備藥/.test(name), abx:isAbx(name)});
+    const med = {n:cleanMed(name), d:m?fmtDose(m[2],m[3]):'', f:m?m[4].toUpperCase():'', own:/自備藥/.test(name), abx:isAbx(name)};
+    if(opts && opts.icu){ med.raw = name.trim(); med.exp = /^\[到期\]/.test(name.trim()); }
+    cur.meds.push(med);
   }
   for(const q of [...pts, ...pres]){ delete q.tail; q.info = parseNotes(q.notes, t); }
   return {pts, pres, bad, atts};

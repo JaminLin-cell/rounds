@@ -1,0 +1,780 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ICU 值班">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>ICU 值班</title>
+<style>
+:root{
+  --bg:#f6f6f7; --card:#fff; --text:#111; --muted:#86868b; --faint:#b4b4b9; --line:#ececee;
+  --accent:#0a7cff; --accent-soft:#e8f1ff; --red:#e5372b; --low:#7b4fd6; --blue:#0a7cff; --amber:#c27400; --green:#1f9d55; --chip:#f1f1f3;
+  --hdr:#0c447c; --hdr-sub:#b5d4f4; --band:#e9eaee; --todo:#fff6d6; --todo-line:#f2d57a; --abx:#e6f5ec; --abx-text:#16653a;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#000; --card:#151516; --text:#f2f2f4; --muted:#8e8e93; --faint:#55555a; --line:#262628;
+    --accent:#3d9bff; --accent-soft:#132640; --red:#ff5a4f; --low:#b39bff; --blue:#5aa8ff; --amber:#f0a73a; --green:#34c26b; --chip:#232325;
+    --hdr:#163d66; --hdr-sub:#9cc3ec; --band:#232427; --todo:#3a3216; --todo-line:#6b5a1e; --abx:#15301f; --abx-text:#7fd9a0;
+  }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text)}
+body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;
+  padding:env(safe-area-inset-top) 0 calc(58px + env(safe-area-inset-bottom));min-height:100vh;-webkit-text-size-adjust:100%}
+button,input,textarea,select{font:inherit;color:inherit}
+input,textarea,select{font-size:16px}
+svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 16px 6px;display:flex;align-items:center;gap:8px}
+.top h1{font-size:17px;font-weight:600;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .sub{font-size:13px;color:var(--muted);font-weight:400;margin-left:4px}
+.ib{border:0;background:none;padding:6px;color:var(--accent);cursor:pointer;display:flex;align-items:center;font-size:15px}
+.ib:disabled{opacity:.25}
+.wrap{padding:4px 12px 24px}
+.pnav{position:sticky;top:44px;z-index:4;background:var(--bg);display:flex;justify-content:space-between;align-items:center;padding:6px 10px 6px;gap:8px}
+.pnav button{border:0;background:var(--card);border-radius:999px;padding:6px 12px 6px 8px;font-size:13px;color:var(--muted);cursor:pointer;max-width:48%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px}
+.pnav button.nx{padding:6px 8px 6px 12px;margin-left:auto}
+.pnav b{color:var(--text);font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.pnav .ar{color:var(--accent);font-size:18px;line-height:1}
+.pnav .end{font-size:12px;color:var(--faint);padding:6px 4px}
+.ptbar{display:flex;align-items:baseline;gap:8px;background:var(--accent-soft);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:15px}
+.ptbar b{font:700 16px ui-monospace,SFMono-Regular,Menlo,monospace}
+.ptbar .mrn{margin-left:auto;font-size:12px;color:var(--muted)}
+/* week strip */
+.cal{background:var(--band);position:sticky;top:44px;z-index:4;padding:6px 0 6px}
+.calhead{display:flex;align-items:center;padding:0 16px 2px;font-size:13px;color:var(--muted);gap:8px}
+.calhead .m{position:relative;flex:1}
+.calhead input{position:absolute;inset:0;opacity:0;width:100%}
+.calhead button{border:0;background:none;color:var(--accent);font-size:13px;padding:2px 0;cursor:pointer}
+.weeks{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.weeks::-webkit-scrollbar{display:none}
+.week{flex:0 0 100%;scroll-snap-align:start;display:grid;grid-template-columns:repeat(7,1fr);padding:0 10px}
+.day{border:0;background:none;padding:4px 0 6px;display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer}
+.day .w{font-size:10px;color:var(--muted)}
+.day .n{font-size:15px;width:30px;height:30px;line-height:30px;border-radius:50%;text-align:center}
+.day.today .n{color:var(--accent);font-weight:600}
+.day.sel .n{background:var(--text);color:var(--bg);font-weight:600}
+.dot{width:5px;height:5px;border-radius:50%;background:transparent;display:inline-block}
+.dot.on{background:var(--muted)} .dot.ok{background:var(--green)} .dot.pend{background:var(--amber)} .dot.late{background:var(--red)}
+/* month grid (surgery tab) */
+.mhead{display:flex;align-items:center;justify-content:space-between;padding:0 10px 4px}
+.mhead b{font-weight:600;font-size:15px}
+.mgrid{display:grid;grid-template-columns:repeat(7,1fr);padding:0 8px;gap:2px}
+.mgrid .wh{font-size:10px;color:var(--muted);text-align:center;padding:2px 0}
+.mcell{border:0;background:none;border-radius:10px;padding:5px 0 4px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:46px;cursor:pointer}
+.mcell .n{font-size:14px}
+.mcell.out .n{color:var(--faint)}
+.mcell.today .n{color:var(--accent);font-weight:600}
+.mcell.sel{background:var(--text)} .mcell.sel .n{color:var(--bg);font-weight:600}
+.mcell .c{font-size:10px;color:var(--muted);display:flex;align-items:center;gap:3px}
+.mcell.sel .c{color:var(--bg)}
+.seg{display:flex;gap:6px;overflow-x:auto;padding:2px 12px 6px;scrollbar-width:none}
+.seg button{border:1px solid var(--line);background:none;border-radius:999px;padding:3px 11px;font-size:13px;white-space:nowrap;color:var(--muted)}
+.seg button.on{border-color:var(--text);color:var(--text)}
+.group{font-size:12px;color:var(--muted);padding:10px 4px 4px;letter-spacing:.02em}
+.list{background:var(--card);border-radius:12px;overflow:hidden}
+.srow{position:relative;overflow:hidden;border-bottom:1px solid var(--line)}
+.srow:last-child{border-bottom:0}
+.srow .act{position:absolute;top:0;right:0;bottom:0;width:84px;display:none}
+.srow.sw .act{display:flex}
+.srow .act button{flex:1;border:0;background:var(--red);color:#fff;font-size:14px}
+.row{position:relative;background:var(--card);display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer;transition:transform .18s ease;touch-action:pan-y}
+.row.drag{transition:none}
+.who{flex:none;width:58px}
+.who .b{font:600 14px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:-.02em}
+.who .nm{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who .nm.lab{color:var(--muted)}
+.who .b.moved{color:var(--amber)}
+.who .b{position:relative;display:inline-block;padding-right:2px}
+.badge{position:absolute;top:-7px;right:-14px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--red);color:#fff;font:700 11px/17px -apple-system,sans-serif;text-align:center;box-shadow:0 0 0 2px var(--card)}
+.st .k.on,.st .v.on{color:var(--accent)}
+.spanel{grid-column:1/-1;margin:2px 0 6px;padding:10px;border-radius:10px;background:var(--bg)}
+.spanel .lbl{font-size:11px;color:var(--muted);margin:8px 0 4px}
+.opt.clr{color:var(--red);border-color:var(--line)}
+.wheelbox{position:relative;width:150px;margin:8px auto 6px}
+.wheel{height:170px;overflow-y:scroll;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;position:relative;z-index:1;
+  -webkit-mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent);mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent)}
+.wheel::-webkit-scrollbar{display:none}
+.wpad,.wi{height:34px}
+.wi{scroll-snap-align:center;display:flex;align-items:center;justify-content:center;font:500 20px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);cursor:pointer;padding-right:36px}
+.wi.on{color:var(--text);font-weight:600}
+.wband{position:absolute;left:0;right:0;top:68px;height:34px;border-radius:9px;background:var(--chip);pointer-events:none}
+.wunit{position:absolute;right:10px;top:68px;line-height:34px;font-size:12px;color:var(--muted);z-index:2;pointer-events:none}
+.wheelok{display:block;margin:0 auto}
+.abxr{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:14px}
+.abxr .grow{flex:1;min-width:0}
+.abxr input[type=date]{font-size:13px;border:1px solid var(--line);border-radius:6px;padding:2px 4px;background:var(--card)}
+ol.hx.ul{padding-left:20px;list-style:decimal}
+.dlist .er{align-items:center;background:var(--card);border-radius:8px}
+.dlist .er .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.dlist .er.main textarea{font-weight:600}
+.dtag{font-size:10px;color:var(--muted)}
+.er.main .dtag{color:var(--accent)}
+.hdl{flex:none;width:30px;height:38px;display:flex;align-items:center;justify-content:center;font-size:20px;color:var(--faint);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.xb{flex:none;border:0;background:none;color:var(--faint);font-size:18px;width:30px;height:38px;cursor:pointer}
+.er.dragging{box-shadow:0 4px 16px rgba(0,0,0,.18);position:relative;z-index:2;opacity:.95}
+.mid{flex:1;min-width:0}
+.dx{min-width:0;font-size:15px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.dx.empty{color:var(--faint);font-size:13px}
+.side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.pod{font-weight:600;color:var(--text);font-size:13px;white-space:nowrap;background:var(--chip);border-radius:6px;padding:1px 6px}
+.mk{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px;white-space:nowrap}
+.mk.lab{color:var(--red);border-color:var(--red);font-weight:500}
+.remind{background:var(--card);border-radius:12px;padding:10px 12px;margin:6px 0 4px}
+.remind .h{font-size:12px;color:var(--muted);margin-bottom:4px;display:flex}
+.remind .h .sp{flex:1}
+.remind .r{display:flex;gap:8px;padding:4px 0;font-size:14px;cursor:pointer;align-items:baseline}
+.remind .r .b{font:600 13px ui-monospace,Menlo,monospace;width:52px;flex:none}
+.remind .r.late{color:var(--red)}
+.card{background:var(--card);border-radius:12px;padding:12px;margin:10px 0}
+.card h2{font-size:13px;color:var(--text);font-weight:600;margin:-12px -12px 10px;padding:8px 12px;background:var(--band);border-radius:12px 12px 0 0;display:flex;align-items:center;gap:6px;letter-spacing:.02em}
+.card h2 .faint{font-weight:400}
+.card h2 .sp{flex:1}
+.card h2 button{border:0;background:none;color:var(--accent);font-size:13px;padding:6px 6px;margin:-6px 0;cursor:pointer}
+.big{font-size:18px;font-weight:600;line-height:1.35}
+.muted{color:var(--muted)} .faint{color:var(--faint)} .small{font-size:13px}
+.idline{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-top:4px;flex-wrap:wrap}
+.sexsw{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.sexsw button{border:0;background:none;padding:1px 9px;font-size:12px;color:var(--muted);cursor:pointer}
+.sexsw button.on{background:var(--text);color:var(--bg)}
+.hx{margin:8px 0 0;padding:0;list-style:none;font-size:14px}
+.hx li{margin:3px 0}
+.hx .tag{color:var(--red);font-weight:500}
+.kv{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin-top:6px}
+.kv b{font-weight:500;color:var(--muted);font-size:12px;margin-right:3px}
+.st{display:grid;grid-template-columns:52px 1fr;gap:0;font-size:14px;align-items:stretch}
+.st .k{font-size:12px;color:var(--muted);padding-top:1px;cursor:pointer}
+.st .v{cursor:pointer;min-width:0}
+.st .v .none{color:var(--faint)}
+.st .k[data-scat],.st .v[data-scat]{padding:8px 0;line-height:20px;border-bottom:1px solid var(--line)}
+.st .v[data-scat]{position:relative;padding-right:18px}
+.st .v[data-scat]::after{content:'›';position:absolute;right:2px;top:50%;transform:translateY(-50%);color:var(--faint);font-size:18px;transition:transform .15s}
+.st .v[data-scat].on::after{transform:translateY(-50%) rotate(90deg);color:var(--accent)}
+.st .since{font-size:11px;color:var(--faint);margin-left:4px}
+.st .cul{color:var(--red);font-weight:500}
+.st .ex{display:flex;align-items:center;gap:6px}
+.st .ex .exn{flex:1;display:flex;justify-content:space-between;align-items:baseline;gap:8px;border:0;background:none;padding:6px 0;text-align:left;cursor:pointer;font-size:14px;color:var(--text);min-height:0}
+.st .ex .exn span{flex:initial}
+.exw{font-size:13px;color:var(--text);font-weight:500;white-space:nowrap}
+.exw.unset{color:var(--accent);font-weight:400}
+.exw.today{color:var(--red)}
+.st .ex span{flex:1}
+.st .ex button,.xbtn{border:0;background:none;color:var(--faint);font-size:18px;min-width:36px;min-height:36px;padding:0;cursor:pointer}
+.labs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 4px}
+.lab{cursor:pointer}
+.lab .k{font-size:11px;color:var(--muted)}
+.lab .v{font:600 16px ui-monospace,SFMono-Regular,Menlo,monospace}
+.lab .v.H{color:var(--red)} .lab .v.L{color:var(--low)}
+.lab .v .fl{font:700 10px -apple-system,sans-serif;margin-left:2px;vertical-align:4px} .lab .v.old{color:var(--faint);font-weight:400}
+.lab .p{font-size:11px;color:var(--faint)}
+table.io{width:100%;border-collapse:collapse;font-size:14px}
+table.io th{font-size:11px;color:var(--muted);font-weight:500;text-align:right;padding:0 0 4px}
+table.io th:first-child{text-align:left}
+table.io td{padding:4px 0;border-top:1px solid var(--line);text-align:right;font-family:ui-monospace,Menlo,monospace;vertical-align:top}
+table.io td:first-child{text-align:left;font-family:inherit}
+table.io td.t{font-weight:600}
+table.io .sub{display:block;font-size:11px;color:var(--muted);font-family:-apple-system,sans-serif}
+.meds{margin:0;padding:0;list-style:none}
+.meds li{display:flex;gap:6px;padding:3px 0;font-size:14px;border-bottom:1px solid var(--line)}
+.meds li:last-child{border-bottom:0}
+.meds .mn{flex:1}
+.meds .mf{color:var(--muted);white-space:nowrap;font-size:13px}
+.meds li.add .mn{font-weight:600}
+.meds li.add .mn:after{content:" 新";font-size:10px;color:var(--accent);font-weight:500}
+.meds li.chg .mf{color:var(--amber)}
+.meds li.stop{color:var(--faint);text-decoration:line-through}
+.own{font-size:10px;padding:0 4px;border-radius:4px;border:1px solid var(--line);color:var(--muted);margin-left:4px;vertical-align:1px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button,.opt{border:1px solid var(--line);background:none;border-radius:999px;padding:7px 12px;font-size:14px;cursor:pointer;white-space:nowrap}
+.chips button.on,.opt.on{border-color:var(--text);background:var(--text);color:var(--bg)}
+.chips button.cur{border-color:var(--accent);color:var(--accent)}
+.chips button.cur::after{content:' ✓'}
+.chips button:active{background:var(--chip)}
+.cats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.cats::-webkit-scrollbar{display:none}
+.cats button{border:0;background:var(--chip);border-radius:8px;padding:8px 4px;font-size:14px;cursor:pointer;text-align:center}
+.cats button.on{background:var(--text);color:var(--bg)}
+.panel{margin-top:8px;padding:10px;border-radius:10px;background:var(--bg)}
+.panel .lbl{font-size:11px;color:var(--muted);margin:8px 0 4px}
+.panel .lbl:first-child{margin-top:0}
+.inl{display:flex;gap:6px;margin-top:6px}
+.inl input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:var(--card)}
+.addline{display:flex;gap:6px;margin-top:8px}
+.addline input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--bg)}
+.btn{border:0;border-radius:10px;padding:9px 14px;background:var(--text);color:var(--bg);font-weight:600;cursor:pointer}
+.btn.sec{background:var(--chip);color:var(--text);font-weight:500}
+.btn.sm{padding:6px 11px;font-size:13px;border-radius:8px}
+.btn.danger{background:var(--red);color:#fff}
+/* dark patient header (option A) */
+.top.ptop{background:var(--hdr);color:#fff}
+.top.ptop .ib{color:#fff}
+.top.ptop h1{color:#fff}
+/* list: follow-up marks, yellow rows with open orders, ICU group */
+.tk{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;align-items:center}
+.tg{font-size:11px;line-height:16px;padding:0 5px;border-radius:5px;border:1px solid var(--faint);color:var(--muted);background:none}
+.tg.red{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+.todoN{font-size:11px;color:var(--amber);font-weight:600;margin-left:2px}
+.row.todo{background:var(--todo);box-shadow:inset 3px 0 0 var(--todo-line)}
+.group.icu{color:var(--text);font-weight:600;border-top:1px dashed var(--faint);margin-top:12px;padding-top:12px}
+/* 追蹤 bar on the patient page */
+.trackbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 2px}
+.trackbar .tl{font-size:12px;color:var(--muted);margin-right:2px}
+.trackbar .tg{font-size:13px;line-height:20px;padding:3px 9px;border-radius:999px;cursor:pointer;color:var(--text);border-color:var(--muted)}
+.trackbar .tg.red{color:#fff}
+.trackbar .tg.off{border-style:dashed;border-color:var(--line);color:var(--faint)}
+.trackbar .tg.add{border-style:dashed;color:var(--accent);border-color:var(--line)}
+/* Current status extras */
+.nx{color:var(--amber);font-size:13px;white-space:nowrap}
+.v.po{display:flex;flex-wrap:wrap;gap:6px}
+.pochk,.posum{border:1px solid var(--line);background:none;border-radius:8px;padding:4px 8px;font-size:13px;cursor:pointer}
+.pochk.done{color:var(--green);border-color:var(--green)}
+.posum{border:0;padding:0;color:var(--green);text-align:left}
+/* TPR */
+.vitals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.vs .k{font-size:11px;color:var(--muted)}
+.vs .v{font:600 18px ui-monospace,SFMono-Regular,Menlo,monospace}
+.vs .p{font-size:11px;color:var(--faint)}
+.vs.bad .v{color:var(--red)}
+table.io tr.sum td{color:var(--muted)}
+table.io tr.sum.first td{border-top:2px solid var(--line)}
+table.io tr.sum td.t{color:var(--text)}
+.meds li.abx{background:var(--abx);margin:0 -6px;padding:3px 6px;border-radius:6px}
+.meds li.abx .mn{color:var(--abx-text);font-weight:500}
+.mrnwarn{background:var(--red);color:#fff;border-radius:10px;padding:8px 12px;margin:8px 0;font-size:14px}
+.dangerzone{text-align:center;margin:28px 0 8px}
+.syncsteps{margin:4px 0 8px;padding-left:20px;font-size:14px;line-height:1.55}
+.slbl{font-size:12px;color:var(--muted);margin:12px 0 4px}
+.synclist{background:var(--bg);border-radius:8px;padding:6px 10px;font-size:14px;max-height:160px;overflow:auto}
+.synclist div{padding:2px 0}
+.synclist.del{color:var(--red)} .synclist.keep{color:var(--muted)}
+.syncok{background:var(--bg);border-radius:8px;padding:10px;margin:10px 0;font-size:14px;text-align:center;color:var(--muted)}
+.dangerzone button{border:0;background:none;color:var(--red);font-size:13px;opacity:.8;padding:8px;cursor:pointer}
+.btn:disabled{opacity:.5}
+.todos{list-style:none;margin:8px 0 0;padding:0}
+.todos li{display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line)}
+.todos li.done span.t{color:var(--faint);text-decoration:line-through}
+.todos input[type=checkbox],.chk input{width:20px;height:20px;accent-color:var(--text);flex:none}
+.todos span.t{flex:1}
+.todos .due{font-size:12px;color:var(--accent);border:0;background:none;padding:8px 4px;cursor:pointer;white-space:nowrap}
+.todos .due.none{color:var(--faint)}
+.chk{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:14px;cursor:pointer}
+.chk:first-of-type{border-top:0}
+.chk .when{font-size:11px;color:var(--faint);margin-left:auto}
+.prog{font-size:12px;font-weight:600;white-space:nowrap}
+.prog.ok{color:var(--green)} .prog.pend{color:var(--amber)} .prog.late{color:var(--red)}
+.surg{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.surg:last-child{border-bottom:0}
+.surg .room{font:600 13px ui-monospace,Menlo,monospace;width:40px;flex:none}
+.surg .mid{flex:1;min-width:0}
+.surg .mid .p{font-weight:600}
+.surg .mid .s{font-size:12px;color:var(--muted)}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+.tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 0 5px;font-size:10px;color:var(--muted);text-decoration:none}
+.tabbar a.on{color:var(--text)}
+.tabbar a{position:relative}
+.tbn{position:absolute;top:3px;left:calc(50% + 6px);min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--red);color:#fff;font:600 10px/16px -apple-system,sans-serif;text-align:center}
+.ob{background:var(--card);border-radius:12px;margin:0 0 10px;padding:4px 12px 6px}
+.obh{display:flex;align-items:baseline;gap:8px;width:100%;border:0;background:none;padding:8px 0 6px;font-size:15px;cursor:pointer;color:var(--text);border-bottom:1px solid var(--line);text-align:left}
+.obh b{font:700 15px ui-monospace,SFMono-Regular,Menlo,monospace}
+.obh .ar{color:var(--faint);font-size:18px}
+.oi{display:flex;align-items:flex-start;gap:10px;padding:9px 0;font-size:15px;line-height:1.35;border-bottom:1px solid var(--line);cursor:pointer}
+.oi:last-child{border-bottom:0}
+.oi input{width:20px;height:20px;flex:none;margin:0}
+.oi.done span{color:var(--faint);text-decoration:line-through}
+textarea.paste{width:100%;min-height:180px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);font:13px/1.4 ui-monospace,Menlo,monospace}
+label.f{display:block;font-size:12px;color:var(--muted);margin:10px 0 3px}
+input.t,select.t,textarea.t{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg)}
+.hint{font-size:12px;color:var(--accent);margin-top:3px;min-height:16px}
+.hint.bad{color:var(--red)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.labform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}
+.labform label{display:flex;align-items:center;gap:6px;font-size:13px;min-width:0}
+.labform label span{width:42px;color:var(--muted)}
+.labform input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:7px 8px;background:var(--bg);font-family:ui-monospace,Menlo,monospace}
+.iorow{border-top:1px solid var(--line);padding:8px 0}
+.iorow .l1{display:flex;gap:6px;align-items:center}
+.iorow input{border:1px solid var(--line);border-radius:8px;padding:6px 7px;background:var(--bg);min-width:0}
+.iorow input.n{flex:1.4} .iorow input.v{flex:1;width:0;font-family:ui-monospace,Menlo,monospace}
+.iorow .cat{font-size:10px;color:var(--muted);width:34px;flex:none}
+.iorow .tot{font:600 13px ui-monospace,Menlo,monospace;width:46px;text-align:right;flex:none}
+.iorow .colors{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;padding-left:40px}
+.iorow .colors button{border:1px solid var(--line);background:none;border-radius:999px;padding:2px 8px;font-size:12px}
+.iorow .colors button.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.iohead{display:flex;gap:6px;font-size:10px;color:var(--muted);padding-left:40px}
+.iohead span{flex:1;text-align:center}
+.sheetbg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20;display:flex;align-items:flex-end}
+.sheet{background:var(--card);width:100%;max-height:92vh;overflow-y:auto;border-radius:16px 16px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom))}
+.sheet h3{margin:0 0 6px;font-size:16px;font-weight:600;display:flex;align-items:center}
+.sheet h3 .sp{flex:1}
+.row3{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;margin-top:10px}
+.row2{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.row2 .btn{flex:1}
+.toast{position:fixed;left:50%;bottom:calc(72px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1c1c1e;color:#fff;padding:9px 14px;border-radius:10px;font-size:14px;z-index:30;max-width:92vw;display:flex;gap:14px;align-items:center}
+.toast span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toast button{border:0;background:none;color:#5aa8ff;font-weight:600;padding:0;flex:none}
+.sum li{margin:2px 0}
+table.hist{border-collapse:collapse;font-size:12px;width:100%}
+table.hist th,table.hist td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+table.hist th{color:var(--accent);cursor:pointer}
+table.hist th:first-child,table.hist td:first-child{text-align:left;color:inherit}
+.H{color:var(--red)} .L{color:var(--blue)}
+.histwrap{overflow-x:auto}
+.empty-state{text-align:center;color:var(--muted);padding:32px 16px;font-size:14px}
+.spin{display:inline-block;width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.quick button{flex:1;min-width:64px}
+code{font-size:12px;background:var(--chip);padding:1px 4px;border-radius:4px}
+.lrow{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+.lrow:first-of-type{border-top:0}
+.lrow .grow{flex:1;min-width:0}
+.wdsel{display:flex;gap:4px}
+.wdsel button{border:1px solid var(--line);background:none;border-radius:6px;width:28px;height:28px;font-size:12px;padding:0}
+.wdsel button.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.warnbox{font-size:12px;color:var(--red);margin-top:4px}
+.er{display:flex;gap:4px;align-items:flex-start;padding:4px 0}
+.er textarea{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--bg);resize:none;line-height:1.35;overflow:hidden;font-size:16px}
+[data-list="dx"] .er:first-child textarea{font-weight:600}
+.eb{display:flex;gap:3px;flex:none;padding-top:2px}
+.eb button{border:1px solid var(--line);background:var(--card);border-radius:7px;min-width:30px;height:32px;font-size:13px;padding:0 5px;color:var(--text);cursor:pointer}
+.eb button.sw{color:var(--accent);min-width:38px}
+.eb button:disabled{opacity:.25}
+.addrow{border:0;background:none;color:var(--accent);font-size:13px;padding:4px 0;cursor:pointer}
+.cam{display:inline-flex;align-items:center;gap:3px;color:var(--accent);font-size:13px;padding:6px 6px;margin:-6px 0;cursor:pointer}
+.cam svg.i{width:17px;height:17px}
+.mk.warn{color:var(--amber);border-color:var(--amber);font-weight:500;letter-spacing:0}
+.dxl{margin:6px 0 0;padding:0 0 0 16px;font-size:14px}
+.dxl li{margin:2px 0}
+.dxl li:first-child{list-style:none;margin-left:-16px;font-weight:500}
+.tl{list-style:none;margin:0;padding:0;font-size:14px}
+.tl li{display:flex;gap:8px;padding:4px 0;border-top:1px solid var(--line)}
+.tl li:first-child{border-top:0}
+.tl .d{flex:none;width:38px;font:600 12px ui-monospace,Menlo,monospace;color:var(--muted);padding-top:2px}
+.flags{border:1px solid var(--amber);border-radius:10px;padding:6px 10px;margin-bottom:8px;font-size:13px}
+.flags .fh{font-size:11px;color:var(--amber);margin-bottom:2px}
+.flags .fr{display:flex;gap:6px;align-items:flex-start;padding:2px 0}
+.flags .fr span{flex:1}
+.pend{color:var(--red)}
+.lbl2{font-size:11px;color:var(--muted);margin:10px 0 2px}
+.pl{margin:0;padding-left:18px;font-size:14px}
+.pl li{margin:2px 0}
+details.more{font-size:13px;margin:4px 0}
+details.more summary{color:var(--accent);cursor:pointer;padding:3px 0}
+pre.raw{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);border-radius:8px;padding:8px;margin:4px 0 0;max-height:50vh;overflow:auto}
+
+/* ICU app */
+.day .dty{font-size:9px;line-height:11px;height:11px;color:var(--accent);font-weight:600}
+.day.sel .dty{color:var(--accent)}
+.row.empty{cursor:default;padding:6px 12px}
+.row.empty .b{color:var(--faint)}
+.tg.bp{border-color:var(--amber);color:var(--amber)}
+.chg{font-size:13px;line-height:1.55}
+.chgh{font-weight:600;margin-bottom:2px}
+.warn{color:var(--amber)}
+.lnk{color:var(--accent);text-decoration:none}
+.lnkb{border:0;background:none;color:var(--accent);font-size:13px;padding:0 4px;cursor:pointer}
+.dutybtns{display:flex;gap:8px;justify-content:center;margin-top:14px}
+.dlist2{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.dlist2 .btn{text-align:left}
+.dlist2 .btn .small{font-weight:400;opacity:.75}
+.pinfo{font-size:13px;color:var(--muted);padding:2px 4px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sexsw{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.sexsw button{border:0;background:none;padding:1px 9px;font-size:13px;color:var(--muted);cursor:pointer}
+.sexsw button.on{background:var(--text);color:var(--bg)}
+.fr{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);align-items:flex-start;cursor:pointer}
+.card h2 + .fr{border-top:0}
+.fl{flex:none;width:62px;font-size:12px;color:var(--muted);padding-top:2px}
+.fv{flex:1;min-width:0;font-size:14px;line-height:1.4;word-break:break-word}
+.fv.pre{white-space:pre-wrap}
+.since{font-size:11px;color:var(--faint)}
+.chgb{display:inline-block;font-size:11px;padding:0 6px;border-radius:5px;background:var(--todo);color:var(--amber);font-weight:600;margin-bottom:2px}
+.prev{font-size:12px;color:var(--faint);text-decoration:line-through}
+.cf{flex:none;border:1px solid var(--accent);background:none;color:var(--accent);border-radius:999px;font-size:12px;padding:2px 10px;cursor:pointer}
+.pb{display:flex;align-items:center;gap:4px;font-size:14px;padding:2px 0}
+.pb .grow{flex:1;min-width:0}
+.pb .xb{height:28px}
+.tm{font:600 13px ui-monospace,Menlo,monospace}
+.meds summary{font-size:13px;color:var(--muted);cursor:pointer}
+.med{font-size:13px;padding:3px 0;border-top:1px solid var(--line)}
+.med.off{color:var(--faint);text-decoration:line-through}
+.inl2{display:flex;gap:8px;align-items:center}
+.inl2 input{flex:1}
+.seg0{display:flex;gap:4px}
+.seg0 button{border:1px solid var(--line);background:none;border-radius:999px;padding:6px 12px;font-size:14px;white-space:nowrap;color:var(--muted)}
+.seg0 button.on{border-color:var(--text);color:var(--text)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<nav class="tabbar" id="tabbar"></nav>
+<script src="../core.js"></script>
+<script src="icu-core.js"></script>
+<script>
+'use strict';
+I = loadIcu(); icuResetSnap(I);
+let selDate = today();
+let importUI = null;   // {date, type}
+let pendingIcu = null; // {plan, date}
+
+function $(s){ return document.querySelector(s); }
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function save(){ if(!saveIcu()){ toast('儲存失敗，手機空間可能不足'); return false; } return true; }
+function toast(msg, action){
+  document.querySelectorAll('.toast').forEach(t => t.remove());
+  const t = document.createElement('div'); t.className = 'toast';
+  t.innerHTML = `<span>${esc(msg)}</span>` + (action ? `<button>${esc(action.label)}</button>` : '');
+  if(action) t.querySelector('button').onclick = () => { action.fn(); t.remove(); };
+  document.body.appendChild(t); setTimeout(() => t.remove(), action ? 5000 : 2400);
+}
+// Every change goes through act(): snapshot, change, save, re-render, offer "復原".
+const UNDO = [];
+function act(label, fn, opts){
+  const before = JSON.stringify(I);
+  const r = fn();
+  save();
+  UNDO.unshift({label, before}); if(UNDO.length > 20) UNDO.pop();
+  render();
+  if(!opts || opts.toast !== false) toast(label, {label:'復原', fn:() => undoAt(0)});
+  return r;
+}
+function undoAt(i){
+  const u = UNDO[i]; if(!u) return;
+  document.querySelectorAll('.sheetbg').forEach(s => s.remove());
+  I = migrateIcu(JSON.parse(u.before)); UNDO.splice(0, i + 1); save(); render(); toast('已復原：' + u.label);
+}
+function sheet(html, onMount){
+  const bg = document.createElement('div'); bg.className = 'sheetbg';
+  bg.innerHTML = `<div class="sheet">${html}</div>`;
+  bg.addEventListener('click', e => { if(e.target === bg) close(); });
+  const close = () => { bg.remove(); };
+  document.body.appendChild(bg);
+  const el = bg.querySelector('.sheet');
+  const c = el.querySelector('[data-close]'); if(c) c.onclick = close;
+  onMount && onMount(el, close);
+  return close;
+}
+const ICON = {
+  list:'<svg class="i" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>',
+  import:'<svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg>',
+  gear:'<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>',
+  back:'<svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>'
+};
+function tabbar(route){
+  const tabs = [['#/',ICON.list,'清單',['','p']],['#/import',ICON.import,'匯入',['import']],['#/settings',ICON.gear,'設定',['settings']]];
+  $('#tabbar').innerHTML = tabs.map(([h,i,l,rs]) => `<a href="${h}" class="${rs.includes(route)?'on':''}">${i}${l}</a>`).join('');
+}
+const shortType = t => t === 'SIS' ? '支援' : t === 'SI' ? 'SI' : '';
+const sexAge = p => `${p.age ?? ''}${p.sex || ''}`;
+const nameOf = mrn => { const p = I.patients[mrn]; return p ? p.name : '#' + mrn; };
+
+// ================= list =================
+function weekStrip(sel){
+  const s = new Date(sel + 'T00:00');
+  const start = new Date(s); start.setDate(s.getDate() - s.getDay() - 7*26);
+  let html = '<div class="weeks" id="weeks">';
+  for(let w = 0; w < 53; w++){
+    html += '<div class="week">';
+    for(let i = 0; i < 7; i++){
+      const d = new Date(start); d.setDate(start.getDate() + w*7 + i);
+      const k = ymd(d), ty = I.duties[k];
+      html += `<button class="day ${k===sel?'sel':''} ${k===today()?'today':''}" data-date="${k}"><span class="w">${WD[i]}</span><span class="n">${d.getDate()}</span><span class="dty">${shortType(ty)}</span></button>`;
+    }
+    html += '</div>';
+  }
+  return html + '</div>';
+}
+function changesHtml(d){
+  const c = icuChanges(d); if(!c) return '';
+  const nm = x => `${x.bed} ${esc(nameOf(x.mrn))}`;
+  const lines = [];
+  if(c.admitted.length) lines.push(`新入 ${c.admitted.map(nm).join('、')}`);
+  if(c.out.length) lines.push(`轉出 ${c.out.map(nm).join('、')}`);
+  for(const m of c.moved) lines.push(`換床 ${esc(nameOf(m.mrn))} ${m.from}→${m.to}`);
+  for(const a of c.abx) lines.push(`${a.bed} Abx ${[a.added.length ? '新增 ' + a.added.join('、') : '', a.stopped.length ? '停用 ' + a.stopped.join('、') : ''].filter(Boolean).join('；')}`);
+  for(const pr of c.pressors) lines.push(`<span class="warn">${pr.bed} 升壓劑 ${[pr.added.length ? '新增 ' + pr.added.join('、') : '', pr.stopped.length ? '停用 ' + pr.stopped.join('、') : '', pr.changed.length ? pr.changed.join('、') + ' 配法改變' : ''].filter(Boolean).join('；')}</span>`);
+  return `<div class="card chg"><div class="chgh">跟 ${md(c.since)}（${wd(c.since)}）那班比</div>${lines.length ? lines.map(l => `<div>${l}</div>`).join('') : '<div class="muted">沒有變化</div>'}</div>`;
+}
+function viewList(){
+  const d = selDate, t = today(), type = I.duties[d], roster = icuRoster(d);
+  const sd = new Date(d + 'T00:00');
+  const n = roster ? roster.filter(r => r.p).length : 0;
+  let html = `<div class="top"><h1>${md(d)}（${wd(d)}）<span class="sub">${type ? `${icuTypeName(type)} · ${n} 床有人` : '不值班'}</span></h1>
+    <button class="ib" data-duty>${type ? '班別' : '設定班別'}</button></div>
+    <div class="cal"><div class="calhead"><span class="m">${sd.getFullYear()} 年 ${sd.getMonth()+1} 月<input type="date" id="jump" value="${d}"></span>${d!==t?`<button data-date="${t}">回到今天</button>`:''}</div>${weekStrip(d)}</div>
+    <div class="wrap">`;
+  if(!type){
+    html += `<div class="empty-state">這天沒有值班<div class="dutybtns"><button class="btn sec" data-setduty="SIS">SI 支援</button><button class="btn sec" data-setduty="SI">SI</button></div></div>`;
+  } else {
+    if(!I.shifts[d]) html += `<div class="card small">${d < t ? '這班沒有匯入名單，下面是目前的床位。' : `這班還沒匯入名單。<a href="#/import" class="lnk">匯入 TeamPro</a>`}</div>`;
+    html += changesHtml(d);
+    html += '<div class="list">';
+    for(const {bed, p} of roster){
+      if(!p){ html += `<div class="row empty"><div class="who"><div class="b">${bed}</div></div><div class="mid faint">空床</div></div>`; continue; }
+      const a = icuAuto(p.meds), cc = String(p.cc || '').split('\n')[0];
+      const tags = [...a.pressors.map(x => `<span class="tg bp">${esc(x.name)}</span>`), ...(a.abx ? a.abx.split(', ') : []).map(x => `<span class="tg">${esc(x)}</span>`)];
+      const marks = [];
+      if(p.since === d && I.shifts[d]) marks.push('<span class="mk">新</span>');
+      if(p.out && p.out <= d) marks.push('<span class="mk">已轉出</span>');
+      html += `<div class="row" data-go="${p.mrn}"><div class="who"><div class="b ${p.bedChangedOn === d ? 'moved' : ''}">${bed}</div><div class="nm">${esc(p.name)}</div></div>
+        <div class="mid"><div class="dx ${cc ? '' : 'empty'}">${cc ? esc(cc) : esc(sexAge(p)) + (p.vs ? ' · VS ' + esc(p.vs) : '')}</div>${tags.length ? `<div class="tk">${tags.join('')}</div>` : ''}</div>
+        ${marks.length ? `<div class="side">${marks.join('')}</div>` : ''}</div>`;
+    }
+    html += '</div>';
+  }
+  html += '</div>';
+  $('#app').innerHTML = html;
+  const weeks = $('#weeks'); weeks.scrollLeft = weeks.clientWidth * 26;
+  $('#jump').onchange = e => { if(e.target.value){ selDate = e.target.value; render(); } };
+}
+function dutySheet(d){
+  const cur = I.duties[d];
+  sheet(`<h3>${md(d)}（${wd(d)}）的班別<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+    <div class="dlist2">
+      <button class="btn ${cur==='SIS'?'':'sec'}" data-t="SIS">SI 支援<div class="small">CVS 2540–2549 · SICU 2550–2556，15 床</div></button>
+      <button class="btn ${cur==='SI'?'':'sec'}" data-t="SI">SI<div class="small">SICU 2557–2571，14 床</div></button>
+      <button class="btn sec" data-t="">不值班</button>
+    </div>`, (el, close) => {
+      el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { close(); const t = b.dataset.t; act(`${md(d)} ${t ? '設為 ' + icuTypeName(t) : '不值班'}`, () => icuSetDuty(d, t)); });
+    });
+}
+
+// ================= patient =================
+function fieldHtml(p, f, label, d){
+  const v = icuField(p, f, d);
+  const conf = ['carry','auto','changed'].includes(v.state) ? `<button class="cf" data-confirm="${f}">確認</button>` : '';
+  let body;
+  if(v.state === 'now') body = v.v ? esc(v.v) : '<span class="faint">（空白）</span>';
+  else if(v.state === 'carry') body = `<span class="muted">${esc(v.v) || '（空白）'}</span> <span class="since">上次 ${md(v.since)}</span>`;
+  else if(v.state === 'auto') body = `<span class="muted">${esc(v.v)}</span> <span class="since">從用藥</span>`;
+  else if(v.state === 'changed') body = `<span class="chgb">用藥有變</span><div>${v.v ? esc(v.v) : '<span class="faint">（現在沒有）</span>'}</div>${v.prev ? `<div class="prev">上次 ${md(v.since)}：${esc(v.prev)}</div>` : ''}`;
+  else body = '<span class="faint">—</span>';
+  let extra = '';
+  if(f === 'special'){ const anti = icuAuto(p.meds).anti; if(anti) extra = `<div class="since">用藥有抗凝：${esc(anti)}</div>`; }
+  return `<div class="fr" data-field="${f}"><span class="fl">${label}</span><div class="fv">${body}${extra}</div>${conf}</div>`;
+}
+function viewDetail(mrn){
+  const p = I.patients[mrn];
+  if(!p){ location.hash = '#/'; return; }
+  const d = selDate, type = I.duties[d], roster = icuRoster(d) || [];
+  const occ = roster.filter(r => r.p).map(r => r.p);
+  const i = occ.findIndex(x => x.mrn === mrn), prevP = i > 0 ? occ[i-1] : null, nextP = i >= 0 && i < occ.length - 1 ? occ[i+1] : null;
+  const ev = p.events[d] || [];
+  const meds = p.meds || [], active = new Set(icuActive(meds));
+  let html = `<div class="top ptop"><button class="ib" data-back aria-label="返回">${ICON.back}</button><h1>${esc(p.bed)} ${esc(p.name)}<span class="sub" style="color:var(--hdr-sub)">${md(d)} ${esc(icuTypeName(type))}</span></h1></div>
+    ${i >= 0 ? `<div class="pnav">${prevP ? `<button data-go="${prevP.mrn}"><span class="ar">‹</span><b>${prevP.bed}</b> ${esc(prevP.name)}</button>` : '<span class="end">第一床</span>'}
+      ${nextP ? `<button data-go="${nextP.mrn}" class="nx">${esc(nextP.name)} <b>${nextP.bed}</b><span class="ar">›</span></button>` : '<span class="end">最後一床</span>'}</div>` : ''}
+    <div class="wrap">
+    <div class="pinfo">${esc(p.age ?? '')} <span class="sexsw"><button data-sex="M" class="${p.sex==='M'?'on':''}">M</button><button data-sex="F" class="${p.sex==='F'?'on':''}">F</button></span>
+      · #${esc(p.mrn)} · VS ${p.vs ? esc(p.vs) : '<span class="faint">—</span>'}${p.adm ? ` · 入院 ${md(p.adm)}` : ''}</div>
+    ${p.out ? `<div class="card small warn">${md(p.out)} 起不在名單上（已轉出）</div>` : ''}
+    <div class="card"><h2>延續<span class="sp"></span><button data-editkeep>編輯</button></h2>
+      <div class="fr"><span class="fl">Phx</span><div class="fv pre">${p.hx ? esc(p.hx) : '<span class="faint">—</span>'}</div></div>
+      <div class="fr"><span class="fl">CC</span><div class="fv pre">${p.cc ? esc(p.cc) : '<span class="faint">—</span>'}</div></div>
+      <div class="fr"><span class="fl">Problem</span><div class="fv">
+        ${p.problems.map((x, j) => `<div class="pb"><span class="grow">#. ${esc(x.t)}</span>${j ? `<button class="xb" data-pup="${x.id}" aria-label="上移">↑</button>` : ''}<button class="xb" data-pdel="${x.id}" aria-label="刪除">×</button></div>`).join('')}
+        <form class="addline" data-form="prob"><input name="t" placeholder="新增 problem" autocomplete="off"><button class="btn sm sec">加入</button></form>
+      </div></div>
+    </div>
+    <div class="card"><h2>這一班 ${md(d)}</h2>
+      ${ICU_FIELDS.map(([f, l]) => fieldHtml(p, f, l, d)).join('')}
+    </div>
+    <div class="card"><h2>值班事件 ${md(d)}</h2>
+      ${ev.map(x => `<div class="pb"><span class="grow">${x.time ? `<b class="tm">${esc(x.time)}</b> ` : ''}${esc(x.t)}</span><button class="xb" data-evdel="${x.id}" aria-label="刪除">×</button></div>`).join('') || '<div class="faint small">還沒有記錄</div>'}
+      <form class="addline" data-form="ev"><input name="tm" placeholder="0300" inputmode="numeric" style="flex:0 0 64px" autocomplete="off"><input name="t" placeholder="發生什麼事" autocomplete="off"><button class="btn sm sec">記錄</button></form>
+    </div>
+    <details class="card meds"><summary>現狀用藥 ${meds.length} 項${p.medsDate ? `<span class="faint">（${md(p.medsDate)} 匯入）</span>` : ''}</summary>
+      ${meds.map(m => `<div class="med ${active.has(m) ? '' : 'off'}">${esc(m.n)} <span class="faint">${esc(m.d)} ${esc(m.f)}${m.exp ? ' 到期' : ''}</span></div>`).join('') || '<div class="faint small">沒有用藥資料</div>'}
+    </details>
+    </div>`;
+  $('#app').innerHTML = html;
+  $('#app').onclick = e => {
+    const cf = e.target.closest('[data-confirm]');
+    if(cf){ const f = cf.dataset.confirm; act(`${p.bed} ${fieldLabel(f)}：已確認`, () => icuSetField(p, f, d), {toast:false}); return; }
+    const fr = e.target.closest('[data-field]'); if(fr){ editField(p, fr.dataset.field, d); return; }
+    const sx = e.target.closest('[data-sex]'); if(sx){ act(`${p.bed} 性別 ${sx.dataset.sex}`, () => { p.sex = p.sex === sx.dataset.sex ? '' : sx.dataset.sex; }, {toast:false}); return; }
+    if(e.target.closest('[data-editkeep]')){ editKeep(p); return; }
+    const up = e.target.closest('[data-pup]'); if(up){ act('已調整順序', () => icuMoveProblem(p, up.dataset.pup, -1), {toast:false}); return; }
+    const pd = e.target.closest('[data-pdel]'); if(pd){ act('已刪除 problem', () => icuRemoveProblem(p, pd.dataset.pdel)); return; }
+    const ed = e.target.closest('[data-evdel]'); if(ed){ act('已刪除事件', () => icuRemoveEvent(p, d, ed.dataset.evdel)); return; }
+  };
+  $('#app').onsubmit = e => {
+    const f = e.target.closest('form'); if(!f) return; e.preventDefault();
+    if(f.dataset.form === 'prob' && f.t.value.trim()) act('已加入 problem', () => icuAddProblem(p, f.t.value), {toast:false});
+    if(f.dataset.form === 'ev' && f.t.value.trim()) act('已記錄事件', () => icuAddEvent(p, d, f.tm.value, f.t.value), {toast:false});
+  };
+}
+const fieldLabel = f => (ICU_FIELDS.find(x => x[0] === f) || [])[1] || f;
+function editField(p, f, d){
+  const v = icuField(p, f, d);
+  const hint = ICU_MED_FIELDS.includes(f) ? icuAuto(p.meds)[f] : '';
+  sheet(`<h3>${esc(p.bed)} ${fieldLabel(f)}<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+    <textarea class="t" rows="3" data-v>${esc(v.v)}</textarea>
+    ${hint && hint !== v.v ? `<div class="small muted" style="margin-top:6px">從用藥：${esc(hint)} <button class="lnkb" data-use>帶入</button></div>` : ''}
+    <div class="row2"><button class="btn sec" data-clear>清空</button><button class="btn" data-ok>儲存</button></div>`, (el, close) => {
+      const ta = el.querySelector('[data-v]'); ta.focus();
+      const use = el.querySelector('[data-use]'); if(use) use.onclick = () => { ta.value = hint; };
+      el.querySelector('[data-clear]').onclick = () => { ta.value = ''; ta.focus(); };
+      el.querySelector('[data-ok]').onclick = () => { close(); act(`${p.bed} ${fieldLabel(f)}：已儲存`, () => icuSetField(p, f, d, ta.value), {toast:false}); };
+    });
+}
+function editKeep(p){
+  sheet(`<h3>${esc(p.bed)} ${esc(p.name)}<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+    <label class="f">本科 VS</label><input class="t" data-vs value="${esc(p.vs)}" autocomplete="off">
+    <label class="f">Phx（一行一項）</label><textarea class="t" rows="3" data-hx>${esc(p.hx)}</textarea>
+    <label class="f">CC（病史長可以用 - 條列）</label><textarea class="t" rows="4" data-cc>${esc(p.cc)}</textarea>
+    <div class="row2"><button class="btn" data-ok>儲存</button></div>`, (el, close) => {
+      el.querySelector('[data-ok]').onclick = () => {
+        const vs = el.querySelector('[data-vs]').value.trim(), hx = el.querySelector('[data-hx]').value.trim(), cc = el.querySelector('[data-cc]').value.trim();
+        close(); act(`${p.bed} 已儲存`, () => { p.vs = vs; p.hx = hx; p.cc = cc; }, {toast:false});
+      };
+    });
+}
+
+// ================= import =================
+function viewImport(){
+  if(!importUI){ const d = I.duties[selDate] ? selDate : today(); importUI = {date:d, type:I.duties[d] || 'SIS'}; }
+  const u = importUI;
+  $('#app').innerHTML = `<div class="top"><h1>匯入 ICU 名單</h1></div><div class="wrap">
+    <label class="f">匯入到哪一班</label>
+    <div class="inl2"><input class="t" type="date" id="idate" value="${u.date}"><div class="seg0">${ICU_TYPES.map(([k, l]) => `<button data-itype="${k}" class="${u.type===k?'on':''}">${l}</button>`).join('')}</div></div>
+    <label class="f">貼上 TeamPro 依護理站匯出的 patient list（含現狀用藥）。只會看這班的床位；這班床位上、這次沒出現的病人會建議標成已轉出。</label>
+    <textarea class="paste" id="paste" placeholder="病歷號:3000001 姓名:… 年齡:84   S05A2541 入院日期:2026/11/10&#10;Acetaminophen 500mg/tab   1PC QID&#10;…"></textarea>
+    <div class="row2"><label class="btn sec" style="text-align:center">選擇 txt 檔<input type="file" accept=".txt,text/plain" hidden id="txtfile"></label><button class="btn sec" id="clip">從剪貼簿貼上</button><button class="btn" id="parse">解析</button></div>
+    <div id="preview"></div></div>`;
+  $('#idate').onchange = e => { if(e.target.value){ u.date = e.target.value; if(I.duties[u.date]) u.type = I.duties[u.date]; render(); } };
+  $('#clip').onclick = async () => { try{ $('#paste').value = await navigator.clipboard.readText(); parseUI(); }catch(e){ toast('無法讀取剪貼簿，請長按文字框貼上'); } };
+  $('#parse').onclick = parseUI;
+  $('#txtfile').onchange = async e => {
+    const f = e.target.files[0]; if(!f) return;
+    let text = await f.text();
+    if(!/病歷號/.test(text)){ try{ const t2 = new TextDecoder('big5').decode(await f.arrayBuffer()); if(/病歷號/.test(t2)) text = t2; }catch(err){} }
+    $('#paste').value = text; e.target.value = ''; parseUI();
+  };
+}
+function parseUI(){
+  const u = importUI, prev = $('#preview');
+  const parsed = parseTeamPro($('#paste').value, {icu:true});
+  if(!parsed.pts.length){ prev.innerHTML = '<div class="card">找不到病人資料。每位病人的第一行要是「病歷號:… 姓名:… 年齡:… 床號 入院日期:…」。</div>'; return; }
+  const plan = planIcuImport(parsed, u.type);
+  pendingIcu = {plan, date:u.date};
+  const other = u.type === 'SIS' ? 'SI' : 'SIS', otherN = planIcuImport(parsed, other).pts.length;
+  const nm = q => `${icuBed(q.bed)} ${esc(q.name)}`;
+  prev.innerHTML = `<div class="card">
+    <div class="big">${md(u.date)}（${wd(u.date)}）${icuTypeName(u.type)}</div>
+    <div class="small muted" style="margin:2px 0 8px">${plan.pts.length} 床有人 · ${plan.empty.length} 床空床</div>
+    ${!plan.pts.length && otherN ? `<div class="mrnwarn">這份名單的床位都在 ${icuTypeName(other)}（${otherN} 位），是不是選錯班了？</div>` : ''}
+    <ul class="small" style="margin:0;padding-left:18px">
+      ${plan.newOnes.length ? `<li>新入 ${plan.newOnes.length}：${plan.newOnes.map(nm).join('、')}</li>` : ''}
+      ${plan.moved.length ? `<li class="warn">換床 ${plan.moved.length}：${plan.moved.map(q => `${esc(q.name)} ${I.patients[q.mrn].bed}→${icuBed(q.bed)}`).join('、')}</li>` : ''}
+      ${plan.outside.length && plan.pts.length ? `<li class="muted">另有 ${plan.outside.length} 位不在這班的床位，會略過</li>` : ''}
+    </ul>
+    ${plan.out.length ? `<div class="slbl">這次沒出現（勾選＝已轉出）</div>${plan.out.map(p => `<label class="chk"><input type="checkbox" checked data-out="${p.mrn}"> ${p.bed} ${esc(p.name)}</label>`).join('')}` : ''}
+    <div class="row2"><button class="btn" id="doimp" ${plan.pts.length || plan.out.length ? '' : 'disabled'}>匯入</button></div></div>`;
+  $('#doimp').onclick = () => {
+    const outs = [...prev.querySelectorAll('[data-out]:checked')].map(x => x.dataset.out);
+    const {plan, date} = pendingIcu;
+    act(`已匯入 ${md(date)} ${icuTypeName(plan.type)}`, () => applyIcuImport(plan, outs, date));
+    pendingIcu = null; importUI = null; selDate = date; location.hash = '#/';
+  };
+}
+
+// ================= settings / iCloud =================
+const UA = navigator.userAgent;
+const DEVICE = /iPhone/.test(UA) ? 'iPhone' : (/iPad/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1)) ? 'iPad' : /Mac/.test(UA) ? 'Mac' : '電腦';
+const hm = ts => { const x = new Date(ts); return `${x.getMonth() + 1}/${x.getDate()} ${pad(x.getHours())}:${pad(x.getMinutes())}`; };
+async function backup(){
+  save();
+  const now = Date.now(), x = new Date(now);
+  const json = JSON.stringify(icuSyncFile(I, DEVICE, now));
+  const name = `ICU同步-${pad(x.getMonth() + 1)}${pad(x.getDate())}-${pad(x.getHours())}${pad(x.getMinutes())}-${DEVICE}.json`;
+  const done = () => { I.settings.lastBackup = now; save(); render(); toast('已存出，記得選 iCloud Drive'); };
+  if(navigator.maxTouchPoints > 0) try{
+    const file = new File([json], name, {type:'application/json'});
+    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:'ICU 同步'}); return done(); }
+  }catch(e){ if(e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], {type:'application/json'})); a.download = name; a.click();
+  done();
+}
+function syncLabel(st, k){
+  if(k[0] === 'p'){ const p = st.patients[k.slice(2)]; return p ? `${p.bed} ${p.name}` : '#' + k.slice(2); }
+  if(k[0] === 'h'){ const x = st.shifts[k.slice(2)]; return `${md(k.slice(2))} ${x ? icuTypeName(x.type) : ''} 的名單`; }
+  return '值班月曆';
+}
+async function syncIn(f){
+  let remote;
+  try{ remote = JSON.parse(await f.text()); if(!remote || remote.app !== 'icu') throw new Error('這不是 ICU 值班的同步檔'); }
+  catch(err){ toast('讀取失敗：' + err.message); return; }
+  const r = icuMerge(I, remote), before = JSON.parse(JSON.stringify(I));
+  const list = (title, keys, st, cls) => keys.length ? `<div class="slbl">${title}（${keys.length}）</div><div class="synclist ${cls||''}">${keys.map(k => `<div>${esc(syncLabel(icuGetItem(st, k) !== undefined ? st : before, k))}</div>`).join('')}</div>` : '';
+  const nothing = !r.got.length && !r.added.length && !r.removed.length;
+  sheet(`<h3>從 iCloud 合併<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+    <div class="small muted">這份是 <b>${esc(remote.syncFrom.device)}</b> 在 <b>${hm(remote.syncFrom.at)}</b> 存的</div>
+    ${nothing ? '<div class="syncok">兩邊一致，沒有需要從這份更新的資料</div>' : ''}
+    ${list('從這份更新', r.got, r.state)}${list('從這份新增', r.added, r.state)}${list('從這份刪除', r.removed, before, 'del')}${list('這台比較新，會保留', r.kept, before, 'keep')}
+    <div class="row2">${nothing && r.kept.length ? '<button class="btn" data-send>這台比較新 → 存到 iCloud</button>' : `<button class="btn" data-ok ${nothing ? 'disabled' : ''}>合併</button>`}</div>`, (el, close) => {
+      const send = el.querySelector('[data-send]'); if(send){ send.onclick = () => { close(); backup(); }; return; }
+      el.querySelector('[data-ok]').onclick = () => {
+        close();
+        UNDO.unshift({label:'從 iCloud 合併', before:JSON.stringify(I)}); if(UNDO.length > 20) UNDO.pop();
+        const settings = I.settings;
+        I = r.state; I.settings = settings;
+        icuResetSnap(I); save(); render();
+        toast(`已合併 ${r.got.length + r.added.length + r.removed.length} 項`, {label:'復原', fn:() => undoAt(0)});
+        if(r.kept.length) setTimeout(() => sheet(`<h3>也更新另一台？<span class="sp"></span><button class="ib" data-close>稍後</button></h3>
+          <div class="small muted" style="margin-bottom:10px">這台有 ${r.kept.length} 項比另一台新。現在存到 iCloud，另一台按「從 iCloud 合併」就會拿到。</div>
+          <div class="row2"><button class="btn" data-ok>存到 iCloud</button></div>`, (el2, close2) => { el2.querySelector('[data-ok]').onclick = () => { close2(); backup(); }; }), 400);
+      };
+    });
+}
+function viewSettings(){
+  const nPts = Object.values(I.patients).filter(icuIn).length, nDuty = Object.keys(I.duties).filter(k => k.slice(0,7) === today().slice(0,7)).length;
+  $('#app').innerHTML = `<div class="top"><h1>設定</h1></div><div class="wrap">
+    <div class="card"><h2>iCloud 同步</h2>
+      <div class="small muted">${I.settings.lastBackup ? `上次存出 ${hm(I.settings.lastBackup)}` : '還沒有存到 iCloud 過'}。跟查房 App 分開，用的是另一個檔案（ICU同步-….json）。</div>
+      <div class="row2"><button class="btn sec" data-backup>存到 iCloud</button><label class="btn sec" style="text-align:center">從 iCloud 合併<input type="file" accept=".json,application/json" hidden id="syncfile"></label></div>
+    </div>
+    <div class="card small muted">目前 ICU 名單上 ${nPts} 位 · 本月值班 ${nDuty} 班。轉出超過 ${ICU_KEEP_DAYS} 天的病人和舊名單會自動清掉。</div>
+    <div class="card small"><h2>最近操作</h2>${UNDO.length ? UNDO.slice(0, 8).map((u, i) => `<div class="pb"><span class="grow">${esc(u.label)}</span><button class="lnkb" data-undo="${i}">復原</button></div>`).join('') : '<div class="faint">沒有</div>'}</div>
+  </div>`;
+  $('#syncfile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(f) syncIn(f); };
+}
+
+// ================= routing =================
+function render(){
+  const h = location.hash.replace(/^#\/?/, '');
+  const [route, arg] = h.split('/');
+  $('#app').onclick = null; $('#app').onsubmit = null;
+  if(route === 'p') viewDetail(decodeURIComponent(arg || ''));
+  else if(route === 'import') viewImport();
+  else if(route === 'settings') viewSettings();
+  else viewList();
+  tabbar(route || '');
+}
+document.addEventListener('click', e => {
+  const go = e.target.closest('[data-go]'); if(go){ location.hash = '#/p/' + go.dataset.go; window.scrollTo(0, 0); return; }
+  if(e.target.closest('[data-back]')){ location.hash = '#/'; return; }
+  const day = e.target.closest('[data-date]');
+  if(day){ if(day.dataset.date === selDate && location.hash.replace(/^#\/?/, '') === '') dutySheet(selDate); else { selDate = day.dataset.date; render(); } return; }
+  if(e.target.closest('[data-duty]')){ dutySheet(selDate); return; }
+  const sd = e.target.closest('[data-setduty]'); if(sd){ act(`${md(selDate)} 設為 ${icuTypeName(sd.dataset.setduty)}`, () => icuSetDuty(selDate, sd.dataset.setduty)); return; }
+  const it = e.target.closest('[data-itype]'); if(it){ importUI.type = it.dataset.itype; render(); return; }
+  if(e.target.closest('[data-backup]')){ backup(); return; }
+  const un = e.target.closest('[data-undo]'); if(un){ undoAt(+un.dataset.undo); return; }
+});
+window.addEventListener('hashchange', render);
+let lastDay = today();
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden) return;
+  if(today() !== lastDay){ lastDay = today(); selDate = lastDay; }
+  render();
+});
+render();
+if('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
