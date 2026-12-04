@@ -2250,7 +2250,7 @@ function sendBack(n){
     });
 }
 function viewSettings(){
-  const archived = Object.values(S.patients).filter(p => isUroPatient(p) && !isPending(p) && !admittedNow(p)).sort((a,b) => (b.dischargedOn||'').localeCompare(a.dischargedOn||''));
+  const archived = Object.values(S.patients).filter(p => !isPending(p) && !admittedNow(p)).sort((a,b) => (b.dischargedOn||'').localeCompare(a.dischargedOn||''));
   const m = today().slice(0,7), conf = S.months[m];
   const st = S.settings;
   $('#app').innerHTML = `<div class="top"><h1>設定</h1></div><div class="wrap">
