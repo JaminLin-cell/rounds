@@ -50,7 +50,7 @@ const DEFAULT_CHECKLIST = [
   {id:'call', label:'已聯絡病人報到', when:'outpatient'}
 ];
 const PREOP_DAYS = 3;               // every checklist item is due 3 days before surgery
-const CARDS = [['dx','主診斷'],['status','Current status'],['preop','術前準備'],['tpr','TPR'],['io','I/O'],['labs','Lab'],['orders','Order'],['meds','用藥']];
+const CARDS = [['dx','主診斷'],['status','Current status'],['preop','術前準備'],['tpr','TPR'],['io','I/O'],['labs','Lab'],['orders','Order'],['meds','用藥'],['board','留言板']];
 const ABX_RE = /cef|ceph|penem|piperacillin|tazobactam|tazocin|betamycin|ampicillin|amoxy?cillin|clavulan|sulbactam|unasyn|augmentin|curam|oxacillin|penicillin|vancomycin|teicoplanin|floxacin|metronidazole|gentamicin|amikacin|colistin|cycline|clindamycin|baktar|sulfamethoxazole|trimethoprim|fluconazole|micafungin|anidulafungin|voriconazole|isavuconazole|nitrofurantoin|fosfomycin|linezolid|daptomycin|azithromycin|clarithromycin|flomoxef|cefa/i;
 // Typical pre-op hold days (reference only; follow attending / anesthesia instructions)
 const ANTI = [
@@ -138,7 +138,7 @@ function migrate(s){
     p.short = stripHash(p.short); p.dx = stripHash(p.dx);
     p.status = {...emptyStatus(), ...(p.status || {})};
     p.todos = p.todos || []; p.labs = p.labs || {}; p.io = p.io || {}; p.meds = p.meds || []; p.abx = p.abx || {}; p.abxManual = p.abxManual || {}; p.history = p.history || [];
-    p.tpr = p.tpr || []; p.labFlags = p.labFlags || {}; p.track = p.track || {};
+    p.tpr = p.tpr || []; p.labFlags = p.labFlags || {}; p.track = p.track || {}; p.board = p.board || [];
     p.course = p.course || []; p.plan = p.plan || []; p.flags = p.flags || []; p.pending = p.pending || []; p.locked = p.locked || [];
     delete p.rawNote;
     for(const d of Object.keys(p.io)){
