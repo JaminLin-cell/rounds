@@ -50,7 +50,7 @@ const DEFAULT_CHECKLIST = [
   {id:'call', label:'已聯絡病人報到', when:'outpatient'}
 ];
 const PREOP_DAYS = 3;               // every checklist item is due 3 days before surgery
-const CARDS = [['dx','主診斷'],['status','Current status'],['preop','術前準備'],['tpr','TPR'],['io','I/O'],['labs','Lab'],['orders','Order'],['meds','用藥'],['board','留言板']];
+const CARDS = [['dx','主診斷'],['status','Current status'],['preop','術前準備'],['tpr','Vital sign'],['io','I/O'],['labs','Lab'],['orders','Order'],['meds','用藥'],['board','留言板']];
 const ABX_RE = /cef|ceph|penem|piperacillin|tazobactam|tazocin|betamycin|ampicillin|amoxy?cillin|clavulan|sulbactam|unasyn|augmentin|curam|oxacillin|penicillin|vancomycin|teicoplanin|floxacin|metronidazole|gentamicin|amikacin|colistin|cycline|clindamycin|baktar|sulfamethoxazole|trimethoprim|fluconazole|micafungin|anidulafungin|voriconazole|isavuconazole|nitrofurantoin|fosfomycin|linezolid|daptomycin|azithromycin|clarithromycin|flomoxef|cefa/i;
 // Typical pre-op hold days (reference only; follow attending / anesthesia instructions)
 const ANTI = [
@@ -139,6 +139,7 @@ function migrate(s){
     p.status = {...emptyStatus(), ...(p.status || {})};
     p.todos = p.todos || []; p.labs = p.labs || {}; p.io = p.io || {}; p.meds = p.meds || []; p.abx = p.abx || {}; p.abxManual = p.abxManual || {}; p.history = p.history || [];
     p.tpr = p.tpr || []; p.labFlags = p.labFlags || {}; p.track = p.track || {}; p.board = p.board || [];
+    if(!p.vit) p.vit = tprToVit(p.tpr);   // older full TPR rows -> abnormal-only records
     p.course = p.course || []; p.plan = p.plan || []; p.flags = p.flags || []; p.pending = p.pending || []; p.locked = p.locked || [];
     delete p.rawNote;
     for(const d of Object.keys(p.io)){
@@ -711,7 +712,36 @@ function tprWorst(rows){
   return {T:pick('T', (x, y) => x > y), Pmax:pick('P', (x, y) => x > y), Pmin:pick('P', (x, y) => x < y), R:pick('R', (x, y) => x > y),
     BPmax:pick('SBP', (x, y) => x > y), BPmin:pick('SBP', (x, y) => x < y), last:rows[rows.length - 1] || null, n:rows.length};
 }
-const hasFever = (p, d) => { const w = tprWorst(tprWindow(p, d)); return !!(w.T && w.T.T >= 38); };
+// ---------- Vital sign: only abnormal readings are recorded ----------
+// p.vit = [{id, at:'YYYY-MM-DDTHH:MM', T, HR, SpO2, O2, SBP, DBP, levo, levoDose, note}]
+const VIT_BAD = {T:v => v >= 38, HR:v => v > 100 || v < 50, SpO2:v => v < 92, SBP:v => v < 90 || v > 180};
+const vitBad = (k, v) => has(v) && !!VIT_BAD[k] && VIT_BAD[k](+v);
+function tprToVit(rows){
+  const out = [];
+  for(const r of rows || []){
+    const e = {id:uid(), at:r.at};
+    if(vitBad('T', r.T)) e.T = r.T;
+    if(vitBad('HR', r.P)) e.HR = r.P;
+    if(vitBad('SBP', r.SBP)){ e.SBP = r.SBP; e.DBP = r.DBP; }
+    if(Object.keys(e).length > 2) out.push(e);
+  }
+  return out;
+}
+// same window as rounds look at: from 07:00 the day before through day d
+const vitWindow = (p, d) => (p.vit || []).filter(e => e.at >= addDays(d, -1) + 'T07:00' && e.at <= d + 'T23:59');
+const hasFever = (p, d) => vitWindow(p, d).some(e => vitBad('T', e.T));
+// VS: shock or desaturation (low SBP, Levophed, SpO2 < 92); a fast pulse alone is not flagged
+const hasVsAlert = (p, d) => vitWindow(p, d).some(e => (has(e.SBP) && +e.SBP < 90) || e.levo || vitBad('SpO2', e.SpO2));
+// latest fever up to day d and how many days since: {T, at, day} (day 0 = fever today)
+function lastFever(p, d){
+  const f = (p.vit || []).filter(e => vitBad('T', e.T) && e.at.slice(0, 10) <= d).sort((a, b) => b.at.localeCompare(a.at))[0];
+  return f ? {T:f.T, at:f.at, day:dayDiff(f.at.slice(0, 10), d)} : null;
+}
+// Norepinephrine / Levophed on the current med list -> the Levophed switch starts on
+function levoFromMeds(p){
+  const m = (p.meds || []).find(x => /norepinephrine|levophed/i.test(x.n));
+  return m ? {on:true, dose:[m.d, m.f].filter(Boolean).join(' ')} : null;
+}
 
 // ---------- I/O merge from HIS photos ----------
 // src 'chart' = 生命徵象圖表 (攝入/排出 by category and shift), 'detail' = 攝入排出細項 (named items, one shift per photo).
@@ -746,8 +776,32 @@ function ioTotals(p, date){
   return {in:inn, out, bal, chart};
 }
 
+// Entry/display order: 注射 飲食 小便 大便 其他排出, then the patient's tubes, then anything else saved that day.
+const IO_BASE = [['注射','intake'],['飲食','intake'],['小便','urine'],['大便','other'],['其他排出','other']];
+const tubeCat = n => /Foley|PCN|cystostomy|nephrostomy/i.test(n) ? 'urine' : /VB|JP|drain|pigtail|hemovac|引流/i.test(n) ? 'vb' : 'other';
+function ioLayout(p, items){
+  const fixed = [];
+  const addF = (name, cat) => { if(!fixed.some(f => f.name === name)) fixed.push({name, cat}); };
+  IO_BASE.forEach(([n, c]) => addF(n, c));
+  ((p.status || {}).tubes || []).filter(t => TUBE_IO_RE.test(t.name)).forEach(t => addF(t.name, tubeCat(t.name)));
+  const used = new Set();
+  const out = fixed.map(f => { const i = (items || []).findIndex((x, j) => !used.has(j) && x.name === f.name); if(i < 0) return {...f}; used.add(i); return {...items[i]}; });
+  (items || []).forEach((x, j) => { if(!used.has(j)) out.push({...x}); });
+  return out;
+}
+// Save one row from the sheet: whole-day mode keeps only Total; shift mode keeps the shifts, or the Total until shifts are filled.
+function ioClean(it, mode){
+  const o = {name:it.name, cat:it.cat || guessCat(it.name)};
+  if(it.src) o.src = it.src; if(it.color) o.color = it.color; if(it.irrigation) o.irrigation = true;
+  const sh = ['d','e','n'].filter(k => has(it[k]));
+  if(mode === 'total'){ const t = ioTotal(it); if(t != null) o.total = t; }
+  else if(sh.length) sh.forEach(k => o[k] = +it[k]);
+  else if(has(it.total)) o.total = +it.total;
+  return o;
+}
+
 // ---------- follow-up marks on the list: I/O, Lab, 燒, 影, 病理, 會 ----------
-const TRACK = [['io','I/O'],['lab','Lab'],['fever','燒'],['img','影'],['path','病理'],['consult','會']];
+const TRACK = [['io','I/O'],['lab','Lab'],['fever','燒'],['vs','VS'],['img','影'],['path','病理'],['consult','會']];
 const TUBE_IO_RE = /VB|JP|Foley|NG|PCN|pigtail|cystostomy|drain|hemovac/i;
 const visibleExams = (p, d) => ((p.status || {}).exams || []).filter(e => !e.date || e.date >= addDays(d, -1));
 // Each mark: shown (grey) when the rule or a manual "追蹤" says so; red when it needs doing today.
@@ -758,6 +812,7 @@ function trackFlags(p, d){
     io: [(st.tubes || []).some(tb => TUBE_IO_RE.test(tb.name)) || !!(p.io || {})[addDays(d, -1)], d === t && p.ioSeen !== t],
     lab: [undone('lab').length > 0, labDue(p, d).length > 0],
     fever: [hasFever(p, d), true],
+    vs: [hasVsAlert(p, d), true],
     img: [visibleExams(p, d).length > 0, visibleExams(p, d).some(e => e.date && (e.date === d || (d === t && e.date < d)))],
     path: [!!p.opDate && !isPending(p) && d >= p.opDate && p.pathDone !== p.opDate, !!p.opDate && dayDiff(p.opDate, d) >= 3],
     consult: [undone('consult').length > 0, false]

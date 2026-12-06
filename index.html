@@ -277,6 +277,27 @@ table.io tr.sum td.t{color:var(--text)}
 .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 0 5px;font-size:10px;color:var(--muted);text-decoration:none}
 .tabbar a.on{color:var(--text)}
 .flash{animation:flash 1.2s ease-out}
+.vslim{display:flex;align-items:center;background:var(--card);border-radius:12px;padding:4px 12px;margin-bottom:12px;font-size:14px;color:var(--muted)}
+.vslim .sp{flex:1}
+.vslim button{border:0;background:none;color:var(--accent);font-size:13px;padding:8px 4px;cursor:pointer}
+.fever{font-size:14px;margin:0 0 6px;padding:6px 10px;border-radius:8px;background:var(--chip)}
+.vev{display:flex;gap:6px;align-items:flex-start;border-top:1px solid var(--line);padding:7px 0}
+.vev:first-of-type,.fever+.vev{border-top:0}
+.vev .bd{flex:1;cursor:pointer}.vev .vs{font-size:15px}.vev .bad{color:var(--red);font-weight:600}
+.vev .m{font-size:12px;color:var(--muted)}
+.vold{border:0;background:none;color:var(--accent);font-size:13px;padding:6px 0;cursor:pointer}
+.vgrid,.lgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 6px}
+.lf label{display:block;font-size:12px;color:var(--muted)}
+.lf .p{font-size:11px;color:var(--faint);text-align:center;margin-top:1px}
+.vf label{display:block;font-size:12px;color:var(--muted)}
+.vf input,.lf input,.ic input{width:100%;height:42px;border:1px solid var(--line);border-radius:8px;text-align:center;font:500 17px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);color:var(--text)}
+.vf input:focus,.lf input:focus,.ic input:focus{outline:2px solid var(--accent);border-color:transparent}
+.vf input.bad{color:var(--red);border-color:var(--red)}
+.vf input[data-k=O2]{font-size:14px}
+.vsw{display:flex;align-items:center;gap:10px;margin-top:10px}
+.vsw button{width:50px;height:30px;border-radius:15px;border:0;background:var(--line);position:relative;cursor:pointer;flex:none}
+.vsw button::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
+.vsw button.on{background:var(--green)}.vsw button.on::after{left:23px}
 .bnew{display:flex;gap:8px;align-items:flex-end}
 .bnew textarea{flex:1;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:15px;resize:vertical;background:var(--bg);color:var(--text);min-height:44px}
 .bitem{border-top:1px solid var(--line);padding:8px 0 2px;margin-top:8px}
@@ -303,6 +324,17 @@ input.t,select.t,textarea.t{width:100%;border:1px solid var(--line);border-radiu
 .labform label{display:flex;align-items:center;gap:6px;font-size:13px;min-width:0}
 .labform label span{width:42px;color:var(--muted)}
 .labform input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:7px 8px;background:var(--bg);font-family:ui-monospace,Menlo,monospace}
+.iomode{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;margin:12px 0 4px}
+.iomode button{flex:1;border:0;background:none;padding:8px 0;font-size:14px;cursor:pointer;color:var(--text)}
+.iomode button.on{background:var(--text);color:var(--card)}
+.ior{border-top:1px solid var(--line);padding:8px 0}
+.ior .nm{font-size:14px;margin-bottom:4px;display:flex;justify-content:space-between;gap:6px}
+.ior .nm span{color:var(--muted);font-size:13px}
+.ior .cells{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ic label{display:block;font-size:12px;color:var(--muted)}
+.iocol{margin-top:6px}.iocol button{padding:4px 9px;font-size:12px}
+.iotot{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:14px;color:var(--muted);margin-top:8px;padding-top:8px;border-top:2px solid var(--line)}
+.iotot b{text-align:right;color:var(--text);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .iorow{border-top:1px solid var(--line);padding:8px 0}
 .iorow .l1{display:flex;gap:6px;align-items:center}
 .iorow input{border:1px solid var(--line);border-radius:8px;padding:6px 7px;background:var(--bg);min-width:0}
@@ -905,7 +937,7 @@ function viewDetail(mrn){
   $('#app').onclick = e => detailClick(e, p);
   initWheels();
   swipeNav(prevP, nextP);
-  // camera button on the Lab / I/O card: pick photos, open the form and let Claude read them
+  // camera button on the Lab / status card: pick photos, open the form and let Claude read them
   $('#app').onchange = e => {
     const t = e.target; if(!t.dataset) return;
     if(t.dataset.sabxstart){ if(t.value) act('已改抗生素起始日', () => setStatus(p, 'abxStart', {k:t.dataset.sabxstart, start:t.value}, selDate), {toast:false}); return; }
@@ -913,7 +945,6 @@ function viewDetail(mrn){
     const fs = [...t.files]; t.value = ''; if(!fs.length) return;
     if(t.dataset.cardphoto === 'lab') labForm(p, today(), fs);
     else if(t.dataset.cardphoto === 'status') statusPhoto(p, fs);
-    else hisPhoto(p, fs);   // TPR / I/O
   };
 }
 
@@ -979,41 +1010,42 @@ const CARD_RENDER = {
       <div class="bnew"><textarea data-bnew rows="2" placeholder="記錄給自己看的事情…"></textarea><button class="btn sm" data-act="bpost">記錄</button></div>
       ${list.map(x => `<div class="bitem"><div class="bt" data-bedit="${x.id}">${esc(x.t)}</div><div class="bm"><span>${when(x.at)}${x.edited ? '（已修改）' : ''}</span><button class="xbtn" data-bdel="${x.id}" aria-label="刪除這則">×</button></div></div>`).join('')}</div>`;
   },
+  // Vital sign: only abnormal readings are recorded; collapses to one line when there are none
   tpr(p, d){
-    const w = tprWorst(tprWindow(p, d));
-    let html = `<div class="card" id="tpr"><h2>TPR <span class="faint">${md(addDays(d, -1))} 07:00 起最異常</span><span class="sp"></span><label class="cam">${ICON.cam}拍照<input type="file" accept="image/*" multiple hidden data-cardphoto="tpr"></label><button data-act="tpr">＋ 輸入</button></h2>`;
-    if(!w.n) return html + '<div class="faint small">尚無資料。拍「生命徵象紀錄圖表」（打開數值明細）可同時帶入 TPR 和 I/O。</div></div>';
-    const hm2 = at => `${+at.slice(5, 7)}/${+at.slice(8, 10)} ${at.slice(11, 16)}`;
-    // the single most abnormal reading of each vital
-    const P = w.Pmax && w.Pmin ? ((w.Pmax.P - 100) >= (60 - w.Pmin.P) ? w.Pmax : w.Pmin) : null;
-    const BP = w.BPmax && w.BPmin ? ((w.BPmax.SBP - 140) >= (100 - w.BPmin.SBP) ? w.BPmax : w.BPmin) : null;
-    const cell = (k, v, bad, at) => `<div class="vs ${bad ? 'bad' : ''}"><div class="k">${k}</div><div class="v">${v}</div><div class="p">${at ? hm2(at) : ''}</div></div>`;
-    html += `<div class="vitals">
-      ${cell('T', w.T ? w.T.T : '—', w.T && w.T.T >= 38, w.T && w.T.at)}
-      ${cell('P', P ? P.P : '—', P && (P.P > 100 || P.P < 60), P && P.at)}
-      ${cell('R', w.R ? w.R.R : '—', w.R && (w.R.R > 24 || w.R.R < 10), w.R && w.R.at)}
-      ${cell('BP', BP ? `${BP.SBP}/${BP.DBP ?? ''}` : '—', BP && (BP.SBP >= 160 || BP.SBP < 90), BP && BP.at)}
-    </div>`;
-    const l = w.last;
-    if(l) html += `<div class="small muted" style="margin-top:6px">最近 ${hm2(l.at)}：${[l.T != null ? 'T ' + l.T : '', l.P != null ? 'P ' + l.P : '', l.R != null ? 'R ' + l.R : '', l.SBP != null ? `BP ${l.SBP}/${l.DBP ?? ''}` : ''].filter(Boolean).join(' · ')}</div>`;
-    return html + '</div>';
+    const since = addDays(d, -2) + 'T' + new Date().toTimeString().slice(0, 5);
+    const recent = (p.vit || []).filter(e => e.at >= since && e.at <= d + 'T23:59').sort((a, b) => b.at.localeCompare(a.at));
+    const older = (p.vit || []).filter(e => e.at < since);
+    const lf = lastFever(p, d);
+    if(!recent.length && !lf) return `<div class="vslim" id="tpr">Vital sign 無異常<span class="sp"></span><button data-act="tpr">＋ 記錄異常</button></div>`;
+    const showOld = statusUI.vitOld;
+    const list = showOld ? [...recent, ...older.sort((a, b) => b.at.localeCompare(a.at))] : recent;
+    return `<div class="card" id="tpr"><h2>Vital sign 異常<span class="sp"></span><button data-act="tpr">＋ 記錄異常</button></h2>
+      ${lf ? `<div class="fever">${lf.day === 0 ? `今天發燒 T ${lf.T}（${lf.at.slice(11, 16)}）` : `Fever ${lf.T}（${md(lf.at.slice(0, 10))}）· <b>退燒第 ${lf.day} 天</b>`}</div>` : ''}
+      ${list.map(e => `<div class="vev"><div class="bd" data-vedit="${e.id}"><div class="vs">${vitText(e)}</div><div class="m">${md(e.at.slice(0, 10))} ${e.at.slice(11, 16)}${e.note ? ' · ' + esc(e.note) : ''}</div></div><button class="xbtn" data-vdel="${e.id}" aria-label="刪除這筆">×</button></div>`).join('')}
+      ${!recent.length ? '<div class="faint small">最近 48 小時沒有異常</div>' : ''}
+      ${older.length ? `<button class="vold" data-vold>${showOld ? '收起較早的紀錄' : `較早的紀錄（${older.length}）`}</button>` : ''}</div>`;
   },
   io(p, d){
     const dates = Object.keys(p.io||{}).sort();
     const cur = orderUI.ioDate && p.io[orderUI.ioDate] ? orderUI.ioDate : dates[dates.length-1];
     const i = dates.indexOf(cur);
-    let html = `<div class="card"><h2>I/O ${cur?`<button data-iodate="${dates[i-1]||''}" ${i>0?'':'disabled style="opacity:.2"'}>‹</button><span class="muted">${md(cur)}</span><button data-iodate="${dates[i+1]||''}" ${i<dates.length-1?'':'disabled style="opacity:.2"'}>›</button>`:''}<span class="sp"></span>${cur?`<button data-act="ioedit" data-date="${cur}">編輯</button>`:''}<label class="cam">${ICON.cam}拍照<input type="file" accept="image/*" multiple hidden data-cardphoto="io"></label><button data-act="io">＋ 輸入</button></h2>`;
+    let html = `<div class="card"><h2>I/O ${cur?`<button data-iodate="${dates[i-1]||''}" ${i>0?'':'disabled style="opacity:.2"'}>‹</button><span class="muted">${md(cur)}</span><button data-iodate="${dates[i+1]||''}" ${i<dates.length-1?'':'disabled style="opacity:.2"'}>›</button>`:''}<span class="sp"></span>${cur?`<button data-act="ioedit" data-date="${cur}">編輯</button>`:''}<button data-act="io">＋ 輸入</button></h2>`;
     if(!cur) return html + '<div class="faint small">尚無資料</div></div>';
-    const rows = ioRows(p, cur);
+    const items = p.io[cur].items || [];
+    const rows = ioLayout(p, items).filter(it => ioTotal(it) != null);
     const tot = ioTotals(p, cur);
-    const shifts = rows.some(r => [r.d, r.e, r.n].some(has));
+    const sh = it => ['d','e','n'].some(k => has(it[k]));
+    const shifts = rows.some(sh);
+    // per-shift sums only when every counted row was filled by shift; otherwise a shift balance would mislead
+    const counted = tot.chart ? items.filter(it => it.src === 'chart') : items;
+    const full = counted.every(it => sh(it) || ioTotal(it) == null);
     const v = x => has(x) ? x : '';
-    const drains = rows.some(r => (p.io[cur].items.find(i => i.name === r.label) || {}).cat === 'vb');
-    const label = r => r.label === '其他排出' && drains && tot.chart ? '其他排出（含引流）' : r.label;
-    const trow = (name, o, cls) => `<tr class="${cls}"><td>${name}</td>${shifts ? `<td>${v(o.d)}</td><td>${v(o.e)}</td><td>${v(o.n)}</td>` : ''}<td class="t">${v(o.total)}</td></tr>`;
-    html += `<table class="io">${shifts ? '<tr><th></th><th>白</th><th>小夜</th><th>大夜</th><th>Total</th></tr>' : ''}
-      ${rows.map(r => `<tr><td>${esc(label(r))}${r.color || r.irrigation ? `<span class="sub">${esc([r.color, r.irrigation ? 'NS irrigation' : ''].filter(Boolean).join(' · '))}</span>` : ''}${r.parts.length ? `<span class="sub">${esc(r.parts.join(' · '))}</span>` : ''}</td>${shifts ? `<td>${v(r.d)}</td><td>${v(r.e)}</td><td>${v(r.n)}</td>` : ''}<td class="t">${v(r.total)}</td></tr>`).join('')}
-      ${tot ? trow('攝入', tot.in, 'sum first') + trow('排出', tot.out, 'sum') + trow('差異', tot.bal, 'sum') : ''}</table></div>`;
+    const drains = rows.some(r => r.cat === 'vb' && r.src !== 'chart');
+    const label = r => r.name === '其他排出' && drains && tot.chart ? '其他排出（含引流）' : r.name;
+    const trow = (name, o) => `<tr class="sum ${name === '攝入' ? 'first' : ''}"><td>${name}</td>${shifts ? ['d','e','n'].map(k => `<td>${full ? v(o[k]) : ''}</td>`).join('') : ''}<td class="t">${v(o.total)}</td></tr>`;
+    html += `<table class="io">${shifts ? '<tr><th></th><th>白</th><th>小夜</th><th>大夜</th><th>Total</th></tr>' : '<tr><th></th><th>Total（全天）</th></tr>'}
+      ${rows.map(r => `<tr><td>${esc(label(r))}${r.color || r.irrigation ? `<span class="sub">${esc([r.color, r.irrigation ? 'NS irrigation' : ''].filter(Boolean).join(' · '))}</span>` : ''}</td>${shifts ? `<td>${v(r.d)}</td><td>${v(r.e)}</td><td>${v(r.n)}</td>` : ''}<td class="t">${v(ioTotal(r))}</td></tr>`).join('')}
+      ${trow('攝入', tot.in)}${trow('排出', tot.out)}${trow('差異', tot.bal)}</table></div>`;
     return html;
   },
   labs(p){
@@ -1023,7 +1055,7 @@ const CARD_RENDER = {
     if(!labDates.length) return html + '<div class="faint small">尚無資料</div></div>';
     return html + '<div class="labs">' + LAB_KEYS.map(([k,label,lo,hi]) => {
       const {cur, prev} = latestLab(p, k);
-      if(!cur) return `<div class="lab" data-labedit="${lastDate}"><div class="k">${label}</div><div class="v old">—</div></div>`;
+      if(!cur) return '';   // never drawn for this patient: not shown
       const old = cur.d !== lastDate;
       const fl = ((p.labFlags || {})[cur.d] || {})[k] || flag(cur.v, lo, hi);   // H/L as marked on the HIS screen
       return `<div class="lab" data-labedit="${cur.d}"><div class="k">${label}${old?` <span class="faint">${md(cur.d)}</span>`:''}</div>
@@ -1364,6 +1396,14 @@ function placeOrder(p, kind, data, extra){
 function detailClick(e, p){
   const se = e.target.closest('[data-scat],[data-sset],[data-sivft],[data-postop],[data-exam]');
   if(se){ statusClick(p, se); return; }
+  const vt = e.target.closest('[data-vedit],[data-vdel],[data-vold]');
+  if(vt){
+    if(vt.hasAttribute('data-vold')){ statusUI.vitOld = !statusUI.vitOld; render(); return; }
+    const x = (p.vit || []).find(y => y.id === (vt.dataset.vedit || vt.dataset.vdel)); if(!x) return;
+    if(vt.dataset.vdel) act('已刪除紀錄', () => { p.vit = p.vit.filter(y => y !== x); });
+    else vitalSheet(p, x);
+    return;
+  }
   const bd = e.target.closest('[data-bdel],[data-bedit]');
   if(bd){
     const x = (p.board || []).find(y => y.id === (bd.dataset.bdel || bd.dataset.bedit)); if(!x) return;
@@ -1387,7 +1427,7 @@ function detailClick(e, p){
     if(a === 'lab') labForm(p, today());
     if(a === 'labhist') labHistory(p);
     if(a === 'io') ioForm(p, today());
-    if(a === 'tpr') tprForm(p);
+    if(a === 'tpr') vitalSheet(p);
     if(a === 'bpost'){ const ta = document.querySelector('[data-bnew]'), t = ta && ta.value.trim(); if(t) act('已記錄', () => { (p.board = p.board || []).push({id:uid(), at:new Date().toISOString(), t}); }, {toast:false}); }
     if(a === 'ioedit') ioForm(p, ds.date);
     if(a === 'culture') cultureSheet(p);
@@ -1704,16 +1744,42 @@ function labForm(p, date, files){
     <div data-pastebox hidden><textarea class="t" rows="5" data-pastetext placeholder="貼上 HIS 檢驗報告複製出來的文字"></textarea><div class="row2"><button class="btn sec" data-parse>用 Claude 判讀</button></div></div>
     <div class="small muted" data-status style="margin:8px 0"></div>
     <form data-f>
-      <label class="f">檢驗日期</label><input class="t" type="date" name="date" value="${date}">
-      <div class="labform" style="margin-top:10px">${LAB_KEYS.map(([k,l]) => `<label><span>${l}</span><input name="${k}" inputmode="decimal" enterkeyhint="next" value="${has(existing[k])?esc(existing[k]):''}"></label>`).join('')}</div>
+      <label class="f">檢驗日期</label>
+      <div class="chips" data-ldays>${[[today(), '今天'], [addDays(today(), -1), '昨天'], [addDays(today(), -2), '前天']].map(([x, l]) => `<button type="button" data-ld="${x}">${l} ${md(x)}</button>`).join('')}<button type="button" data-ld="pick">選日期</button></div>
+      <input class="t" type="date" name="date" value="${date}" max="${today()}" style="margin-top:6px">
+      <div class="small faint" data-lhas style="margin-top:4px"></div>
+      <div class="lgrid" style="margin-top:8px">${LAB_KEYS.map(([k,l]) => `<div class="lf"><label>${l}</label><input name="${k}" inputmode="decimal" enterkeyhint="next" value="${has(existing[k])?esc(existing[k]):''}"><div class="p" data-prev="${k}">&nbsp;</div></div>`).join('')}</div>
+      <div class="small faint" style="margin-top:6px">空著＝沒抽。在 iPhone 上按鍵盤上方的 ⌄ 跳到下一格。</div>
       <div class="row2">${Object.keys(existing).length ? '<button type="button" class="btn sec" data-del style="color:var(--red)">刪除這天</button>' : ''}<button class="btn">儲存</button></div>
     </form>`, (el, close) => {
       const form = el.querySelector('[data-f]'), status = el.querySelector('[data-status]');
+      // date picks: today / yesterday / the day before / any earlier date; that day's values load for adding to or correcting
+      let shown = date;
+      const showDate = (x, load) => {
+        shown = x; form.date.value = x;
+        const quick = [today(), addDays(today(), -1), addDays(today(), -2)].includes(x);
+        el.querySelectorAll('[data-ld]').forEach(b => b.classList.toggle('on', b.dataset.ld === (quick ? x : 'pick')));
+        form.date.style.display = quick ? 'none' : '';
+        const rec = (p.labs || {})[x] || {};
+        if(load) for(const [k] of LAB_KEYS) form[k].value = has(rec[k]) ? rec[k] : '';
+        el.querySelector('[data-lhas]').textContent = Object.keys(rec).length ? `${md(x)} 已有資料，可以補上或修改` : '';
+        for(const [k] of LAB_KEYS){
+          const prev = Object.keys(p.labs || {}).filter(d2 => d2 < x && has(p.labs[d2][k])).sort().pop();
+          el.querySelector(`[data-prev="${k}"]`).innerHTML = prev ? `前 ${fmtNum(p.labs[prev][k])}` : '&nbsp;';
+        }
+      };
+      showDate(date, false);
+      el.querySelector('[data-ldays]').onclick = ev => { const b = ev.target.closest('[data-ld]'); if(!b) return;
+        if(b.dataset.ld === 'pick'){ el.querySelectorAll('[data-ld]').forEach(x => x.classList.toggle('on', x === b)); form.date.style.display = ''; form.date.focus(); return; }
+        showDate(b.dataset.ld, true); };
+      form.date.onchange = () => { if(form.date.value && form.date.value !== shown) showDate(form.date.value, true); };
+      form.addEventListener('keydown', ev => { if(ev.key !== 'Enter' || !LAB_KEYS.some(([k]) => k === ev.target.name)) return; ev.preventDefault();
+        const all = LAB_KEYS.map(([k]) => form[k]), i = all.indexOf(ev.target); if(all[i + 1]) all[i + 1].focus(); else ev.target.blur(); });
       const fill = res => {
         const rs = (res.results||[]).filter(r => r.date).sort((a,b) => a.date.localeCompare(b.date));
         if(!rs.length){ status.textContent = '沒有找到檢驗數值'; return; }
         const last = rs[rs.length-1]; extra = rs.slice(0,-1); lastFlags = flagsOf(last);
-        form.date.value = last.date;
+        showDate(last.date, false);
         for(const [k] of LAB_KEYS) form[k].value = has(last[k]) ? last[k] : '';
         status.innerHTML = mrnWarn(p, res.mrn) + `已填入 ${md(last.date)} 的數值，請核對後儲存` + (extra.length ? `<br>另有 ${extra.map(r=>md(r.date)).join('、')} 的數值，儲存時一併存入` : '');
       };
@@ -1727,7 +1793,7 @@ function labForm(p, date, files){
       el.querySelector('[data-pastebtn]').onclick = () => { el.querySelector('[data-pastebox]').hidden = false; el.querySelector('[data-pastetext]').focus(); };
       el.querySelector('[data-parse]').onclick = () => { const tx = el.querySelector('[data-pastetext]').value.trim(); if(tx) run([], tx); };
       const del = el.querySelector('[data-del]');
-      if(del) del.onclick = () => { close(); act(`已刪除 ${md(date)} 的 Lab`, () => { delete p.labs[date]; }); };
+      if(del) del.onclick = () => { const x = shown; close(); act(`已刪除 ${md(x)} 的 Lab`, () => { delete p.labs[x]; }); };
       form.onsubmit = e => {
         e.preventDefault();
         const d2 = form.date.value || date;
@@ -1738,7 +1804,7 @@ function labForm(p, date, files){
           p.labFlags = p.labFlags || {};
           for(const r of extra){ const o = {}; for(const [k] of LAB_KEYS) if(has(r[k])) o[k] = +r[k]; if(Object.keys(o).length){ p.labs[r.date] = {...(p.labs[r.date]||{}), ...o}; p.labFlags[r.date] = {...(p.labFlags[r.date]||{}), ...flagsOf(r)}; } }
           if(lastFlags){ const f = {}; for(const [k, v] of Object.entries(lastFlags)) if(has(rec[k])) f[k] = v; p.labFlags[d2] = f; }
-          if(d2 !== date && p.labs[date] && Object.keys(existing).length) delete p.labs[date];
+          else if(p.labFlags[d2]){ const old = p.labs[d2] || {}, f = {}; for(const [k, v] of Object.entries(p.labFlags[d2])) if(has(rec[k]) && +rec[k] === +old[k]) f[k] = v; p.labFlags[d2] = f; }
           if(Object.keys(rec).length){ p.labs[d2] = rec; markLabsDone(p, d2); } else delete p.labs[d2];
         });
       };
@@ -1789,6 +1855,52 @@ function hisPhoto(p, files){
       };
     });
 }
+const vitText = e => [
+  has(e.T) ? `<span class="${vitBad('T', e.T) ? 'bad' : ''}">T ${e.T}</span>` : '',
+  has(e.HR) ? `<span class="${vitBad('HR', e.HR) ? 'bad' : ''}">HR ${e.HR}</span>` : '',
+  has(e.SpO2) ? `<span class="${vitBad('SpO2', e.SpO2) ? 'bad' : ''}">SpO₂ ${e.SpO2}%</span>${e.O2 ? `（${esc(e.O2)}）` : ''}` : '',
+  has(e.SBP) ? `<span class="${vitBad('SBP', e.SBP) || e.levo ? 'bad' : ''}">BP ${e.SBP}/${e.DBP ?? ''}</span>` : '',
+  e.levo ? `<span class="bad">Levophed${e.levoDose ? ' ' + esc(e.levoDose) : ''}</span>` : ''
+].filter(Boolean).join(' · ');
+// Record (or edit) one abnormal reading: T / HR / SpO2 + O2 / BP + Levophed, time, note
+function vitalSheet(p, e){
+  const isNew = !e, now = new Date(), nowAt = `${today()}T${pad(now.getHours())}:${pad(now.getMinutes())}`, night = addDays(today(), -1) + 'T22:00';
+  const lv = levoFromMeds(p);
+  e = e || {at:nowAt, levo:!!lv, levoDose:lv ? lv.dose : ''};
+  const when = e.at === nowAt ? 'now' : e.at === night ? 'night' : 'custom';
+  const box = (k, l, mode, ph) => `<div class="vf"><label>${l}</label><input data-k="${k}" inputmode="${mode}" enterkeyhint="next" ${ph ? `placeholder="${ph}"` : ''} value="${esc(e[k] ?? '')}"></div>`;
+  sheet(`<h3>${isNew ? '記錄異常' : '修改紀錄'}<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}
+    <label class="f">時間</label>
+    <div class="chips" data-when><button type="button" data-w="now" class="${when === 'now' ? 'on' : ''}">現在</button><button type="button" data-w="night" class="${when === 'night' ? 'on' : ''}">昨晚 22:00</button><button type="button" data-w="custom" class="${when === 'custom' ? 'on' : ''}">自訂</button></div>
+    <input class="t" type="datetime-local" data-at value="${e.at}" style="margin-top:6px;${when === 'custom' ? '' : 'display:none'}">
+    <label class="f">只填異常的項目</label>
+    <div class="vgrid">${box('T', 'T', 'decimal')}${box('HR', 'HR', 'numeric')}${box('SpO2', 'SpO₂ %', 'numeric')}${box('O2', 'O₂', 'text', 'NC 3L')}${box('SBP', 'SBP', 'numeric')}${box('DBP', 'DBP', 'numeric')}</div>
+    <div class="vsw"><button type="button" data-levo class="${e.levo ? 'on' : ''}" aria-label="Levophed"></button><span>Levophed</span><input class="t" data-dose placeholder="劑量，例如 5 ml/hr" value="${esc(e.levoDose || '')}" style="flex:1;${e.levo ? '' : 'display:none'}"></div>
+    ${isNew && lv ? '<div class="small faint" style="margin-top:4px">用藥清單有 Norepinephrine，已自動打開</div>' : ''}
+    <label class="f">備註</label><input class="t" data-vnote placeholder="例如：給 Acetaminophen 後退燒" value="${esc(e.note || '')}">
+    <div class="small" data-verr style="color:var(--red);min-height:18px;margin-top:6px"></div>
+    <button class="btn" data-ok style="width:100%">儲存</button>`, (el, close) => {
+      const at = el.querySelector('[data-at]');
+      el.querySelector('[data-when]').onclick = ev => { const b = ev.target.closest('[data-w]'); if(!b) return;
+        el.querySelectorAll('[data-w]').forEach(x => x.classList.toggle('on', x === b));
+        at.style.display = b.dataset.w === 'custom' ? '' : 'none';
+        if(b.dataset.w === 'now') at.value = nowAt; if(b.dataset.w === 'night') at.value = night; };
+      const lvb = el.querySelector('[data-levo]'), dose = el.querySelector('[data-dose]');
+      lvb.onclick = () => { lvb.classList.toggle('on'); dose.style.display = lvb.classList.contains('on') ? '' : 'none'; };
+      const paint = () => el.querySelectorAll('.vf input').forEach(i => i.classList.toggle('bad', vitBad(i.dataset.k, parseFloat(i.value))));
+      el.addEventListener('input', paint); paint();
+      el.addEventListener('keydown', ev => { if(ev.key !== 'Enter' || !ev.target.dataset.k) return; ev.preventDefault(); const all = [...el.querySelectorAll('.vf input')], i = all.indexOf(ev.target); if(all[i + 1]) all[i + 1].focus(); else ev.target.blur(); });
+      el.querySelector('[data-ok]').onclick = () => {
+        const g = k => { const v = el.querySelector(`[data-k="${k}"]`).value.trim(); return k === 'O2' ? v : (v === '' || isNaN(+v) ? null : +v); };
+        const rec = {id:e.id || uid(), at:at.value.slice(0, 16), T:g('T'), HR:g('HR'), SpO2:g('SpO2'), O2:g('O2'), SBP:g('SBP'), DBP:g('DBP'),
+          levo:lvb.classList.contains('on'), levoDose:dose.value.trim(), note:el.querySelector('[data-vnote]').value.trim()};
+        if(![rec.T, rec.HR, rec.SpO2, rec.SBP].some(has) && !rec.levo){ el.querySelector('[data-verr]').textContent = '至少填一項異常'; return; }
+        if(!rec.at){ el.querySelector('[data-verr]').textContent = '請選時間'; return; }
+        for(const k of Object.keys(rec)) if(rec[k] === null || rec[k] === '' || rec[k] === false) delete rec[k];
+        close(); act(isNew ? `已記錄 ${ptName(p)} 的異常` : '已修改紀錄', () => { p.vit = (p.vit || []).filter(x => x.id !== rec.id); p.vit.push(rec); });
+      };
+    });
+}
 function tprForm(p){
   const now = new Date(), dt = `${today()}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
   sheet(`<h3>輸入 TPR<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}
@@ -1805,82 +1917,91 @@ function tprForm(p){
       };
     });
 }
-function ioForm(p, date, files){
-  const dates = Object.keys(p.io||{}).sort(); const last = dates[dates.length-1];
-  const tubeRows = (p.status.tubes || []).map(t => ({name:t.name, cat:/Foley|PCN|Cystostomy/.test(t.name) ? 'urine' : /VB|JP/.test(t.name) ? 'vb' : 'other'}));
-  const base = p.io[date] ? p.io[date].items.map(x => ({...x}))
-    : last ? p.io[last].items.map(i => ({name:i.name, cat:i.cat, color:i.color, irrigation:i.irrigation}))
-    : [{name:'飲食', cat:'intake'}, {name:'藥物(含水)', cat:'intake'}, ...(tubeRows.some(t => t.cat === 'urine') ? [] : [{name:'Urine', cat:'urine'}]), ...tubeRows];
-  let shifts = base.some(it => ['d','e','n'].some(k => has(it[k]))) || !!S.settings.ioShifts;
-  const CATL = {intake:'Intake', urine:'Urine', vb:'VB', other:'其他'};
-  const rowHtml = it => {
-    const cat = it.cat || guessCat(it.name);
-    const colors = cat === 'vb' ? VB_COLORS : (cat === 'urine' && /foley|尿管/i.test(it.name)) ? FOLEY_COLORS : null;
-    return `<div class="iorow" data-cat="${cat}" data-src="${esc(it.src||'')}" data-color="${esc(it.color||'')}" data-irr="${it.irrigation?1:''}">
-      <div class="l1"><span class="cat">${CATL[cat]}</span><input class="n" value="${esc(it.name)}" placeholder="項目">
-      ${shifts ? ['d','e','n'].map(k => `<input class="v s" data-k="${k}" inputmode="decimal" value="${has(it[k])?esc(it[k]):''}">`).join('') + `<span class="tot">${has(ioTotal(it)) ? ioTotal(it) : ''}</span>`
-        : `<input class="v" data-k="total" inputmode="decimal" value="${has(it.total)?esc(it.total):''}" placeholder="cc">`}
-      <button type="button" class="xbtn" data-rm>×</button></div>
-      ${colors ? `<div class="colors">${colors.map(c => { const on = c === '其他' ? !!it.color && !colors.includes(it.color) : it.color === c; return `<button type="button" data-c="${c}" class="${on?'on':''}">${c === '其他' && on ? esc(it.color) : c}</button>`; }).join('')}${cat === 'urine' ? `<button type="button" data-irrb class="${it.irrigation?'on':''}">NS irrigation</button>` : ''}</div>` : ''}
-    </div>`;
-  };
-  const readRows = el => [...el.querySelectorAll('.iorow')].map(r => {
-    const it = {name:r.querySelector('input.n').value.trim(), cat:r.dataset.cat, color:r.dataset.color || '', irrigation:!!r.dataset.irr};
-    if(r.dataset.src) it.src = r.dataset.src;
-    r.querySelectorAll('input.v').forEach(i => { if(i.value.trim() !== '' && !isNaN(+i.value)) it[i.dataset.k] = +i.value; });
-    return it;
-  }).filter(it => it.name);
-  sheet(`<h3>I/O<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}
-    <div class="grid2"><div><label class="f">日期</label><input class="t" type="date" data-iod value="${date}"></div>
-      <div><label class="f">記錄方式</label><div class="chips"><button type="button" data-mode="0" class="${shifts?'':'on'}">只記 Total</button><button type="button" data-mode="1" class="${shifts?'on':''}">三班</button></div></div></div>
-    <div class="row2"><label class="btn sec" style="text-align:center">拍照 / 選照片<input type="file" accept="image/*" multiple hidden data-photo></label></div>
-    <div class="small muted" data-status style="margin:8px 0"></div>
-    <div data-headrow>${shifts ? '<div class="iohead"><span style="flex:1.4"></span><span>白</span><span>小夜</span><span>大夜</span><span style="flex:none;width:46px">Total</span><span style="width:24px;flex:none"></span></div>' : ''}</div>
-    <div data-rows>${base.map(rowHtml).join('')}</div>
-    <div class="chips" style="margin-top:8px">${[['intake','＋ Intake'],['urine','＋ Urine'],['vb','＋ VB'],['other','＋ 其他']].map(([c,l]) => `<button type="button" data-addcat="${c}">${l}</button>`).join('')}</div>
-    <div class="row2">${p.io[date] ? '<button class="btn sec" data-del style="color:var(--red)">刪除這天</button>' : ''}<button class="btn" data-save>儲存</button></div>`, (el, close) => {
-      const rows = el.querySelector('[data-rows]'), status = el.querySelector('[data-status]');
-      const redraw = items => {
-        rows.innerHTML = items.map(rowHtml).join('');
-        el.querySelector('[data-headrow]').innerHTML = shifts ? '<div class="iohead"><span style="flex:1.4"></span><span>白</span><span>小夜</span><span>大夜</span><span style="flex:none;width:46px">Total</span><span style="width:24px;flex:none"></span></div>' : '';
+// I/O entry: fixed rows, 分三班 or 只填全天 (remembered per patient), live totals, Enter moves to the next box
+function ioForm(p, date){
+  let mode = p.ioMode || 'shift';
+  const rowsFor = x => ioLayout(p, (p.io[x] || {}).items || []);
+  let rows = rowsFor(date);
+  const quick = () => [[today(), '今天'], [addDays(today(), -1), '昨天'], [addDays(today(), -2), '前天']];
+  sheet(`<h3>輸入 I/O<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}<div data-ibody></div>
+    <div class="small faint" style="margin-top:6px">分三班會自動加總成 Total；只填全天時，卡片上不顯示三班</div>
+    <div class="row2"><button class="btn sec" data-del style="color:var(--red)" hidden>刪除這天</button><button class="btn" data-save>儲存</button></div>`, (el, close) => {
+      const bodyEl = el.querySelector('[data-ibody]'), delB = el.querySelector('[data-del]');
+      // urine colour on the Foley row; on 小便 only when there is no Foley
+      const colorsOf = r => r.cat === 'vb' ? VB_COLORS : (r.cat === 'urine' && (/foley|尿管/i.test(r.name) || (r.name === '小便' && !rows.some(x => /foley/i.test(x.name))))) ? FOLEY_COLORS : null;
+      const body = () => {
+        const chosen = quick().some(([x]) => x === date) ? date : 'pick';
+        delB.hidden = !p.io[date];
+        bodyEl.innerHTML = `<label class="f">日期</label>
+          <div class="chips" data-days>${quick().map(([x, l]) => `<button type="button" data-id="${x}" class="${chosen === x ? 'on' : ''}">${l} ${md(x)}</button>`).join('')}<button type="button" data-id="pick" class="${chosen === 'pick' ? 'on' : ''}">選日期</button></div>
+          <input class="t" type="date" data-ipick value="${date}" max="${today()}" style="margin-top:6px;${chosen === 'pick' ? '' : 'display:none'}">
+          ${p.io[date] ? `<div class="small faint" style="margin-top:4px">${md(date)} 已有資料，可以補上或修改</div>` : ''}
+          <div class="iomode"><button type="button" data-m="shift" class="${mode === 'shift' ? 'on' : ''}">分三班</button><button type="button" data-m="total" class="${mode === 'total' ? 'on' : ''}">只填全天</button></div>
+          ${rows.map((r, i) => {
+            const cols = colorsOf(r);
+            const colOn = c => c === '其他' ? !!r.color && !cols.includes(r.color) : r.color === c;
+            return `<div class="ior"><div class="nm">${esc(r.name)}${r.src === 'chart' ? ' <small class="faint">照片</small>' : ''}<span data-rt="${i}"></span></div>
+              ${mode === 'shift'
+                ? `<div class="cells">${[['d','白'],['e','小夜'],['n','大夜']].map(([k, l]) => `<div class="ic"><label>${l}</label><input data-ik="${i}.${k}" inputmode="numeric" enterkeyhint="next" value="${r[k] ?? ''}"></div>`).join('')}</div>`
+                : `<div class="ic"><input data-ik="${i}.total" inputmode="numeric" enterkeyhint="next" placeholder="Total" value="${ioTotal(r) ?? ''}"></div>`}
+              ${cols ? `<div class="chips iocol">${cols.map(c => `<button type="button" data-col="${i}|${c}" class="${colOn(c) ? 'on' : ''}">${c === '其他' && colOn(c) ? esc(r.color) : c}</button>`).join('')}${r.cat === 'urine' ? `<button type="button" data-irr="${i}" class="${r.irrigation ? 'on' : ''}">NS irrigation</button>` : ''}</div>` : ''}</div>`;
+          }).join('')}
+          <button type="button" class="vold" data-addrow>＋ 其他項目</button>
+          <div class="iotot" data-itot></div>`;
+        totals();
       };
-      el.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
-        shifts = b.dataset.mode === '1'; S.settings.ioShifts = shifts; save();
-        const items = readRows(el).map(it => shifts ? it : {...it, total: has(it.total) ? it.total : ioTotal(it)});
-        el.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('on', x === b)); redraw(items);
-      });
-      rows.addEventListener('input', e => {
-        const r = e.target.closest('.iorow'); if(!r) return;
-        if(e.target.matches('input.n')){ const c = guessCat(e.target.value); if(c !== 'other') r.dataset.cat = c; }
-        const tot = r.querySelector('.tot');
-        if(tot){ let s = 0, any = false; r.querySelectorAll('input.s').forEach(i => { if(i.value.trim() !== ''){ any = true; s += +i.value || 0; } }); tot.textContent = any ? s : ''; }
-      });
-      rows.onclick = e => {
-        const r = e.target.closest('.iorow'); if(!r) return;
-        if(e.target.matches('[data-rm]')) r.remove();
-        if(e.target.dataset.c){
-          let c = e.target.dataset.c;
-          const on = e.target.classList.contains('on');
-          if(c === '其他' && !on){ c = (prompt('顏色／性狀') || '').trim(); if(!c) return; e.target.textContent = c; }
-          if(c === '其他' && on) e.target.textContent = '其他';
-          r.dataset.color = on ? '' : c; r.querySelectorAll('[data-c]').forEach(b => { b.classList.toggle('on', !on && b === e.target); if(b !== e.target && b.dataset.c === '其他') b.textContent = '其他'; });
+      // in 分三班 a row keeps its whole-day Total until a shift is filled in
+      const read = () => {
+        bodyEl.querySelectorAll('[data-ik]').forEach(inp => { const [i, k] = inp.dataset.ik.split('.'), v = parseFloat(inp.value); rows[i][k] = isNaN(v) ? null : v; });
+        if(mode === 'shift') rows.forEach(r => { if(['d','e','n'].some(k => has(r[k]))) r.total = null; });
+        if(mode === 'total') rows.forEach(r => { r.d = r.e = r.n = null; });
+      };
+      const totals = () => {
+        const t = ioTotals({io:{x:{items:rows.map(r => ioClean(r, mode))}}}, 'x');
+        const f = x => has(x) ? x : '—';
+        const b = t.bal.total;
+        bodyEl.querySelector('[data-itot]').innerHTML = `<span>攝入</span><b>${f(t.in.total)}</b><span>排出</span><b>${f(t.out.total)}</b><span>差異</span><b>${has(b) ? (b > 0 ? '+' : '') + b : '—'}</b>`;
+        if(mode === 'shift') rows.forEach((r, i) => { const sp = bodyEl.querySelector(`[data-rt="${i}"]`), v = ioTotal(r); if(sp) sp.textContent = has(v) ? 'Total ' + v + (['d','e','n'].some(k => has(r[k])) ? '' : '（未分班）') : ''; });
+      };
+      body();
+      bodyEl.addEventListener('input', ev => { if(ev.target.dataset.ik){ read(); totals(); } });
+      bodyEl.addEventListener('change', ev => { if(ev.target.hasAttribute('data-ipick') && ev.target.value){ date = ev.target.value; rows = rowsFor(date); body(); } });
+      bodyEl.addEventListener('keydown', ev => { if(ev.key !== 'Enter' || !ev.target.dataset.ik) return; ev.preventDefault();
+        const all = [...bodyEl.querySelectorAll('[data-ik]')], i = all.indexOf(ev.target); if(all[i + 1]) all[i + 1].focus(); else ev.target.blur(); });
+      bodyEl.addEventListener('click', ev => {
+        const dch = ev.target.closest('[data-id]'), m = ev.target.closest('[data-m]'), c = ev.target.closest('[data-col]'), irr = ev.target.closest('[data-irr]');
+        if(dch){
+          if(dch.dataset.id === 'pick'){ bodyEl.querySelectorAll('[data-id]').forEach(x => x.classList.toggle('on', x === dch)); const pk = bodyEl.querySelector('[data-ipick]'); pk.style.display = ''; pk.focus(); return; }
+          date = dch.dataset.id; rows = rowsFor(date); body(); return;
         }
-        if(e.target.hasAttribute('data-irrb')){ r.dataset.irr = r.dataset.irr ? '' : '1'; e.target.classList.toggle('on', !!r.dataset.irr); }
-      };
-      el.querySelectorAll('[data-addcat]').forEach(b => b.onclick = () => {
-        const c = b.dataset.addcat; const name = c === 'vb' ? (readRows(el).some(i => i.name === 'VB(L)') ? 'VB(R)' : 'VB(L)') : c === 'urine' ? 'Foley' : '';
-        rows.insertAdjacentHTML('beforeend', rowHtml({name, cat:c})); const n = rows.lastElementChild.querySelector('input.n'); if(!name) n.focus();
+        if(m && m.dataset.m !== mode){
+          read();
+          if(m.dataset.m === 'total') rows.forEach(r => { r.total = ioTotal(r); r.d = r.e = r.n = null; });
+          mode = m.dataset.m; body(); return;
+        }
+        if(c){
+          read(); const [i, col] = c.dataset.col.split('|'), r = rows[i];
+          const on = c.classList.contains('on');
+          if(on) r.color = '';
+          else if(col === '其他'){ const x = (prompt('顏色／性狀') || '').trim(); if(!x) return; r.color = x; }
+          else r.color = col;
+          body(); return;
+        }
+        if(irr){ read(); const r = rows[irr.dataset.irr]; r.irrigation = !r.irrigation; body(); return; }
+        if(ev.target.hasAttribute('data-addrow')){
+          const n = (prompt('項目名稱，例如 JP(R)、NG、Hemovac') || '').trim(); if(!n) return;
+          read(); rows.push({name:n, cat:DRAIN_RE.test(n) && !/\bNG\b/i.test(n) ? 'vb' : guessCat(n)}); body();
+          const inp = [...bodyEl.querySelectorAll('[data-ik]')].filter(x => x.dataset.ik.startsWith((rows.length - 1) + '.'))[0]; if(inp) inp.focus();
+        }
       });
-      const del = el.querySelector('[data-del]');
-      if(del) del.onclick = () => { close(); act(`已刪除 ${md(date)} 的 I/O`, () => { delete p.io[date]; }); };
+      delB.onclick = () => { const x = date; close(); act(`已刪除 ${md(x)} 的 I/O`, () => { delete p.io[x]; }); };
       el.querySelector('[data-save]').onclick = () => {
-        const d2 = el.querySelector('[data-iod]').value || date;
-        const items = readRows(el).map(it => { if(!shifts) delete it.d, delete it.e, delete it.n; else delete it.total; return it; });
-        close();
-        act(`已存入 ${ptName(p)}：${md(d2)} I/O`, () => {
-          if(d2 !== date) delete p.io[date];
-          if(items.some(i => ioTotal(i) != null)) p.io[d2] = {items}; else delete p.io[d2];
-          orderUI.ioDate = d2; p.ioSeen = today();
+        read();
+        const items = rows.map(r => ioClean(r, mode)).filter(it => ioTotal(it) != null);
+        const x = date; close();
+        act(`已存入 ${ptName(p)}：${md(x)} I/O`, () => {
+          if(items.length) p.io[x] = {items}; else delete p.io[x];
+          p.ioMode = mode; orderUI.ioDate = x; p.ioSeen = today();
         });
       };
     });
