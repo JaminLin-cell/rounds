@@ -712,6 +712,19 @@ function tprWorst(rows){
   return {T:pick('T', (x, y) => x > y), Pmax:pick('P', (x, y) => x > y), Pmin:pick('P', (x, y) => x < y), R:pick('R', (x, y) => x > y),
     BPmax:pick('SBP', (x, y) => x > y), BPmin:pick('SBP', (x, y) => x < y), last:rows[rows.length - 1] || null, n:rows.length};
 }
+// Lab photo answer {mrn, results:[{date, values:[{key, value, flag}]}]} -> one record per date: {date, WBC:…, high:[keys], low:[keys]}
+function labFromAI(res){
+  const keys = LAB_KEYS.map(k => k[0]);
+  return {mrn:res.mrn, results:(res.results || []).map(r => {
+    const o = {date:r.date, high:[], low:[]};
+    for(const x of r.values || []){
+      if(!keys.includes(x.key) || typeof x.value !== 'number') continue;
+      o[x.key] = x.value;
+      if(x.flag === 'H') o.high.push(x.key); else if(x.flag === 'L') o.low.push(x.key);
+    }
+    return o;
+  })};
+}
 // ---------- Vital sign: only abnormal readings are recorded ----------
 // p.vit = [{id, at:'YYYY-MM-DDTHH:MM', T, HR, SpO2, O2, SBP, DBP, levo, levoDose, note}]
 const VIT_BAD = {T:v => v >= 38, HR:v => v > 100 || v < 50, SpO2:v => v < 92, SBP:v => v < 90 || v > 180};

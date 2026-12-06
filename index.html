@@ -497,11 +497,13 @@ async function buildContent(files, text, instruction){
 }
 const N_NULL = {type:['number','null']}, S_NULL = {type:['string','null']};
 const LAB_FLAG_KEYS = {type:'array', items:{type:'string', enum:LAB_KEYS.map(k => k[0])}};
+// Each draw lists only the items it has: {key, value, flag}. (17 nullable fields would pass the API's 16-union limit.)
 const LAB_SCHEMA = {
   type:'object', additionalProperties:false, required:['mrn','results'],
-  properties:{mrn:{type:['string','null']}, results:{type:'array', items:{
-    type:'object', additionalProperties:false, required:['date', 'high', 'low', ...LAB_KEYS.map(k=>k[0])],
-    properties:Object.fromEntries([['date',{type:'string'}], ['high', LAB_FLAG_KEYS], ['low', LAB_FLAG_KEYS], ...LAB_KEYS.map(k=>[k[0], N_NULL])])
+  properties:{mrn:S_NULL, results:{type:'array', items:{
+    type:'object', additionalProperties:false, required:['date','values'],
+    properties:{date:{type:'string'}, values:{type:'array', items:{type:'object', additionalProperties:false, required:['key','value','flag'],
+      properties:{key:{type:'string', enum:LAB_KEYS.map(k => k[0])}, value:{type:'number'}, flag:{type:'string', enum:['H','L','']}}}}}
   }}}
 };
 const LAB_SYSTEM = `你負責從台灣長庚醫院 HIS 4.0「檢驗報告」畫面的照片或複製文字中擷取檢驗數值。
@@ -509,7 +511,7 @@ const LAB_SYSTEM = `你負責從台灣長庚醫院 HIS 4.0「檢驗報告」畫�
 WBC (W.B.C), Hb (Hemoglobin / Hemoglo...), Plt (Platelets), CRP, BUN (BUN (B)), Crea (Creatinine(B)，血液肌酸酐，不是尿液 CREA(U)), Na, K, AST (AST/GOT), ALT (ALT/GPT), ALKP (ALK-P), GGT, BilT (Total Bilirubin), BilD (D. Bilirubin / Direct Bilirubin), Alb (Albumin), INR (INR，不是 P.T 秒數), Lac (LACTATE(B))。
 畫面是「檢驗查詢 全部彙總」：每一列是一個項目，每一欄是一次抽血（欄位標題如 20261130 0456），可能一次有好幾張照片（同一個表格往下捲）。
 每個有數值的日期各輸出一筆，date 用 YYYY-MM-DD。同一天有多個時間欄位時逐項合併，同一項目取時間較晚的那一欄。
-數值只填數字（去掉 H/L）；畫面上標 H 的項目 key 放進 high，標 L 的放進 low。沒有出現的項目填 null。
+values 只列出有數值的項目：key 用上面指定的 key，value 只填數字（去掉 H/L），畫面上標 H 的 flag 填 "H"、標 L 的填 "L"，沒有標記填 ""。沒有出現的項目不要列。
 mrn：畫面上看得到的病歷號（只要數字），看不到填 null。只填畫面上確實看得到的數字，不要推測。`;
 const STR = {type:'string'}, STRS = {type:'array', items:{type:'string'}};
 // One schema for the HIS vital-sign chart (TPR + I/O by shift) and the I/O detail screen (named items, one shift).
@@ -1785,7 +1787,7 @@ function labForm(p, date, files){
       };
       const run = async (files, text) => {
         status.innerHTML = '<span class="spin"></span> Claude 判讀中…';
-        try{ fill(await askClaude(await buildContent(files, text, '請擷取檢驗數值。'), LAB_SCHEMA, LAB_SYSTEM)); }
+        try{ fill(labFromAI(await askClaude(await buildContent(files, text, '請擷取檢驗數值。'), LAB_SCHEMA, LAB_SYSTEM))); }
         catch(err){ status.textContent = '判讀失敗：' + err.message; }
       };
       el.querySelector('[data-photo]').onchange = e => { const fs = [...e.target.files]; if(fs.length) run(fs, ''); };
