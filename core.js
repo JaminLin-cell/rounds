@@ -971,6 +971,59 @@ function antiList(p){
     return {...a, days, ref:a.holdDays == null, stop: p.opDate && days ? addDays(p.opDate, -days) : null};
   });
 }
+// ---------- automatic reminders (run on every render) ----------
+// 抗凝血劑: 術前「停 X」from the stop date, 術後「Resume X？」from POD1, repeating daily until ticked
+// or the med list shows it (stopped / back on). Deleting one (×) means "not for this patient": p.autoOff.
+// 檢查: every arranged exam gets a 留言板 entry for writing the result.
+function medsHas(p, drug){ const a = ANTI.find(x => x[0] === drug); const re = a ? a[1] : new RegExp(drug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); return (p.meds || []).some(m => re.test(m.n)); }
+function syncAuto(p, t){
+  if(!admittedNow(p)) return false;
+  p.autoOff = p.autoOff || {}; p.todos = p.todos || []; p.board = p.board || [];
+  let changed = false;
+  const op = p.opDate || null, medsAfter = d => !!p.medsDate && p.medsDate >= d;
+  // one todo per key (two phones can each create one)
+  const seen = {};
+  p.todos = p.todos.filter(x => { if(!x.auto) return true; if(seen[x.auto]){ changed = true; if(x.done) seen[x.auto].done = true; return false; } seen[x.auto] = x; return true; });
+  // surgery date changed or cleared: open reminders for the old date go
+  const before = p.todos.length;
+  p.todos = p.todos.filter(x => !(x.kind === 'anti' && x.auto && !x.done && x.op !== op));
+  if(p.todos.length !== before) changed = true;
+  const find = k => p.todos.find(x => x.auto === k);
+  const add = (k, text, due) => { p.todos.push({id:uid(), t:text, d:t, kind:'anti', due, done:false, auto:k, op}); changed = true; };
+  const finish = (x, note) => { x.done = true; x.doneOn = t; x.autoDone = note; changed = true; };
+  if(op){
+    const list = antiList(p);
+    const drugs = new Set([...list.map(a => a.drug), ...p.todos.filter(x => x.kind === 'anti' && x.op === op).map(x => x.auto.split(':')[1])]);
+    for(const a of list){
+      const k = `antiStop:${a.drug}:${op}`;
+      if(!a.days || find(k) || p.autoOff[k] || t > op) continue;
+      const due = addDays(op, -a.days);
+      if(t < due) continue;
+      if(medsAfter(due) && !medsHas(p, a.drug)) continue;   // already off
+      add(k, t > due ? `確認已停 ${a.drug}（應於 ${md(due)} 停，OP ${md(op)}）` : `停 ${a.drug}（OP ${md(op)}，術前 ${a.days} 天，參考）`, due);
+    }
+    for(const drug of drugs){
+      const k = `antiResume:${drug}:${op}`, due = addDays(op, 1);
+      if(t < due || find(k) || p.autoOff[k]) continue;
+      if(medsAfter(due) && medsHas(p, drug)) continue;     // already back on
+      add(k, `Resume ${drug}？（POD1 起每天提醒）`, due);
+    }
+  }
+  for(const x of p.todos){
+    if(!x.auto || x.done || x.kind !== 'anti') continue;
+    const [rule, drug] = x.auto.split(':');
+    if(rule === 'antiStop' && t > x.op) finish(x, '已開刀');
+    else if(rule === 'antiStop' && medsAfter(x.due) && !medsHas(p, drug)) finish(x, '用藥已沒有');
+    else if(rule === 'antiResume' && medsAfter(x.due) && medsHas(p, drug)) finish(x, '用藥已出現');
+  }
+  for(const e of (p.status && p.status.exams) || []){
+    const k = 'ex:' + e.text, b = p.board.find(x => x.ex === e.text);
+    if(b){ if((b.exDate || null) !== (e.date || null)){ b.exDate = e.date || null; changed = true; } continue; }
+    if(p.autoOff[k]) continue;
+    p.board.push({id:uid(), at:new Date().toISOString(), t:'', ex:e.text, exDate:e.date || null}); changed = true;
+  }
+  return changed;
+}
 // Hx lines with the antithrombotic stop date written inline: "CAD s/p PCI, on aspirin（11/4 停用）".
 const splitLines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 function hxLines(p){ return tagAnti(p, splitLines(p.hx)); }

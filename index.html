@@ -284,6 +284,7 @@ table.io tr.sum td.t{color:var(--text)}
 .jump button{flex:none;border:0;background:var(--card);color:var(--text);border-radius:999px;padding:5px 13px;font-size:13px;cursor:pointer}
 .hxmore{border:0;background:none;color:var(--accent);font-size:13px;padding:2px 0 4px;cursor:pointer}
 .opadd{border:1px dashed var(--line);background:none;color:var(--accent);border-radius:999px;font-size:13px;padding:4px 12px;margin:4px 0 2px;cursor:pointer}
+.mk.auto{font-size:10px;padding:0 4px;margin-right:4px;color:var(--accent);border-color:var(--accent);vertical-align:1px}
 .ivls{margin-bottom:4px}
 .ivl{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line)}
 .ivl b{font:600 15px ui-monospace,SFMono-Regular,Menlo,monospace}.ivl .sp{flex:1}
@@ -1045,7 +1046,7 @@ const CARD_RENDER = {
     const when = at => { const x = new Date(at); return `${x.getMonth() + 1}/${x.getDate()} ${pad(x.getHours())}:${pad(x.getMinutes())}`; };
     return `<div class="card" id="board"><h2>留言板</h2>
       <div class="bnew"><textarea data-bnew rows="2" placeholder="記錄給自己看的事情…"></textarea><button class="btn sm" data-act="bpost">記錄</button></div>
-      ${list.map(x => `<div class="bitem"><div class="bt" data-bedit="${x.id}">${esc(x.t)}</div><div class="bm"><span>${when(x.at)}${x.edited ? '（已修改）' : ''}</span><button class="xbtn" data-bdel="${x.id}" aria-label="刪除這則">×</button></div></div>`).join('')}</div>`;
+      ${list.map(x => `<div class="bitem"><div class="bt" data-bedit="${x.id}">${x.ex ? `<b>${esc(x.ex)}</b>${x.exDate ? ` <span class="faint small">${md(x.exDate)}</span>` : ''}：${x.t ? esc(x.t) : '<span class="faint">點這裡寫結果</span>'}` : esc(x.t)}</div><div class="bm"><span>${when(x.at)}${x.edited ? '（已修改）' : ''}</span><button class="xbtn" data-bdel="${x.id}" aria-label="刪除這則">×</button></div></div>`).join('')}</div>`;
   },
   // Vital sign: only abnormal readings are recorded; collapses to one line when there are none
   tpr(p, d){
@@ -1109,7 +1110,7 @@ const CARD_RENDER = {
       <div class="cats">${cats.map(([k,l]) => `<button data-ocat="${k}" class="${orderUI.cat===k?'on':''}">${l}</button>`).join('')}</div>
       ${orderUI.cat ? `<div class="panel">${orderPanel(p, d)}</div>` : ''}
       <form class="addline" data-form="todo"><input name="t" placeholder="其他 order（可用麥克風口述）" autocomplete="off" enterkeyhint="done"><button class="btn sm">加入</button></form>
-      ${todos.length ? `<ul class="todos">${todos.map(x => `<li class="${x.done?'done':''}"><input type="checkbox" data-todo="${x.id}" ${x.done?'checked':''}><span class="t">${esc(x.t)}${x.d!==d&&!x.due?` <span class="faint small">${md(x.d)}</span>`:''}</span><button class="due ${x.due?'':'none'}" data-due="${x.id}">${x.rep && !x.done ? `下次 ${md(x.due)}（${wd(x.due)}）` : x.due?`提醒 ${md(x.due)}`:'設提醒'}</button><button class="xbtn" data-deltodo="${x.id}" aria-label="刪除這筆 order">×</button></li>`).join('')}</ul>` : ''}
+      ${todos.length ? `<ul class="todos">${todos.map(x => `<li class="${x.done?'done':''}"><input type="checkbox" data-todo="${x.id}" ${x.done?'checked':''}><span class="t">${x.auto ? '<span class="mk auto">自動</span>' : ''}${esc(x.t)}${x.autoDone ? ` <span class="faint small">（${esc(x.autoDone)}）</span>` : ''}${x.d!==d&&!x.due?` <span class="faint small">${md(x.d)}</span>`:''}</span><button class="due ${x.due?'':'none'}" data-due="${x.id}">${x.rep && !x.done ? `下次 ${md(x.due)}（${wd(x.due)}）` : x.due?`提醒 ${md(x.due)}`:'設提醒'}</button><button class="xbtn" data-deltodo="${x.id}" aria-label="刪除這筆 order">×</button></li>`).join('')}</ul>` : ''}
     </div>`;
   },
   meds(p){
@@ -1496,9 +1497,10 @@ function detailClick(e, p){
   const bd = e.target.closest('[data-bdel],[data-bedit]');
   if(bd){
     const x = (p.board || []).find(y => y.id === (bd.dataset.bdel || bd.dataset.bedit)); if(!x) return;
-    if(bd.dataset.bdel){ act('已刪除留言', () => { p.board = p.board.filter(y => y !== x); }); return; }
-    sheet(`<h3>修改留言<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}<textarea class="t" rows="6" data-bt>${esc(x.t)}</textarea><div class="row2"><button class="btn" data-ok>儲存</button></div>`, (el, close) => {
-      el.querySelector('[data-ok]').onclick = () => { const t = el.querySelector('[data-bt]').value.trim(); close(); if(t && t !== x.t) act('已修改留言', () => { x.t = t; x.edited = true; }, {toast:false}); };
+    if(bd.dataset.bdel){ act('已刪除留言', () => { if(x.ex){ p.autoOff = p.autoOff || {}; p.autoOff['ex:' + x.ex] = true; } p.board = p.board.filter(y => y !== x); }); return; }
+    sheet(`<h3>${x.ex ? `檢查結果：${esc(x.ex)}` : '修改留言'}<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}<textarea class="t" rows="${x.ex ? 3 : 6}" data-bt placeholder="${x.ex ? '例如：No lesion、Nil、R/O metastasis' : ''}">${esc(x.t)}</textarea><div class="row2"><button class="btn" data-ok>儲存</button></div>`, (el, close) => {
+      const ta = el.querySelector('[data-bt]'); if(x.ex) ta.focus();
+      el.querySelector('[data-ok]').onclick = () => { const t = ta.value.trim(); close(); if((t || x.ex) && t !== x.t) act(x.ex ? `已記錄 ${x.ex} 結果` : '已修改留言', () => { x.t = t; if(!x.ex) x.edited = true; }, {toast:false}); };
     });
     return;
   }
@@ -2579,7 +2581,8 @@ function viewSettings(){
 // ================= router & global events =================
 function render(){
   // queued diet / IVF / tube orders switch over when their day comes (the app may stay open overnight)
-  let switched = false; for(const p of Object.values(S.patients)) if(applyNext(p, today())) switched = true;
+  // and automatic reminders (抗凝血劑 stop / resume, exam result entries) are brought up to date
+  let switched = false; for(const p of Object.values(S.patients)){ if(applyNext(p, today())) switched = true; if(syncAuto(p, today())) switched = true; }
   if(switched) save();
   const h = location.hash.replace(/^#\/?/, '');
   const [route, arg] = h.split('/');
@@ -2638,7 +2641,7 @@ document.addEventListener('click', e => {
   const due = e.target.closest('[data-due]');
   if(due){ const p = curPatient(); const x = p && p.todos.find(x => x.id === due.dataset.due); if(x) pickDate('提醒日期', x.due || addDays(today(),1), d => { x.due = d; save(); render(); }); return; }
   const del = e.target.closest('[data-deltodo]');
-  if(del){ const p = curPatient(); if(p) act('已刪除 order', () => { p.todos = p.todos.filter(x => x.id !== del.dataset.deltodo); }); }
+  if(del){ const p = curPatient(); if(p) act('已刪除 order', () => { const x = p.todos.find(y => y.id === del.dataset.deltodo); if(x && x.auto){ p.autoOff = p.autoOff || {}; p.autoOff[x.auto] = true; } p.todos = p.todos.filter(y => y !== x); }); }
 });
 document.addEventListener('change', e => {
   const cb = e.target.closest('[data-todo]'); if(!cb) return;
