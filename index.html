@@ -309,11 +309,13 @@ table.io tr.sum td.t{color:var(--text)}
 .vsw button{width:50px;height:30px;border-radius:15px;border:0;background:var(--line);position:relative;cursor:pointer;flex:none}
 .vsw button::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
 .vsw button.on{background:var(--green)}.vsw button.on::after{left:23px}
-.bnew{display:flex;gap:8px;align-items:flex-end}
-.bnew textarea{flex:1;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:15px;resize:vertical;background:var(--bg);color:var(--text);min-height:44px}
-.bitem{border-top:1px solid var(--line);padding:8px 0 2px;margin-top:8px}
-.bitem .bt{font-size:15px;line-height:1.45;white-space:pre-wrap;cursor:pointer}
-.bitem .bm{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--faint)}
+.bnew{display:flex;gap:6px;align-items:flex-end;margin-bottom:2px}
+.bnew textarea{flex:1;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;font-size:14px;line-height:1.35;resize:none;background:var(--bg);color:var(--text);height:34px;min-height:34px;max-height:140px;overflow:auto}
+.bnew .btn{height:34px;padding:0 12px}
+.bitem{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);padding:3px 0;min-height:32px}
+.bitem .bt{flex:1;font-size:14px;line-height:1.35;white-space:pre-wrap;cursor:pointer;padding:3px 0}
+.bitem .bw{font-size:11px;color:var(--faint);white-space:nowrap}
+.bitem .xbtn{width:26px;height:26px;font-size:15px}
 @keyframes flash{0%,30%{box-shadow:inset 0 0 0 2px var(--accent);background:var(--accent-soft)}100%{box-shadow:inset 0 0 0 2px transparent}}
 .tabbar a{position:relative}
 .tbn{position:absolute;top:3px;left:calc(50% + 6px);min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--red);color:#fff;font:600 10px/16px -apple-system,sans-serif;text-align:center}
@@ -1043,10 +1045,13 @@ const CARD_RENDER = {
   },
   board(p){
     const list = (p.board || []).slice().sort((a, b) => b.at.localeCompare(a.at));
-    const when = at => { const x = new Date(at); return `${x.getMonth() + 1}/${x.getDate()} ${pad(x.getHours())}:${pad(x.getMinutes())}`; };
-    return `<div class="card" id="board"><h2>留言板</h2>
-      <div class="bnew"><textarea data-bnew rows="2" placeholder="記錄給自己看的事情…"></textarea><button class="btn sm" data-act="bpost">記錄</button></div>
-      ${list.map(x => `<div class="bitem"><div class="bt" data-bedit="${x.id}">${x.ex ? `<b>${esc(x.ex)}</b>${x.exDate ? ` <span class="faint small">${md(x.exDate)}</span>` : ''}：${x.t ? esc(x.t) : '<span class="faint">點這裡寫結果</span>'}` : esc(x.t)}</div><div class="bm"><span>${when(x.at)}${x.edited ? '（已修改）' : ''}</span><button class="xbtn" data-bdel="${x.id}" aria-label="刪除這則">×</button></div></div>`).join('')}</div>`;
+    const when = at => { const x = new Date(at); return `${x.getMonth() + 1}/${x.getDate()}`; };
+    // compact: one line per entry (text · date · ×), a one-line box that grows while typing, latest 4 unless expanded
+    const shown = statusUI.boardAll ? list : list.slice(0, 4);
+    return `<div class="card" id="board"><h2>留言板${list.length ? ` <span class="faint small">${list.length}</span>` : ''}</h2>
+      <div class="bnew"><textarea data-bnew rows="1" placeholder="記錄給自己看的事情…" oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea><button class="btn sm" data-act="bpost">記錄</button></div>
+      ${shown.map(x => `<div class="bitem"><div class="bt" data-bedit="${x.id}">${x.ex ? `<b>${esc(x.ex)}</b>：${x.t ? esc(x.t) : '<span class="faint">點這裡寫結果</span>'}` : esc(x.t)}</div><span class="bw">${x.ex ? (x.exDate ? md(x.exDate) : '') : when(x.at)}</span><button class="xbtn" data-bdel="${x.id}" aria-label="刪除這則">×</button></div>`).join('')}
+      ${list.length > 4 ? `<button class="hxmore" data-ball>${statusUI.boardAll ? '收起' : `顯示全部（還有 ${list.length - 4} 則）`}</button>` : ''}</div>`;
   },
   // Vital sign: only abnormal readings are recorded; collapses to one line when there are none
   tpr(p, d){
@@ -1484,6 +1489,7 @@ function detailClick(e, p){
     return;
   }
   if(e.target.closest('[data-hxt]')){ statusUI.hxOpen = !statusUI.hxOpen; render(); return; }
+  if(e.target.closest('[data-ball]')){ statusUI.boardAll = !statusUI.boardAll; render(); return; }
   const se = e.target.closest('[data-scat],[data-sset],[data-sivft],[data-postop],[data-exam]');
   if(se){ statusClick(p, se); return; }
   const vt = e.target.closest('[data-vedit],[data-vdel],[data-vold]');
