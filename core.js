@@ -21,8 +21,8 @@ const LAB_SETS = [
 const DIETS = ['NG decompression','NG clamp','NPO','Sip water','Clear liquid','Full liquid','Soft','Full'];
 const IVF_TYPES = ['NS','LR','D5S','D5W','B-fluid','TPN'];
 const IVF_SPECIAL = ['Keep open','On lock'];
-const IVF_RATES = Array.from({length:15}, (_, i) => (i + 1) * 20);   // wheel: 20 … 300 mL/hr
-const TUBES = ['Foley','VB(L)','VB(R)','JP','NG','DJ(L)','DJ(R)','PCN(L)','PCN(R)','Cystostomy'];
+const IVF_RATES = Array.from({length:30}, (_, i) => (i + 1) * 10);   // wheel: 10 … 300 mL/hr
+const TUBES = ['Foley','VB(L)','VB(R)','JP','NG','DJ(L)','DJ(R)','PCN(L)','PCN(R)','Cystostomy','T-tube','PTCD','PTGBD','Hemovac'];
 // Image orders, two steps: category, then items (multi). [item, text in the order]; contrast = +/- Contrast choice.
 const IMAGE_CATS = [
   {k:'X光', items:[['CXR','CXR'],['KUB','KUB'],['Abdomen','Abdomen X-ray']]},
@@ -32,7 +32,7 @@ const IMAGE_CATS = [
   {k:'麻評', items:[['2D','2D echo'],['Thallium','Thallium scan'],['肺功能','肺功能']]},
   {k:'其他', items:[['Bone scan'],['PET'],['Angio'],['Cystography'],['IVP']], other:true}
 ];
-const ORDER_TUBES = ['Foley','NG','VB'];
+const ORDER_TUBES = ['Foley','NG','VB','T-tube','PTCD','PTGBD','JP','Hemovac'];
 const RTC_SLOTS = ['AM','PM','都可'];
 const VB_COLORS = ['Fresh blood','Dark red','Serosanguineous','Ascites','Turbid','其他'];
 const FOLEY_COLORS = ['Clear','Pink','Light red','Hematuria','Clot','其他'];
@@ -623,11 +623,9 @@ function applyOrder(p, kind, data, d){
       t = prev && prev !== data.v ? `${prev} → ${data.v}` : data.v; break;
     }
     case 'ivf': {
-      const prev = st.ivf && st.ivf.v;
-      queueNext(st, {kind:'ivf', v:data.v === 'DC' ? null : data.v}, d);
-      if(data.v === 'DC'){ t = prev ? `DC IVF (${prev})` : 'DC IVF'; break; }
-      const pm = prev && prev.match(/^(.*?)\s*(\d+)$/), nm = data.v.match(/^(.*?)\s*(\d+)$/);
-      t = 'IVF ' + (pm && nm && pm[1] === nm[1] ? `${prev} → ${nm[2]}` : prev ? `${prev} → ${data.v}` : data.v); break;
+      const prev = ivfPlanned(st), v = !data.v || data.v === 'DC' ? null : data.v;
+      queueNext(st, {kind:'ivf', v}, d);
+      t = ivfOrderText(prev, v); break;
     }
     case 'lab': t = data.rep ? `${data.set} ${data.label}` : `${data.set} on ${data.label} (${md(data.due)})`; break;
     case 'exam': {
@@ -670,6 +668,41 @@ function normTime(v){
   const m = String(v || '').trim().match(/^(\d{1,2})[:：]?(\d{2})$/); if(!m) return null;
   const h = +m[1], mi = +m[2]; return h < 24 && mi < 60 ? `${pad(h)}:${pad(mi)}` : null;
 }
+// ---------- IVF: several at once, "LR 60 + B-fluid 40" ----------
+const ivfLines = v => String(v || '').split(/\s*\+\s*/).map(x => x.trim()).filter(Boolean);
+const ivfParse = l => { const m = l.match(/^(.*?)\s*(\d+)$/); return m ? {type:m[1], rate:+m[2]} : {type:l, rate:null}; };
+// put: add a line, or change the rate of the same type; dc: stop one type. Keep open / On lock replace everything.
+function ivfEdit(v, op){
+  let ls = ivfLines(v).filter(l => !IVF_SPECIAL.includes(l));
+  if(op.put){
+    if(IVF_SPECIAL.includes(op.put)) return op.put;
+    const t = ivfParse(op.put).type, i = ls.findIndex(l => ivfParse(l).type === t);
+    if(i >= 0) ls[i] = op.put; else ls.push(op.put);
+  }
+  if(op.dc) ls = ivfLines(v).filter(l => ivfParse(l).type !== op.dc && l !== op.dc);
+  return ls.length ? ls.join(' + ') : null;
+}
+// What tomorrow looks like: a queued IVF order, else today's IVF. New orders build on this.
+function ivfPlanned(st){ const x = nextOf(st || {}, 'ivf'); return x ? x.v : (st && st.ivf ? st.ivf.v : null); }
+function ivfOrderText(prev, next){
+  if(!next) return prev ? `DC IVF (${prev})` : 'DC IVF';
+  const a = ivfLines(prev), b = ivfLines(next);
+  if(a.length <= 1 && b.length === 1){
+    const pm = a[0] && ivfParse(a[0]), nm = ivfParse(b[0]);
+    return 'IVF ' + (pm && pm.rate && nm.rate && pm.type === nm.type ? `${a[0]} → ${nm.rate}` : a[0] ? `${a[0]} → ${b[0]}` : b[0]);
+  }
+  const ta = a.map(ivfParse), tb = b.map(ivfParse), parts = [];
+  for(const x of ta) if(!tb.some(y => y.type === x.type)) parts.push(`DC ${x.type}`);
+  for(const y of tb){ const x = ta.find(z => z.type === y.type);
+    if(!x) parts.push(`IVF ${y.type}${y.rate ? ' ' + y.rate : ''}`);
+    else if(x.rate !== y.rate) parts.push(`IVF ${x.type} ${x.rate ?? ''} → ${y.rate ?? ''}`.replace(/\s+/g, ' ')); }
+  return parts.join(', ') || 'IVF ' + next;
+}
+// NG feeding: "NG feeding D5W 40 mL/hr" or "NG feeding Milk 1500 kcal"
+const NG_D5W = [20, 30, 40, 50, 60, 80, 100];
+const NG_MILK = [600, 800, 1000, 1200, 1400, 1600, 1800, 2000];
+const ngFeed = (kind, n) => kind === 'D5W' ? `NG feeding D5W ${n} mL/hr` : `NG feeding Milk ${n} kcal`;
+
 // Diet / IVF / tube orders change Current status from the next day; today keeps what the patient is on.
 function queueNext(st, item, d){
   st.next = (st.next || []).filter(x => !(x.kind === item.kind && (item.kind === 'diet' || item.kind === 'ivf' || x.name === item.name)));
@@ -759,7 +792,7 @@ function levoFromMeds(p){
 // ---------- I/O merge from HIS photos ----------
 // src 'chart' = 生命徵象圖表 (攝入/排出 by category and shift), 'detail' = 攝入排出細項 (named items, one shift per photo).
 // When a day has chart rows they are the source of the totals; detail drains are shown on their own rows.
-const DRAIN_RE = /VB|JP|drain|pigtail|hemovac|引流|PCN|cystostomy|nephrostomy|NG\b/i;
+const DRAIN_RE = /VB|JP|drain|pigtail|hemovac|引流|PCN|cystostomy|nephrostomy|NG\b|T.?tube|PTCD|PTGBD|ENBD|chest tube|penrose/i;
 function mergeIO(p, days, src){
   p.io = p.io || {};
   for(const day of days){
@@ -791,12 +824,22 @@ function ioTotals(p, date){
 
 // Entry/display order: 注射 飲食 小便 大便 其他排出, then the patient's tubes, then anything else saved that day.
 const IO_BASE = [['注射','intake'],['飲食','intake'],['小便','urine'],['大便','other'],['其他排出','other']];
-const tubeCat = n => /Foley|PCN|cystostomy|nephrostomy/i.test(n) ? 'urine' : /VB|JP|drain|pigtail|hemovac|引流/i.test(n) ? 'vb' : 'other';
-function ioLayout(p, items){
+const tubeCat = n => /Foley|PCN|cystostomy|nephrostomy/i.test(n) ? 'urine' : /VB|JP|drain|pigtail|hemovac|引流|T.?tube|PTCD|PTGBD|ENBD|chest tube|penrose/i.test(n) ? 'vb' : 'other';
+// drains offered by 「＋ 其他項目」 on the I/O sheet
+const IO_ADD = ['T-tube','PTCD','PTGBD','JP(R)','JP(L)','Hemovac','NG','Pigtail','Chest tube','VB(L)','VB(R)'];
+// With d (entry sheet), drains recorded on the last earlier day come back as empty rows, so a T-tube is not typed again every day.
+function ioCarry(p, d){
+  const prev = Object.keys(p.io || {}).filter(x => x < d && (p.io[x].items || []).length).sort().pop();
+  if(!prev) return [];
+  return p.io[prev].items.filter(it => ioTotal(it) != null && TUBE_IO_RE.test(it.name) && !IO_BASE.some(([n]) => n === it.name))
+    .map(it => ({name:it.name, cat:it.cat === 'intake' ? 'intake' : tubeCat(it.name) === 'other' ? (it.cat || 'other') : tubeCat(it.name)}));
+}
+function ioLayout(p, items, d){
   const fixed = [];
   const addF = (name, cat) => { if(!fixed.some(f => f.name === name)) fixed.push({name, cat}); };
   IO_BASE.forEach(([n, c]) => addF(n, c));
   ((p.status || {}).tubes || []).filter(t => TUBE_IO_RE.test(t.name)).forEach(t => addF(t.name, tubeCat(t.name)));
+  if(d) ioCarry(p, d).forEach(x => addF(x.name, x.cat));
   const used = new Set();
   const out = fixed.map(f => { const i = (items || []).findIndex((x, j) => !used.has(j) && x.name === f.name); if(i < 0) return {...f}; used.add(i); return {...items[i]}; });
   (items || []).forEach((x, j) => { if(!used.has(j)) out.push({...x}); });
@@ -815,7 +858,7 @@ function ioClean(it, mode){
 
 // ---------- follow-up marks on the list: I/O, Lab, 燒, 影, 病理, 會 ----------
 const TRACK = [['io','I/O'],['lab','Lab'],['fever','燒'],['vs','VS'],['img','影'],['path','病理'],['consult','會']];
-const TUBE_IO_RE = /VB|JP|Foley|NG|PCN|pigtail|cystostomy|drain|hemovac/i;
+const TUBE_IO_RE = /VB|JP|Foley|NG|PCN|pigtail|cystostomy|drain|hemovac|T.?tube|PTCD|PTGBD|ENBD|chest tube|penrose/i;
 const visibleExams = (p, d) => ((p.status || {}).exams || []).filter(e => !e.date || e.date >= addDays(d, -1));
 // Each mark: shown (grey) when the rule or a manual "追蹤" says so; red when it needs doing today.
 function trackFlags(p, d){
@@ -851,7 +894,7 @@ function nextWeekDays(t){
   return [0,1,2,3,4].map(i => addDays(mon, i));
 }
 // wheel start from the current rate ("NS 80" -> 80), snapped to 20s; 60 when there is none
-const nearestRate = v => { const m = String(v || '').match(/(\d+)\s*$/); const n = m ? +m[1] : 0; return n ? Math.min(300, Math.max(20, Math.round(n / 20) * 20)) : 60; };
+const nearestRate = v => { const m = String(v || '').match(/(\d+)\s*$/); const n = m ? +m[1] : 0; return n ? Math.min(300, Math.max(10, Math.round(n / 10) * 10)) : 60; };
 function addTodo(p, text, opts){
   text = String(text||'').trim(); if(!text) return null;
   const o = opts || {};
@@ -900,7 +943,7 @@ function setStatus(p, kind, v, d){
   const st = p.status = {...emptyStatus(), ...(p.status || {})};
   switch(kind){
     case 'diet': st.diet = !v ? null : st.diet && st.diet.v === v ? st.diet : {v, since:d}; break;
-    case 'ivf': st.ivf = !v || v === 'DC' ? null : st.ivf && st.ivf.v === v ? st.ivf : {v, since:d}; break;
+    case 'ivf': st.ivf = !v || v === 'DC' ? null : st.ivf && ivfLines(v).every(l => ivfLines(st.ivf.v).includes(l)) ? {...st.ivf, v} : {v, since:d}; break;   // stopping one line keeps the start date
     case 'tube':
       if(st.tubes.some(t => t.name === v)) st.tubes = st.tubes.filter(t => t.name !== v);
       else st.tubes.push({name:v, since:d});
