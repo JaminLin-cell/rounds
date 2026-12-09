@@ -50,7 +50,7 @@ const DEFAULT_CHECKLIST = [
   {id:'call', label:'已聯絡病人報到', when:'outpatient'}
 ];
 const PREOP_DAYS = 3;               // every checklist item is due 3 days before surgery
-const CARDS = [['dx','主診斷'],['status','Current status'],['preop','術前準備'],['tpr','Vital sign'],['io','I/O'],['labs','Lab'],['orders','Order'],['meds','用藥'],['board','留言板']];
+const CARDS = [['dx','主診斷'],['board','留言板'],['status','Current status'],['preop','術前準備'],['tpr','Vital sign'],['io','I/O'],['labs','Lab'],['orders','Order'],['meds','用藥']];
 const ABX_RE = /cef|ceph|penem|piperacillin|tazobactam|tazocin|betamycin|ampicillin|amoxy?cillin|clavulan|sulbactam|unasyn|augmentin|curam|oxacillin|penicillin|vancomycin|teicoplanin|floxacin|metronidazole|gentamicin|amikacin|colistin|cycline|clindamycin|baktar|sulfamethoxazole|trimethoprim|fluconazole|micafungin|anidulafungin|voriconazole|isavuconazole|nitrofurantoin|fosfomycin|linezolid|daptomycin|azithromycin|clarithromycin|flomoxef|cefa/i;
 // Typical pre-op hold days (reference only; follow attending / anesthesia instructions)
 const ANTI = [
@@ -131,6 +131,8 @@ function migrate(s){
   s.settings.hidden = (s.settings.hidden || []).filter(id => CARDS.some(c => c[0] === id));
   if(!s.settings.layout.includes('tpr')){ const i = s.settings.layout.indexOf('io'); s.settings.layout.splice(i < 0 ? s.settings.layout.length : i, 0, 'tpr'); }
   for(const c of CARDS) if(!s.settings.layout.includes(c[0])) s.settings.layout.push(c[0]);
+  // once: 留言板 moves up to right under 主診斷 (the space saved by collapsing Underlying)
+  if(!s.settings.boardUp){ const L = s.settings.layout.filter(id => id !== 'board'); L.splice(L.indexOf('dx') + 1, 0, 'board'); s.settings.layout = L; s.settings.boardUp = true; }
   for(const p of Object.values(s.patients)){
     if(p.active === false && !p.dischargedOn && !p.planned) p.dischargedOn = p.lastSeen || today();
     if(p.planned && !p.adm && !p.plannedAdm) p.plannedAdm = p.opDate || today();
@@ -699,8 +701,8 @@ function ivfOrderText(prev, next){
   return parts.join(', ') || 'IVF ' + next;
 }
 // NG feeding: "NG feeding D5W 40 mL/hr" or "NG feeding Milk 1500 kcal"
-const NG_D5W = [20, 30, 40, 50, 60, 80, 100];
-const NG_MILK = [600, 800, 1000, 1200, 1400, 1600, 1800, 2000];
+const NG_D5W = Array.from({length:20}, (_, i) => (i + 1) * 10);     // wheel: 10 … 200 mL/hr
+const NG_MILK = Array.from({length:15}, (_, i) => 600 + i * 100);   // wheel: 600 … 2000 kcal
 const ngFeed = (kind, n) => kind === 'D5W' ? `NG feeding D5W ${n} mL/hr` : `NG feeding Milk ${n} kcal`;
 
 // Diet / IVF / tube orders change Current status from the next day; today keeps what the patient is on.
@@ -822,8 +824,8 @@ function ioTotals(p, date){
   return {in:inn, out, bal, chart};
 }
 
-// Entry/display order: 注射 飲食 小便 大便 其他排出, then the patient's tubes, then anything else saved that day.
-const IO_BASE = [['注射','intake'],['飲食','intake'],['小便','urine'],['大便','other'],['其他排出','other']];
+// Entry/display order: 飲食 小便 大便 其他排出, then the patient's tubes, then anything else saved that day.
+const IO_BASE = [['飲食','intake'],['小便','urine'],['大便','other'],['其他排出','other']];
 const tubeCat = n => /Foley|PCN|cystostomy|nephrostomy/i.test(n) ? 'urine' : /VB|JP|drain|pigtail|hemovac|引流|T.?tube|PTCD|PTGBD|ENBD|chest tube|penrose/i.test(n) ? 'vb' : 'other';
 // drains offered by 「＋ 其他項目」 on the I/O sheet
 const IO_ADD = ['T-tube','PTCD','PTGBD','JP(R)','JP(L)','Hemovac','NG','Pigtail','Chest tube','VB(L)','VB(R)'];
