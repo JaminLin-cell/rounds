@@ -349,12 +349,13 @@ input.t,select.t,textarea.t{width:100%;border:1px solid var(--line);border-radiu
 .iotot{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-top:6px;padding-top:6px;border-top:2px solid var(--line)}
 .iotot b{color:var(--text);font:600 15px ui-monospace,SFMono-Regular,Menlo,monospace}
 table.io .pv{display:block;font-size:10px;font-weight:400;color:var(--faint)}
-table.io td.pos{color:var(--accent)}table.io td.neg{color:var(--amber)}
+table.io tr.sum td.t.pos{color:var(--red)}table.io tr.sum td.t.neg{color:var(--green)}
 .iobal{display:grid;grid-template-columns:76px auto minmax(0,1fr);gap:6px;align-items:center;margin-top:6px;padding-top:6px;border-top:2px solid var(--line)}
 .iobal .nm{font-size:13px;line-height:1.15}.iobal .nm b{font-weight:600}.iobal .nm small{display:block;font-size:10px;color:var(--muted)}
 .iobal .pn{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
-.iobal .pn button{border:0;background:none;padding:7px 9px;font-size:12px;color:var(--text);cursor:pointer}
-.iobal .pn button.on{background:var(--text);color:var(--card)}
+.iobal .pn button{border:0;background:none;padding:5px 14px;font-size:17px;font-weight:700;color:var(--muted);cursor:pointer}
+.iobal .pn button.p.on{background:var(--red);color:#fff}.iobal .pn button.n.on{background:var(--green);color:#fff}
+.iobal.pos input{color:var(--red)}.iobal.neg input{color:var(--green)}
 .iobal input{width:100%;height:34px;border:1px solid var(--line);border-radius:7px;text-align:center;font:500 15px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);color:var(--text)}
 .iog .nm small.pv,.iobal .nm small.pv{color:var(--faint)}
 .iotop{display:flex;flex-direction:column;gap:4px;margin-bottom:4px}
@@ -1094,7 +1095,7 @@ const CARD_RENDER = {
     let foot = '';
     if(has(rec.bal)){
       const pb = pd && p.io[pd].bal;
-      foot = `<tr class="sum first"><td colspan="${cols - 1}">Positive / Negative</td><td class="t ${rec.bal > 0 ? 'pos' : rec.bal < 0 ? 'neg' : ''}">${balText(rec.bal)}${has(pb) ? `<span class="pv">前 ${balText(pb)}</span>` : ''}</td></tr>`;
+      foot = `<tr class="sum first"><td colspan="${cols - 1}">Balance</td><td class="t ${rec.bal > 0 ? 'pos' : rec.bal < 0 ? 'neg' : ''}">${balText(rec.bal)}${has(pb) ? `<span class="pv">前 ${balText(pb)}</span>` : ''}</td></tr>`;
     } else if(items.some(it => it.cat === 'intake') && items.some(it => it.cat !== 'intake')){
       // older days entered with 注射 (and photo imports): the computed balance as before
       const tot = ioTotals(p, cur), b = tot.bal.total;
@@ -2110,8 +2111,8 @@ function ioForm(p, date){
           <button type="button" class="vold" data-addrow>＋ 其他項目</button>
           <div data-addbox hidden><div class="chips iosm">${IO_ADD.filter(n => !rows.some(r => r.name === n)).map(n => `<button type="button" data-addn="${esc(n)}">${esc(n)}</button>`).join('')}</div>
             <div class="inl"><input data-addother placeholder="其他名稱"><button type="button" class="btn sm sec" data-addn="">加入</button></div></div>
-          <div class="iobal"><div class="nm"><b>Positive / Negative</b>${(() => { const pd = ioPrevDate(p, date), pb = pd && balOf(pd); return has(pb) ? `<small class="pv">前 ${balText(pb)}</small>` : ''; })()}</div>
-            <div class="pn"><button type="button" data-sg="1" class="${sign > 0 ? 'on' : ''}">Positive</button><button type="button" data-sg="-1" class="${sign < 0 ? 'on' : ''}">Negative</button></div>
+          <div class="iobal ${sign > 0 ? 'pos' : 'neg'}"><div class="nm"><b>Balance</b>${(() => { const pd = ioPrevDate(p, date), pb = pd && balOf(pd); return has(pb) ? `<small class="pv">前 ${balText(pb)}</small>` : ''; })()}</div>
+            <div class="pn"><button type="button" data-sg="1" class="p ${sign > 0 ? 'on' : ''}">＋</button><button type="button" data-sg="-1" class="n ${sign < 0 ? 'on' : ''}">−</button></div>
             <input data-bal inputmode="numeric" enterkeyhint="done" placeholder="HIS" value="${has(balOf(date)) ? Math.abs(balOf(date)) : ''}"></div>`;
         totals();
       };
@@ -2139,7 +2140,7 @@ function ioForm(p, date){
         const all = [...bodyEl.querySelectorAll('[data-ik],[data-bal]')], i = all.indexOf(ev.target); if(all[i + 1]) all[i + 1].focus(); else ev.target.blur(); });
       bodyEl.addEventListener('click', ev => {
         const dch = ev.target.closest('[data-id]'), m = ev.target.closest('[data-m]'), c = ev.target.closest('[data-col]'), irr = ev.target.closest('[data-irr]'), sg = ev.target.closest('[data-sg]');
-        if(sg){ sign = +sg.dataset.sg; bodyEl.querySelectorAll('[data-sg]').forEach(x => x.classList.toggle('on', x === sg)); return; }
+        if(sg){ sign = +sg.dataset.sg; bodyEl.querySelectorAll('[data-sg]').forEach(x => x.classList.toggle('on', x === sg)); const bx = bodyEl.querySelector('.iobal'); bx.classList.toggle('pos', sign > 0); bx.classList.toggle('neg', sign < 0); return; }
         if(dch){
           if(dch.dataset.id === 'pick'){ bodyEl.querySelectorAll('[data-id]').forEach(x => x.classList.toggle('on', x === dch)); const pk = bodyEl.querySelector('[data-ipick]'); pk.style.display = ''; pk.focus(); return; }
           date = dch.dataset.id; rows = rowsFor(date); sign = balOf(date) < 0 ? -1 : 1; body(); return;

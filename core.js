@@ -841,7 +841,7 @@ function ioPrevVal(p, d, name){
   const b = ioBaseOf(name), it = (p.io[pd].items || []).find(x => x.name === name || (b && ioBaseOf(x.name) === b));
   return it ? ioTotal(it) : null;
 }
-const balText = v => !has(v) ? '' : v > 0 ? `Positive ${v}` : v < 0 ? `Negative ${-v}` : 'Even 0';
+const balText = v => !has(v) ? '' : v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0';   // shown red (+) / green (−)
 const tubeCat = n => /Foley|PCN|cystostomy|nephrostomy/i.test(n) ? 'urine' : /VB|JP|drain|pigtail|hemovac|引流|T.?tube|PTCD|PTGBD|ENBD|chest tube|penrose/i.test(n) ? 'vb' : 'other';
 // drains offered by 「＋ 其他項目」 on the I/O sheet
 const IO_ADD = ['大便','NG','T-tube','PTCD','PTGBD','JP(R)','JP(L)','Hemovac','Pigtail','Chest tube','VB(L)','VB(R)'];
