@@ -364,6 +364,8 @@ table.io tr.sum td.t.pos{color:var(--red)}table.io tr.sum td.t.neg{color:var(--g
 .iog{display:grid;gap:4px;align-items:center;padding:3px 0;border-top:1px solid var(--line)}
 .iog.sh{grid-template-columns:76px repeat(3,minmax(0,1fr)) 66px}
 .iog.tt{grid-template-columns:76px minmax(0,1fr) 66px}
+.iog.tt2{grid-template-columns:76px minmax(0,1fr) minmax(0,1fr)}
+.io2 label{display:block;font-size:10px;color:var(--muted);text-align:center;line-height:1.2}
 .iog.hd{border:0;padding:0;font-size:11px;color:var(--muted);text-align:center}
 .iog .nm{font-size:13px;line-height:1.15;overflow:hidden}
 .iog .nm b{font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -2101,6 +2103,15 @@ function ioForm(p, date){
           </div>
           <div class="iog ${sh ? 'sh' : 'tt'} hd"><span></span>${sh ? '<span>白</span><span>小夜</span><span>大夜</span>' : '<span>Total（全天）</span>'}<span>顏色</span></div>
           ${rows.map((r, i) => {
+            // 只填全天: 飲食 and 水 side by side on one line
+            const wi = rows.findIndex(x => x.name === '水');
+            if(!sh && r.name === '水') return '';
+            if(!sh && r.name === '飲食' && wi >= 0){
+              const w = rows[wi], pw = ioPrevVal(p, date, '水');
+              return `<div class="iog tt2"><div class="nm"><b>飲食 / 水</b>${subOf(r)}${has(pw) ? `<small class="pv">前水 ${pw}</small>` : ''}</div>
+                <div class="io2"><label>飲食</label><input data-ik="${i}.total" inputmode="numeric" enterkeyhint="next" value="${ioTotal(r) ?? ''}"></div>
+                <div class="io2"><label>水</label><input data-ik="${wi}.total" inputmode="numeric" enterkeyhint="next" value="${ioTotal(w) ?? ''}"></div></div>`;
+            }
             const cols = colorsOf(r);
             const other = r.color && cols && !cols.includes(r.color);
             return `<div class="iog ${sh ? 'sh' : 'tt'}"><div class="nm"><b>${esc(r.name)}</b>${subOf(r)}${r.irrigation ? '<small>NS irrigation</small>' : ''}<small data-rt="${i}"></small></div>

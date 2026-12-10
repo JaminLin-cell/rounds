@@ -826,8 +826,8 @@ function ioTotals(p, date){
 
 // I/O records what IVF does not already say: 飲食 (oral), U/O, each drain, and the day's Positive/Negative (typed from HIS,
 // since IV volume is not entered here). Order: 飲食, U/O, drains on the patient now, drains from the last recorded day, the rest.
-const IO_BASE = [['飲食','intake'],['U/O','urine']];
-const IO_ALIAS = {'飲食':['Diet','口服','PO','oral'], 'U/O':['小便','Urine','尿量','UO','Foley']};
+const IO_BASE = [['飲食','intake'],['水','intake'],['U/O','urine']];
+const IO_ALIAS = {'飲食':['Diet','口服','PO','oral'], '水':['Water','飲水','喝水'], 'U/O':['小便','Urine','尿量','UO','Foley']};
 const ioBaseOf = name => { const n = String(name || '').toLowerCase(); const b = IO_BASE.find(([x]) => x.toLowerCase() === n || IO_ALIAS[x].some(a => a.toLowerCase() === n)); return b ? b[0] : null; };
 // drains from Current status: everything that drains except Foley (that is U/O); NG only while on decompression
 function ioDrains(p){
