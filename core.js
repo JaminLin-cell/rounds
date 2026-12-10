@@ -824,33 +824,54 @@ function ioTotals(p, date){
   return {in:inn, out, bal, chart};
 }
 
-// Entry/display order: 飲食 小便 大便 其他排出, then the patient's tubes, then anything else saved that day.
-const IO_BASE = [['飲食','intake'],['小便','urine'],['大便','other'],['其他排出','other']];
+// I/O records what IVF does not already say: 飲食 (oral), U/O, each drain, and the day's Positive/Negative (typed from HIS,
+// since IV volume is not entered here). Order: 飲食, U/O, drains on the patient now, drains from the last recorded day, the rest.
+const IO_BASE = [['飲食','intake'],['U/O','urine']];
+const IO_ALIAS = {'飲食':['Diet','口服','PO','oral'], 'U/O':['小便','Urine','尿量','UO','Foley']};
+const ioBaseOf = name => { const n = String(name || '').toLowerCase(); const b = IO_BASE.find(([x]) => x.toLowerCase() === n || IO_ALIAS[x].some(a => a.toLowerCase() === n)); return b ? b[0] : null; };
+// drains from Current status: everything that drains except Foley (that is U/O); NG only while on decompression
+function ioDrains(p){
+  const st = p.status || {}, dec = /decompression/i.test((st.diet || {}).v || '');
+  return (st.tubes || []).filter(t => TUBE_IO_RE.test(t.name) && !/foley/i.test(t.name) && (!/\bNG\b/i.test(t.name) || dec)).map(t => t.name);
+}
+// the latest earlier day with I/O, for 「前 x」
+const ioPrevDate = (p, d) => Object.keys(p.io || {}).filter(x => x < d).sort().pop() || null;
+function ioPrevVal(p, d, name){
+  const pd = ioPrevDate(p, d); if(!pd) return null;
+  const b = ioBaseOf(name), it = (p.io[pd].items || []).find(x => x.name === name || (b && ioBaseOf(x.name) === b));
+  return it ? ioTotal(it) : null;
+}
+const balText = v => !has(v) ? '' : v > 0 ? `Positive ${v}` : v < 0 ? `Negative ${-v}` : 'Even 0';
 const tubeCat = n => /Foley|PCN|cystostomy|nephrostomy/i.test(n) ? 'urine' : /VB|JP|drain|pigtail|hemovac|引流|T.?tube|PTCD|PTGBD|ENBD|chest tube|penrose/i.test(n) ? 'vb' : 'other';
 // drains offered by 「＋ 其他項目」 on the I/O sheet
-const IO_ADD = ['T-tube','PTCD','PTGBD','JP(R)','JP(L)','Hemovac','NG','Pigtail','Chest tube','VB(L)','VB(R)'];
+const IO_ADD = ['大便','NG','T-tube','PTCD','PTGBD','JP(R)','JP(L)','Hemovac','Pigtail','Chest tube','VB(L)','VB(R)'];
 // With d (entry sheet), drains recorded on the last earlier day come back as empty rows, so a T-tube is not typed again every day.
 function ioCarry(p, d){
   const prev = Object.keys(p.io || {}).filter(x => x < d && (p.io[x].items || []).length).sort().pop();
   if(!prev) return [];
-  return p.io[prev].items.filter(it => ioTotal(it) != null && TUBE_IO_RE.test(it.name) && !IO_BASE.some(([n]) => n === it.name))
+  return p.io[prev].items.filter(it => ioTotal(it) != null && TUBE_IO_RE.test(it.name) && !ioBaseOf(it.name))
     .map(it => ({name:it.name, cat:it.cat === 'intake' ? 'intake' : tubeCat(it.name) === 'other' ? (it.cat || 'other') : tubeCat(it.name)}));
 }
 function ioLayout(p, items, d){
   const fixed = [];
   const addF = (name, cat) => { if(!fixed.some(f => f.name === name)) fixed.push({name, cat}); };
   IO_BASE.forEach(([n, c]) => addF(n, c));
-  ((p.status || {}).tubes || []).filter(t => TUBE_IO_RE.test(t.name)).forEach(t => addF(t.name, tubeCat(t.name)));
+  ioDrains(p).forEach(n => addF(n, tubeCat(n)));
   if(d) ioCarry(p, d).forEach(x => addF(x.name, x.cat));
   const used = new Set();
-  const out = fixed.map(f => { const i = (items || []).findIndex((x, j) => !used.has(j) && x.name === f.name); if(i < 0) return {...f}; used.add(i); return {...items[i]}; });
+  const isBase = f => IO_BASE.some(([n]) => n === f.name);
+  const out = fixed.map(f => {
+    const i = (items || []).findIndex((x, j) => !used.has(j) && (x.name === f.name || (isBase(f) && ioBaseOf(x.name) === f.name)));
+    if(i < 0) return {...f}; used.add(i);
+    return isBase(f) ? {...items[i], name:f.name, cat:f.cat} : {...items[i]};   // old 小便 / Foley rows land on U/O
+  });
   (items || []).forEach((x, j) => { if(!used.has(j)) out.push({...x}); });
   return out;
 }
 // Save one row from the sheet: whole-day mode keeps only Total; shift mode keeps the shifts, or the Total until shifts are filled.
 function ioClean(it, mode){
   const o = {name:it.name, cat:it.cat || guessCat(it.name)};
-  if(it.src) o.src = it.src; if(it.color) o.color = it.color; if(it.irrigation) o.irrigation = true;
+  if(it.src) o.src = it.src; if(it.color) o.color = it.color; if(it.irrigation) o.irrigation = true; if(it.diet) o.diet = it.diet;
   const sh = ['d','e','n'].filter(k => has(it[k]));
   if(mode === 'total'){ const t = ioTotal(it); if(t != null) o.total = t; }
   else if(sh.length) sh.forEach(k => o[k] = +it[k]);

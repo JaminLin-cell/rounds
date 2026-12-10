@@ -348,6 +348,15 @@ input.t,select.t,textarea.t{width:100%;border:1px solid var(--line);border-radiu
 .iocol{margin-top:6px}.iocol button{padding:4px 9px;font-size:12px}
 .iotot{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-top:6px;padding-top:6px;border-top:2px solid var(--line)}
 .iotot b{color:var(--text);font:600 15px ui-monospace,SFMono-Regular,Menlo,monospace}
+table.io .pv{display:block;font-size:10px;font-weight:400;color:var(--faint)}
+table.io td.pos{color:var(--accent)}table.io td.neg{color:var(--amber)}
+.iobal{display:grid;grid-template-columns:76px auto minmax(0,1fr);gap:6px;align-items:center;margin-top:6px;padding-top:6px;border-top:2px solid var(--line)}
+.iobal .nm{font-size:13px;line-height:1.15}.iobal .nm b{font-weight:600}.iobal .nm small{display:block;font-size:10px;color:var(--muted)}
+.iobal .pn{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.iobal .pn button{border:0;background:none;padding:7px 9px;font-size:12px;color:var(--text);cursor:pointer}
+.iobal .pn button.on{background:var(--text);color:var(--card)}
+.iobal input{width:100%;height:34px;border:1px solid var(--line);border-radius:7px;text-align:center;font:500 15px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);color:var(--text)}
+.iog .nm small.pv,.iobal .nm small.pv{color:var(--faint)}
 .iotop{display:flex;flex-direction:column;gap:4px;margin-bottom:4px}
 .chips.iosm{gap:4px}.chips.iosm button{padding:4px 9px;font-size:12px}
 .iomode.sm{margin:2px 0}.iomode.sm button{padding:5px 0;font-size:13px}
@@ -1014,9 +1023,9 @@ const CARD_RENDER = {
     const cul = st.cultures.map(c => `<span class="cul">${esc(c.site)}: ${esc(c.org)}</span>`);
     const exams = visibleExams(p, d);
     const o = statusUI.open;
-    // queued order for tomorrow: "→ 明天 Soft"
-    const when = x => x.from === addDays(d, 1) ? '明天' : md(x.from);
-    const nx = (kind, txt) => { const x = nextOf(st, kind); return x ? ` <span class="nx">→ ${when(x)} ${esc(txt(x))}</span>` : ''; };
+    // an ordered change shows as the change itself: "Clear liquid → Soft", "Remove Foley" (it takes effect the next day; a later date is written)
+    const when = x => x.from === addDays(d, 1) ? '' : md(x.from) + ' ';
+    const nx = (kind, txt) => { const x = nextOf(st, kind); return x ? ` <span class="nx">→ ${when(x)}${esc(txt(x))}</span>` : ''; };
     const tubeNext = (st.next || []).filter(x => x.kind === 'tubeIn' && !st.tubes.some(tb => tb.name === x.name));
     const po = postopOf(p), showPO = p.opDate && d >= p.opDate && !isPending(p);
     const poDone = showPO && POSTOP.every(([k]) => po[k]);
@@ -1026,8 +1035,8 @@ const CARD_RENDER = {
       <div class="st">
         ${row('diet', 'Diet', (st.diet ? esc(st.diet.v) + (st.diet.since ? `<span class="since">${md(st.diet.since)}</span>` : '') : none) + nx('diet', x => x.v))}
         ${row('ivf', 'IVF', (st.ivf ? esc(st.ivf.v) : none) + nx('ivf', x => x.v || 'DC'))}
-        ${row('tube', 'Tube', (st.tubes.length ? st.tubes.map(t => { const out = nextOf(st, 'tubeOut', t.name); return `${esc(t.name)} <span class="since" style="margin:0">D${dayDiff(t.since, d)}</span>${out ? ` <span class="nx">（${when(out)} remove）</span>` : ''}`; }).join(' · ') : (tubeNext.length ? '' : none))
-          + tubeNext.map(x => ` <span class="nx">＋${esc(x.name)}（${when(x)}）</span>`).join(''))}
+        ${row('tube', 'Tube', (st.tubes.length ? st.tubes.map(t => { const out = nextOf(st, 'tubeOut', t.name); return out ? `<span class="nx">${when(out)}Remove ${esc(t.name)}</span>` : `${esc(t.name)} <span class="since" style="margin:0">D${dayDiff(t.since, d)}</span>`; }).join(' · ') : (tubeNext.length ? '' : none))
+          + tubeNext.map(x => ` <span class="nx">${when(x)}On ${esc(x.name)}</span>`).join(''))}
         ${row('abx', 'Abx', (abx.length ? abx.join(' · ') : '無') + (cul.length ? '<br>' + cul.join(' · ') : ''))}
         ${showPO ? `<div class="k">術後</div><div class="v po">${poDone && o !== 'postop'
             ? `<button class="posum" data-postop="open">${POSTOP.map(([k, l]) => `${l} ${pod(k)}`).join(' · ')} ✓</button>`
@@ -1074,22 +1083,26 @@ const CARD_RENDER = {
     const i = dates.indexOf(cur);
     let html = `<div class="card"><h2>I/O ${cur?`<button data-iodate="${dates[i-1]||''}" ${i>0?'':'disabled style="opacity:.2"'}>‹</button><span class="muted">${md(cur)}</span><button data-iodate="${dates[i+1]||''}" ${i<dates.length-1?'':'disabled style="opacity:.2"'}>›</button>`:''}<span class="sp"></span>${cur?`<button data-act="ioedit" data-date="${cur}">編輯</button>`:''}<button data-act="io">＋ 輸入</button></h2>`;
     if(!cur) return html + '<div class="faint small">尚無資料</div></div>';
-    const items = p.io[cur].items || [];
+    const rec = p.io[cur], items = rec.items || [];
     const rows = ioLayout(p, items).filter(it => ioTotal(it) != null);
-    const tot = ioTotals(p, cur);
     const sh = it => ['d','e','n'].some(k => has(it[k]));
     const shifts = rows.some(sh);
-    // per-shift sums only when every counted row was filled by shift; otherwise a shift balance would mislead
-    const counted = tot.chart ? items.filter(it => it.src === 'chart') : items;
-    const full = counted.every(it => sh(it) || ioTotal(it) == null);
     const v = x => has(x) ? x : '';
-    const drains = rows.some(r => r.cat === 'vb' && r.src !== 'chart');
-    const label = r => r.name === '其他排出' && drains && tot.chart ? '其他排出（含引流）' : r.name;
-    const sg = (name, x) => name === '差異' && has(x) && x > 0 ? '+' + x : v(x);
-    const trow = (name, o) => `<tr class="sum ${name === '攝入' ? 'first' : ''}"><td>${name}</td>${shifts ? ['d','e','n'].map(k => `<td>${full ? sg(name, o[k]) : ''}</td>`).join('') : ''}<td class="t">${sg(name, o.total)}</td></tr>`;
+    const pd = ioPrevDate(p, cur), pv = name => { const x = ioPrevVal(p, cur, name); return has(x) ? `<span class="pv">前 ${x}</span>` : ''; };
+    const sub = r => [r.name === '飲食' ? r.diet : '', r.color, r.irrigation ? 'NS irrigation' : ''].filter(Boolean);
+    const cols = shifts ? 5 : 2;
+    let foot = '';
+    if(has(rec.bal)){
+      const pb = pd && p.io[pd].bal;
+      foot = `<tr class="sum first"><td colspan="${cols - 1}">Positive / Negative</td><td class="t ${rec.bal > 0 ? 'pos' : rec.bal < 0 ? 'neg' : ''}">${balText(rec.bal)}${has(pb) ? `<span class="pv">前 ${balText(pb)}</span>` : ''}</td></tr>`;
+    } else if(items.some(it => it.cat === 'intake') && items.some(it => it.cat !== 'intake')){
+      // older days entered with 注射 (and photo imports): the computed balance as before
+      const tot = ioTotals(p, cur), b = tot.bal.total;
+      if(has(b) && (tot.chart || items.some(it => /注射|藥物/.test(it.name)))) foot = `<tr class="sum first"><td colspan="${cols - 1}">差異（含注射）</td><td class="t">${b > 0 ? '+' + b : b}</td></tr>`;
+    }
     html += `<table class="io">${shifts ? '<tr><th></th><th>白</th><th>小夜</th><th>大夜</th><th>Total</th></tr>' : '<tr><th></th><th>Total（全天）</th></tr>'}
-      ${rows.map(r => `<tr><td>${esc(label(r))}${r.color || r.irrigation ? `<span class="sub">${esc([r.color, r.irrigation ? 'NS irrigation' : ''].filter(Boolean).join(' · '))}</span>` : ''}</td>${shifts ? `<td>${v(r.d)}</td><td>${v(r.e)}</td><td>${v(r.n)}</td>` : ''}<td class="t">${v(ioTotal(r))}</td></tr>`).join('')}
-      ${trow('攝入', tot.in)}${trow('排出', tot.out)}${trow('差異', tot.bal)}</table></div>`;
+      ${rows.map(r => `<tr><td>${esc(r.name)}${sub(r).length ? `<span class="sub">${esc(sub(r).join(' · '))}</span>` : ''}</td>${shifts ? `<td>${v(r.d)}</td><td>${v(r.e)}</td><td>${v(r.n)}</td>` : ''}<td class="t">${v(ioTotal(r))}${pv(r.name)}</td></tr>`).join('')}
+      ${foot}</table></div>`;
     return html;
   },
   labs(p){
@@ -1142,9 +1155,11 @@ function statusPanel(p, k, d){
   switch(k){
     case 'diet':
       return `<div class="chips">${DIETS.map(v => b(`data-sset="diet" data-v="${esc(v)}"`, v, st.diet && st.diet.v === v ? 'cur' : '')).join('')}${st.diet ? b('data-sset="diet" data-v=""', '清除', 'clr') : ''}</div>
-        ${ngFeedHtml(st.diet && st.diet.v, statusUI, 'data-sset', 'ngs')}`;
+        ${ngFeedHtml(st.diet && st.diet.v, statusUI, 'data-sset', 'ngs')}
+        <div class="lbl">其他（自己寫）</div><div class="inl"><input data-sdietother placeholder="例如 Low salt soft diet" value="${st.diet && !DIETS.includes(st.diet.v) && !/^NG feeding/.test(st.diet.v) ? esc(st.diet.v) : ''}"><button class="btn sm sec" data-sset="dietother">設定</button></div>`;
     case 'ivf':
-      return ivfBuilder(st.ivf && st.ivf.v, statusUI, 'status', 'data-sset');
+      return `${ivfBuilder(st.ivf && st.ivf.v, statusUI, 'status', 'data-sset')}
+        <div class="lbl">其他（自己寫，整串取代）</div><div class="inl"><input data-sivfother placeholder="例如 N/S 500 + KCl 20 mEq run 80" value="${st.ivf ? esc(st.ivf.v) : ''}"><button class="btn sm sec" data-sset="ivfother">設定</button></div>`;
     case 'tube': {
       const cur = st.tubes.map(t => t.name);
       const extra = cur.filter(n => !TUBES.includes(n));
@@ -1182,6 +1197,8 @@ function statusClick(p, el){
   if(k === 'ngok') return done('Diet', () => setStatus(p, 'diet', ngFeed(statusUI.ngKindNow, statusUI.ngVal), d));
   if(k === 'tube') return done('Tube', () => setStatus(p, 'tube', v, d));
   if(k === 'tubeother'){ const n = val('[data-stubeother]'); if(n) done('Tube', () => setStatus(p, 'tube', n, d)); return; }
+  if(k === 'dietother'){ const n = val('[data-sdietother]'); if(n) done('Diet', () => setStatus(p, 'diet', n, d)); return; }
+  if(k === 'ivfother'){ const n = val('[data-sivfother]'); done('IVF', () => setStatus(p, 'ivf', n || null, d)); return; }
   if(k === 'abxAdd') return done('Abx', () => setStatus(p, 'abxAdd', {name:v}, d));
   if(k === 'abxother'){ const n = val('[data-sabxother]'); if(n) done('Abx', () => setStatus(p, 'abxAdd', {name:n}, d)); return; }
   if(k === 'abxStop') return act(`已停 ${abxName(v)}`, () => setStatus(p, 'abxStop', v, d));
@@ -1400,11 +1417,13 @@ function orderPanel(p, d){
   switch(u.cat){
     case 'diet':
       return `<div class="lbl" style="margin-top:0">目前：${st.diet ? esc(st.diet.v) : '無'}</div><div class="chips">${DIETS.map(v => b(`data-o="diet" data-v="${esc(v)}"`, v, st.diet && st.diet.v === v ? 'cur' : '')).join('')}</div>
-        ${ngFeedHtml(st.diet && st.diet.v, u, 'data-o', 'ngo')}`;
+        ${ngFeedHtml(st.diet && st.diet.v, u, 'data-o', 'ngo')}
+        <div class="lbl">其他（自己寫）</div><div class="inl">${keep('dietText', '例如 Low salt soft diet')}<button class="btn sm" data-o="diettext">下 order</button></div>`;
     case 'ivf': {
       const plan = ivfPlanned(st), cur = st.ivf ? st.ivf.v : null;
-      return `<div class="lbl" style="margin-top:0">目前：${cur ? esc(cur) : '無'}${plan !== cur ? `　→ 明天起：${plan ? esc(plan) : '無'}` : ''}</div>
-        ${ivfBuilder(plan, u, 'order', 'data-o')}`;
+      return `<div class="lbl" style="margin-top:0">目前：${cur ? esc(cur) : '無'}${plan !== cur ? `　→ ${plan ? esc(plan) : 'DC'}` : ''}</div>
+        ${ivfBuilder(plan, u, 'order', 'data-o')}
+        <div class="lbl">其他（自己寫，整串取代）</div><div class="inl">${keep('ivfText', '例如 N/S 500 + KCl 20 mEq run 80')}<button class="btn sm" data-o="ivftext">下 order</button></div>`;
     }
     case 'lab': {
       const sel = u.labSets || [];
@@ -1434,12 +1453,11 @@ function orderPanel(p, d){
       return html;
     }
     case 'tube': {
-      const mode = u.tubeMode || 'on';
-      const cur = st.tubes.map(t => t.name);
-      let html = `<div class="chips">${b('data-tubemode="on"', 'on', mode === 'on' ? 'on' : '')}${b('data-tubemode="remove"', 'remove', mode === 'remove' ? 'on' : '')}</div>`;
-      if(mode === 'on') html += `<div class="inl">${keep('tubeNote', '備註（例如 L、R、16Fr），先填再點管路')}</div>
+      // both on one panel: Remove for what the patient has now, On for a new tube
+      const cur = st.tubes.map(t => t.name).filter(n => !nextOf(st, 'tubeOut', n));
+      let html = cur.length ? `<div class="lbl" style="margin-top:0">Remove</div><div class="chips">${cur.map(n => b(`data-o="tubeOut" data-v="${esc(n)}"`, 'Remove ' + n)).join('')}</div>` : '';
+      html += `<div class="lbl" ${cur.length ? '' : 'style="margin-top:0"'}>On</div><div class="inl" style="margin-top:0">${keep('tubeNote', '備註（例如 L、R、16Fr），先填再點管路')}</div>
         <div class="chips" style="margin-top:6px">${ORDER_TUBES.map(n => b(`data-o="tubeIn" data-v="${esc(n)}"`, n)).join('')}</div>`;
-      else html += cur.length ? `<div class="chips" style="margin-top:6px">${cur.map(n => b(`data-o="tubeOut" data-v="${esc(n)}"`, n)).join('')}</div>` : '<div class="lbl" style="margin-top:8px">目前沒有記錄的管路</div>';
       return html;
     }
     case 'drug': {
@@ -1472,7 +1490,7 @@ function ivfTypePick(ui, type, base){
 function placeOrder(p, kind, data, extra){
   orderUI.cat = null;   // back to the category row after each order
   Object.assign(orderUI, {labSets:[], labOther:'', imgCat:null, imgItems:[], imgOther:'', imgContrast:null, imgUrgent:false, imgSelf:false, imgDate:'',
-    tubeNote:'', consultText:'', rtcDay:null, ivfRate:null, ivfType:null, ngKind:null, ngKindNow:null, ngVal:null});
+    tubeNote:'', consultText:'', dietText:'', ivfText:'', rtcDay:null, ivfRate:null, ivfType:null, ngKind:null, ngKindNow:null, ngVal:null});
   const label = act('order', () => {
     const t = applyOrder(p, kind, data, selDate);
     addTodo(p, t, {d:selDate, kind, due:(extra && extra.due) || null, rep:(extra && extra.rep) || null});
@@ -1587,6 +1605,8 @@ function detailClick(e, p){
   if(o === 'tubeOut') return placeOrder(p, o, {name:ds.v});
   if(o === 'drugAdd'){ const n = panelVal('[data-drugname]'); if(!n) return; const self = u.self; u.self = false; return placeOrder(p, 'drugAdd', {name:n, self}); }
   if(o === 'drugDC') return placeOrder(p, 'drugDC', {name:ds.v});
+  if(o === 'diettext'){ const n = (u.dietText || '').trim(); if(!n) return toast('請寫飲食'); return placeOrder(p, 'diet', {v:n}); }
+  if(o === 'ivftext'){ const n = (u.ivfText || '').trim(); if(!n) return toast('請寫點滴'); return placeOrder(p, 'ivf', {v:n}); }
   if(o === 'consult'){ const n = (u.consultText || '').trim(); if(!n) return toast('請填會診內容'); return placeOrder(p, 'consult', {dept:n}); }
   if(o === 'mbd') return placeOrder(p, 'mbd', {date:ds.v, label:ds.label});
   if(o === 'rtc') return placeOrder(p, 'rtc', {date:ds.v, slot:ds.slot});
@@ -2052,15 +2072,21 @@ function ioForm(p, date){
   let mode = p.ioMode || 'shift';
   const rowsFor = x => ioLayout(p, (p.io[x] || {}).items || [], x);
   let rows = rowsFor(date);
+  const balOf = x => (p.io[x] || {}).bal;
+  let sign = balOf(date) < 0 ? -1 : 1;
   const quick = () => [[today(), '今天'], [addDays(today(), -1), '昨天'], [addDays(today(), -2), '前天']];
+  const st = p.status || {}, dietNow = st.diet && st.diet.v, foley = (st.tubes || []).some(t => /foley/i.test(t.name));
   sheet(`<h3>輸入 I/O<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}<div data-ibody></div>
-    <div class="small faint" style="margin-top:6px">鍵盤上方 ⌄ 跳下一格。分三班會自動加總成 Total；只填全天時，卡片上不顯示三班。</div>
+    <div class="small faint" style="margin-top:6px">IVF 看 Current status，這裡不用填。灰字「前」是前一筆 I/O。鍵盤上方 ⌄ 跳下一格。</div>
     <div class="row2"><button class="btn sec" data-del style="color:var(--red)" hidden>刪除這天</button><button class="btn" data-save>儲存</button></div>
     <button type="button" class="vold" data-trkset>追蹤設定（不追蹤 I/O）</button>`, (el, close) => {
       el.querySelector('[data-trkset]').onclick = () => { close(); trackSheet(p, 'io'); };
       const bodyEl = el.querySelector('[data-ibody]'), delB = el.querySelector('[data-del]');
-      // urine colour on the Foley row; on 小便 only when there is no Foley
-      const colorsOf = r => r.cat === 'vb' ? VB_COLORS : (r.cat === 'urine' && (/foley|尿管/i.test(r.name) || (r.name === '小便' && !rows.some(x => /foley/i.test(x.name))))) ? FOLEY_COLORS : null;
+      const colorsOf = r => r.cat === 'vb' ? VB_COLORS : r.cat === 'urine' ? FOLEY_COLORS : null;
+      // under each name: diet / Foley, the previous day's value, and (分三班) this row's running total
+      const subOf = r => { const pv = ioPrevVal(p, date, r.name);
+        return (r.name === '飲食' && (r.diet || dietNow) ? `<small>${esc(r.diet || dietNow)}</small>` : '') + (r.name === 'U/O' && foley ? '<small>Foley</small>' : '')
+          + (has(pv) ? `<small class="pv">前 ${pv}</small>` : ''); };
       const body = () => {
         const chosen = quick().some(([x]) => x === date) ? date : 'pick';
         delB.hidden = !p.io[date];
@@ -2076,7 +2102,7 @@ function ioForm(p, date){
           ${rows.map((r, i) => {
             const cols = colorsOf(r);
             const other = r.color && cols && !cols.includes(r.color);
-            return `<div class="iog ${sh ? 'sh' : 'tt'}"><div class="nm"><b>${esc(r.name)}</b>${r.src === 'chart' ? '<small>照片</small>' : ''}${r.irrigation ? '<small>NS irrigation</small>' : ''}<small data-rt="${i}"></small></div>
+            return `<div class="iog ${sh ? 'sh' : 'tt'}"><div class="nm"><b>${esc(r.name)}</b>${subOf(r)}${r.irrigation ? '<small>NS irrigation</small>' : ''}<small data-rt="${i}"></small></div>
               ${sh ? ['d','e','n'].map(k => `<input data-ik="${i}.${k}" inputmode="numeric" enterkeyhint="next" value="${r[k] ?? ''}">`).join('')
                    : `<input data-ik="${i}.total" inputmode="numeric" enterkeyhint="next" value="${ioTotal(r) ?? ''}">`}
               ${cols ? `<select data-colsel="${i}" class="${r.color ? 'set' : ''}"><option value="">—</option>${cols.filter(c => c !== '其他').map(c => `<option ${r.color === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}${other ? `<option selected>${esc(r.color)}</option>` : ''}<option value="__other">其他…</option>${r.cat === 'urine' ? `<option value="__irr">${r.irrigation ? '取消 NS irrigation' : 'NS irrigation'}</option>` : ''}</select>` : '<span></span>'}</div>`;
@@ -2084,7 +2110,9 @@ function ioForm(p, date){
           <button type="button" class="vold" data-addrow>＋ 其他項目</button>
           <div data-addbox hidden><div class="chips iosm">${IO_ADD.filter(n => !rows.some(r => r.name === n)).map(n => `<button type="button" data-addn="${esc(n)}">${esc(n)}</button>`).join('')}</div>
             <div class="inl"><input data-addother placeholder="其他名稱"><button type="button" class="btn sm sec" data-addn="">加入</button></div></div>
-          <div class="iotot" data-itot></div>`;
+          <div class="iobal"><div class="nm"><b>Positive / Negative</b>${(() => { const pd = ioPrevDate(p, date), pb = pd && balOf(pd); return has(pb) ? `<small class="pv">前 ${balText(pb)}</small>` : ''; })()}</div>
+            <div class="pn"><button type="button" data-sg="1" class="${sign > 0 ? 'on' : ''}">Positive</button><button type="button" data-sg="-1" class="${sign < 0 ? 'on' : ''}">Negative</button></div>
+            <input data-bal inputmode="numeric" enterkeyhint="done" placeholder="HIS" value="${has(balOf(date)) ? Math.abs(balOf(date)) : ''}"></div>`;
         totals();
       };
       // in 分三班 a row keeps its whole-day Total until a shift is filled in
@@ -2094,16 +2122,12 @@ function ioForm(p, date){
         if(mode === 'total') rows.forEach(r => { r.d = r.e = r.n = null; });
       };
       const totals = () => {
-        const t = ioTotals({io:{x:{items:rows.map(r => ioClean(r, mode))}}}, 'x');
-        const f = x => has(x) ? x : '—';
-        const b = t.bal.total;
-        bodyEl.querySelector('[data-itot]').innerHTML = `<span>攝入 <b>${f(t.in.total)}</b></span><span>排出 <b>${f(t.out.total)}</b></span><span>差異 <b>${has(b) ? (b > 0 ? '+' : '') + b : '—'}</b></span>`;
         if(mode === 'shift') rows.forEach((r, i) => { const sp = bodyEl.querySelector(`[data-rt="${i}"]`), v = ioTotal(r); if(sp) sp.textContent = has(v) ? v + (['d','e','n'].some(k => has(r[k])) ? '' : ' 未分班') : ''; });
       };
       body();
       bodyEl.addEventListener('input', ev => { if(ev.target.dataset.ik){ read(); totals(); } });
       bodyEl.addEventListener('change', ev => {
-        if(ev.target.hasAttribute('data-ipick') && ev.target.value){ date = ev.target.value; rows = rowsFor(date); body(); return; }
+        if(ev.target.hasAttribute('data-ipick') && ev.target.value){ date = ev.target.value; rows = rowsFor(date); sign = balOf(date) < 0 ? -1 : 1; body(); return; }
         const cs = ev.target.dataset.colsel; if(cs == null) return;
         read(); const r = rows[cs], v = ev.target.value;
         if(v === '__irr') r.irrigation = !r.irrigation;
@@ -2111,13 +2135,14 @@ function ioForm(p, date){
         else r.color = v;
         body();
       });
-      bodyEl.addEventListener('keydown', ev => { if(ev.key !== 'Enter' || !ev.target.dataset.ik) return; ev.preventDefault();
-        const all = [...bodyEl.querySelectorAll('[data-ik]')], i = all.indexOf(ev.target); if(all[i + 1]) all[i + 1].focus(); else ev.target.blur(); });
+      bodyEl.addEventListener('keydown', ev => { if(ev.key !== 'Enter' || !(ev.target.dataset.ik || ev.target.hasAttribute('data-bal'))) return; ev.preventDefault();
+        const all = [...bodyEl.querySelectorAll('[data-ik],[data-bal]')], i = all.indexOf(ev.target); if(all[i + 1]) all[i + 1].focus(); else ev.target.blur(); });
       bodyEl.addEventListener('click', ev => {
-        const dch = ev.target.closest('[data-id]'), m = ev.target.closest('[data-m]'), c = ev.target.closest('[data-col]'), irr = ev.target.closest('[data-irr]');
+        const dch = ev.target.closest('[data-id]'), m = ev.target.closest('[data-m]'), c = ev.target.closest('[data-col]'), irr = ev.target.closest('[data-irr]'), sg = ev.target.closest('[data-sg]');
+        if(sg){ sign = +sg.dataset.sg; bodyEl.querySelectorAll('[data-sg]').forEach(x => x.classList.toggle('on', x === sg)); return; }
         if(dch){
           if(dch.dataset.id === 'pick'){ bodyEl.querySelectorAll('[data-id]').forEach(x => x.classList.toggle('on', x === dch)); const pk = bodyEl.querySelector('[data-ipick]'); pk.style.display = ''; pk.focus(); return; }
-          date = dch.dataset.id; rows = rowsFor(date); body(); return;
+          date = dch.dataset.id; rows = rowsFor(date); sign = balOf(date) < 0 ? -1 : 1; body(); return;
         }
         if(m && m.dataset.m !== mode){
           read();
@@ -2145,10 +2170,12 @@ function ioForm(p, date){
       delB.onclick = () => { const x = date; close(); act(`已刪除 ${md(x)} 的 I/O`, () => { delete p.io[x]; }); };
       el.querySelector('[data-save]').onclick = () => {
         read();
+        rows.forEach(r => { if(r.name === '飲食' && !r.diet && dietNow) r.diet = dietNow; });
         const items = rows.map(r => ioClean(r, mode)).filter(it => ioTotal(it) != null);
+        const bv = parseFloat(bodyEl.querySelector('[data-bal]').value), bal = isNaN(bv) ? null : sign * Math.abs(bv);
         const x = date; close();
         act(`已存入 ${ptName(p)}：${md(x)} I/O`, () => {
-          if(items.length) p.io[x] = {items}; else delete p.io[x];
+          if(items.length || has(bal)) p.io[x] = has(bal) ? {items, bal} : {items}; else delete p.io[x];
           p.ioMode = mode; orderUI.ioDate = x; p.ioSeen = today();
         });
       };
