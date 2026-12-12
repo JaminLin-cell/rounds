@@ -559,7 +559,7 @@ const HIS_SCHEMA = {
   properties:{
     mrn:S_NULL,
     screen:{type:'string', enum:['chart','detail','summary','other']},
-    shift:{type:['string','null'], enum:['d','e','n','total',null]},
+    shift:{type:'string', enum:['d','e','n','total','']},
     tpr:{type:'array', items:{type:'object', additionalProperties:false, required:['at','T','P','R','SBP','DBP'],
       properties:{at:STR, T:N_NULL, P:N_NULL, R:N_NULL, SBP:N_NULL, DBP:N_NULL}}},
     days:{type:'array', items:{type:'object', additionalProperties:false, required:['date','items'], properties:{date:STR, items:{type:'array', items:{
@@ -587,7 +587,7 @@ const ORG_SCHEMA = {
     type:'object', additionalProperties:false,
     required:['key','short','dx','inferred','opDate','sex','hx','preEval','course','labs','diet','ivf','exams','cultures','pending','plan','flags','ipsa','pv','mri','anti','note'],
     properties:{
-      key:STR, short:S_NULL, dx:S_NULL, inferred:{type:'boolean'}, opDate:S_NULL, sex:{type:['string','null'], enum:['M','F',null]},
+      key:STR, short:S_NULL, dx:S_NULL, inferred:{type:'boolean'}, opDate:S_NULL, sex:{type:'string', enum:['M','F','']},
       hx:STRS, preEval:S_NULL,
       course:{type:'array', items:{type:'object', additionalProperties:false, required:['date','text'], properties:{date:S_NULL, text:STR}}},
       labs:{type:'array', items:{type:'object', additionalProperties:false, required:['date','item','value'], properties:{date:STR, item:{type:'string', enum:LAB_KEYS.map(k => k[0])}, value:{type:'number'}}}},
@@ -640,7 +640,7 @@ const ORG_SYSTEM = `你幫一位台灣長庚醫院住院醫師把病人資料整
 - pending：還沒有結果、需要追的項目，例如「Ascites/C 11/27」「CVC tip/C 11/30」「ICG 結果」「病理報告」。
 - plan：今日 plan，精簡條列；排除例行事項（monitor vital sign、record I/O、check lab regularly）。
 - flags：需要醫師確認的地方，每項一句中文。只列：(a) 病程寫的藥物或處置和用藥清單不符，例如「病程寫加 Teicoplanin，用藥清單是 Tigecycline」；(b) 明顯的日期筆誤；(c) 危險異常值但 plan 沒有處理，例如「11/30 Hb 6.9、PLT 42k，plan 未提輸血」；(d) 病史和用藥矛盾，例如「病史寫 denied HTN，但用藥有 Exforge HCT」。沒有就空陣列，不要為了列而列。
-- sex：文中明寫 M／F（例如 70F）才填，否則 null。
+- sex：文中明寫 M／F（例如 70F）才填，否則填空字串 ""。
 - ipsa、pv、mri：前列腺相關，沒有就 null；pv 只填數字。
 - anti：病程提到或用藥清單中的抗凝血／抗血小板藥；holdDays 只有明寫停幾天才填，否則 null。
 - note：住院醫師自己打、但無法歸類的重要內容，保留原文；HIS 病歷通常是 null。
