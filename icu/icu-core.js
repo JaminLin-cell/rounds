@@ -10,24 +10,44 @@ const ICU_BEDS = {
 };
 const icuTypeName = t => (ICU_TYPES.find(x => x[0] === t) || [])[1] || '';
 const icuBed = b => { const m = String(b || '').match(/(\d{4})[A-Z]?$/i); return m ? m[1] : ''; };   // S05A2541 -> 2541
-const ICU_FIELDS = [['gcs','GCS'],['bp','BP'],['o2','O2'],['feeding','Feeding'],['ivf','IVF'],['abx','Abx'],['special','特別交班']];
-const ICU_MED_FIELDS = ['bp','ivf','abx'];   // read from the current meds
-const ICU_KEEP_DAYS = 120;                   // shift snapshots and transferred-out patients older than this are dropped
+const typeOfBed = b => Object.keys(ICU_BEDS).find(t => ICU_BEDS[t].includes(icuBed(b))) || '';
+// Bedside fields, in the order of the handoff note. bp / ivf / abx are filled from the current meds.
+const ICU_FIELDS = [['gcs','GCS'],['bp','BP'],['o2','O2'],['feeding','Feeding'],['ivf','IVF'],['abx','Abx'],['other','其他']];
+const ICU_MED_FIELDS = ['bp','ivf','abx'];
+const ICU_KEEP_DAYS = 120;   // shift snapshots and transferred-out patients older than this are dropped
+// A shift runs overnight: before 07:00 still counts as the shift that started the day before.
+function shiftDate(now){ const x = now ? new Date(now) : new Date(); if(TODAY_OVERRIDE) return TODAY_OVERRIDE; if(x.getHours() < 7) x.setDate(x.getDate() - 1); return ymd(x); }
 
 // ---------- state ----------
+const ABBR_DEFAULT = {betamycin:'Tazocin', norepinephrine:'Levophed', 'cal.':'Kalimate'};
 let I = emptyIcuState();
-function emptyIcuState(){ return {version:1, patients:{}, duties:{}, shifts:{}, settings:{lastBackup:null}}; }
+function emptyIcuState(){ return {version:2, patients:{}, shifts:{}, abbr:{...ABBR_DEFAULT}, opts:{}, settings:{lastBackup:null, apiKey:''}}; }
 function newIcuPatient(mrn){
-  return {mrn, name:'', age:null, sex:'', hx:'', vs:'', cc:'', problems:[], bed:'', fullBed:'', prevBed:'', bedChangedOn:null,
-    since:'', out:null, lastSeen:'', adm:'', hand:{}, events:{}, meds:[], medsPrev:null, medsDate:null};
+  return {mrn, name:'', age:null, sex:'', bed:'', fullBed:'', prevBed:'', bedChangedOn:null, since:'', out:null, lastSeen:'', adm:'',
+    headline:'', dnr:'', hx:'', items:[], curated:false, raw:[], rawSeen:[], rawNew:[],
+    fields:{}, handoff:{}, meds:[], medsPrev:null, medsDate:null};
 }
+// v1 -> v2: problems/cc/hand/events become items/fields/handoff; duties are gone (the shift comes from the beds).
 function migrateIcu(s){
   if(!s || !s.patients) return emptyIcuState();
   const base = emptyIcuState();
-  s.duties = s.duties || {}; s.shifts = s.shifts || {};
+  s.shifts = s.shifts || {};
+  s.abbr = {...base.abbr, ...(s.abbr || {})};
+  s.opts = s.opts || {};
   s.settings = {...base.settings, ...(s.settings || {})};
-  for(const [k, p] of Object.entries(s.patients)) s.patients[k] = {...newIcuPatient(k), ...p};
-  s.version = 1;
+  for(const [k, p0] of Object.entries(s.patients)){
+    const p = {...newIcuPatient(k), ...p0};
+    if(p0.problems && !p0.items){
+      p.items = [...(p0.cc ? [{id:uid(), t:p0.cc, cc:true}] : []), ...p0.problems.map(x => ({id:x.id || uid(), t:x.t, cc:false}))];
+      p.curated = p.items.length > 0 || !!p.hx;
+    }
+    if(p0.hand && !p0.fields){ p.fields = {...p0.hand}; if(p.fields.special){ p.fields.other = p.fields.special; delete p.fields.special; } }
+    if(p0.events && !p0.handoff) for(const [d, ev] of Object.entries(p0.events)) p.handoff[d] = ev.map(e => (e.time ? e.time + ' ' : '') + e.t).join('. ');
+    delete p.problems; delete p.cc; delete p.hand; delete p.events; delete p.vs;
+    s.patients[k] = p;
+  }
+  delete s.duties;
+  s.version = 2;
   return s;
 }
 function loadIcu(){ let s = null; try{ s = JSON.parse(localStorage.getItem(ICU_KEY)); }catch(e){} return migrateIcu(s); }
@@ -38,19 +58,32 @@ function saveIcu(){
 }
 const icuIn = p => !!(p && p.bed && !p.out);
 function icuCurrent(type){ const beds = ICU_BEDS[type] || []; return Object.values(I.patients).filter(p => icuIn(p) && beds.includes(p.bed)); }
-function icuSetDuty(d, type){ if(ICU_BEDS[type]) I.duties[d] = type; else delete I.duties[d]; }
 
-// ---------- BP / IVF / Abx / anticoagulants from the current meds ----------
+// ---------- meds ----------
+// TeamPro lines are parsed by core.js; here they get the ICU reading:
+//  * a continuous drip often has no frequency ("Norepinephrine … 4PC" + trailing spaces): f = 'CONT'
+//  * a carrier fluid right after a drip ("Glucose 5% (in D5W 500ml run 14ml/hr)") is not IVF: its rate goes to the drip
+//  * TPN is ordered as a daily ONCE and usually shows as [到期]: it still counts as current
 const ICU_SKIP_FREQ = ['ONCE','STAT','PRN'];
-const icuActive = meds => (meds || []).filter(m => !m.exp && !ICU_SKIP_FREQ.includes(m.f) && !/^\[到期\]/.test(m.raw || ''));
-const PRESSORS = [['Norepinephrine',/norepinephrine|levophed/i],['Vasopressin',/vasopressin|pitressin/i],['Dopamine',/dopamine/i],
-  ['Dobutamine',/dobutamine/i],['Epinephrine',/epinephrine|adrenaline|bosmin/i],['Nicardipine',/nicardipine|perdipine/i],['Nitroglycerin',/nitroglycerin|\bNTG\b|millisrol/i]];
-const IVF_DRUGS = [['HTPN',/\btpn\b.*hepatic|hepatic.*\btpn\b/i],['TPN',/\btpn\b|parenteral nutrition|kabiven|oliclinomel/i],['Smoflipid',/smof|lipofundin/i],
-  ['MTE',/m\.t\.e|trace element/i],['Essential amino acid',/essential amino/i],['KCl in D5S',/(potassium chloride|\bkcl\b).*\bD5S\b/i],
-  ['D5S',/\bD5S\b|dextrose.*saline/i],['D5W',/\bD5W\b/i],['B-fluid',/b-?fluid/i],['L/R',/\bL\/?R\b|lactated ringer|ringer'?s? lactate/i],
-  ['N/S',/\bN\/S\b|\bNS\b|normal saline|sodium chloride 0\.9/i]];
-const ANTICOAG = [['Warfarin',/warfarin|coumadin/i],['Clopidogrel',/clopidogrel|plavix/i],['Apixaban',/apixaban|eliquis/i]];
-const RECIPE = /\bin\s+(D5W|D5S|N\/?S|L\/?R|\d+\s*ml)|\brun\b|as order/i;
+const RE_TPN = /\btpn\b|parenteral nutrition|kabiven|oliclinomel/i;
+const RE_EYE = /\boph\b|oph\.|eye drop|\beye\b/i;
+const RE_TOPICAL = /\boint\b|ointment|cream|gauze|patch|orabase|zinc oxide|\bgel\b(?!.*susp)/i;
+const RE_CARRIER = /^\s*(glucose|d5w|d5s|d10w|nacl|n\.?\/?s\b|normal saline|half-saline|sodium chloride)/i;
+const CONT_DOSE = /^(.+?)\s+([\d.\/]+)\s*(PC|ML|MG|UN|IU|U|G|MCG|AMP|VI|BAG|BOT)\s*$/i;
+function icuNormalizeMeds(meds){
+  let last = null;
+  for(const m of meds || []){
+    if(!m.f && m.raw){ const c = m.raw.match(CONT_DOSE); if(c){ m.d = fmtDose(c[2], c[3]); m.f = 'CONT'; } }
+    const paren = topParens(m.raw || '').find(x => /^\s*(in\s|for\s.*line)/i.test(x));
+    if(RE_CARRIER.test(m.raw || m.n) && paren){
+      m.carrier = true;
+      if(last && !drugRecipe(last)) last.carrierRecipe = paren.replace(/^for\s.*line$/i, '').trim();
+      continue;
+    }
+    last = m;
+  }
+  return meds;
+}
 // Top-level (...) groups, with anything nested inside them dropped.
 function topParens(s){
   const out = []; let depth = 0, buf = '';
@@ -61,78 +94,190 @@ function topParens(s){
   }
   return out;
 }
-const pressorRecipe = raw => topParens(raw).find(x => RECIPE.test(x)) || '';
-// ONCE / STAT / PRN and [到期] items never count. Field texts, plus the pressor list for change tracking.
-function icuAuto(meds){
-  const bp = [], ivf = [], abx = [], anti = [];
-  const add = (list, v) => { if(v && !list.includes(v)) list.push(v); };
-  for(const m of icuActive(meds)){
-    const raw = m.raw || m.n, pr = PRESSORS.find(x => x[1].test(m.n));
-    if(pr){ if(!bp.some(x => x.name === pr[0])) bp.push({name:pr[0], recipe:pressorRecipe(raw)}); continue; }
-    if(m.abx){ add(abx, abxName(abxKey(m.n))); continue; }
-    const iv = IVF_DRUGS.find(x => x[1].test(m.n));
-    if(iv){ add(ivf, iv[0]); continue; }
-    if(/heparin/i.test(m.n)){ if(!/lock|flush/i.test(raw)) add(anti, /heparin line/i.test(raw) ? 'Heparin line' : 'Heparin'); continue; }
-    const a = ANTICOAG.find(x => x[1].test(m.n)); if(a) add(anti, a[0]);
+// Strip pharmacy boilerplate from a (...) note.
+const cleanNote = s => String(s || '')
+  .replace(/\*?\s*照會感控醫師審核用藥之適當性?/g, '').replace(/\*?<請參考抗生素審核單[^>]*>/g, '')
+  .replace(/\(?必須在開方\d+min內給藥\)?/g, '').replace(/\d+小時內給藥/g, '').replace(/\(?自費使用\)?/g, '')
+  .replace(/病房常備藥/g, '').replace(/\s*-\s*$/, '').replace(/\blin\s+(D5W|D5S|NS|N\/S)/i, 'in $1')
+  .replace(/\b(run|ivf|iv|drip)\s*[>≧]?\s*[\d.]+\s*(-\s*[\d.]+\s*)?(mins?|minutes?)\b/gi, '').replace(/\(?\bset as order\b\)?/gi, '').replace(/^\s*as order\s*$/i, '')
+  .replace(/^\s*(run|set)\s+as\b.*$/i, '').replace(/\(?到期DC\)?/g, '')
+  .replace(/\s{2,}/g, ' ').replace(/^[\s,;.:-]+|[\s,;.:-]+$/g, '').trim();
+const RE_RECIPE = /\bin\s+(D5W|D5S|N\.?\/?S|L\/?R|\d+\s*ml)|\brun\b|\bdrip\b|as order|\bline\b|ml\/hr|c\.?c\/hr/i;
+const RE_COURSE = /\btill\b|\buntil\b|\bsince\b|~|x\s*\d+\s*(days?|dose)|for shock|pulmonary edema|keep\b|then\b|\bq\d+h\s*\*|if\s+(hr|sbp)/i;
+const notesOf = m => topParens(m.raw || '').map(x => ({raw:x, t:cleanNote(x)})).filter(x => x.t);
+function drugRecipe(m){ return (notesOf(m).find(x => RE_RECIPE.test(x.t)) || {}).t || cleanNote(m.carrierRecipe || ''); }
+function drugNote(m){ return drugRecipe(m) || (notesOf(m).find(x => RE_COURSE.test(x.t)) || {}).t || ''; }
+const PRESSORS = [['norepinephrine',/norepinephrine|levophed/i],['vasopressin',/vasopressin|pitressin/i],['dopamine',/dopamine/i],
+  ['dobutamine',/dobutamine/i],['epinephrine',/epinephrine|adrenaline|bosmin/i],['nicardipine',/nicardipine|perdipine/i],['nitroglycerin',/nitroglycerin|\bNTG\b|millisrol/i]];
+const IVF_DRUGS = [['HTPN',/\btpn\b.*hepatic|hepatic.*\btpn\b/i],['TPN HN',/\btpn\s*hn\b/i],['TPN',RE_TPN],['Smoflipid',/smof|lipofundin/i],
+  ['MTE',/m\.t\.e|trace element/i],['Essential amino acid',/essential amino/i],['Amino acid',/amino acid/i],['Taita No.4',/multi-electrolyte\s*no\.?\s*4|taita/i],
+  ['KCl in D5S',/(potassium chloride|\bkcl\b).*\bD5S\b/i],['KCl in D5W',/(potassium chloride|\bkcl\b).*\bD5W\b/i],['1/2 NS',/half-saline|0\.45%/i],
+  ['B-fluid',/b-?fluid/i],['D5S',/\bD5S\b|dextrose.*saline/i],['D5W',/\bD5W\b/i],['L/R',/\bL\/?R\b|lactated ringer|ringer'?s? lactate/i],
+  ['N/S',/\bN\/S\b|\bNS\b|normal saline|sodium chloride 0\.9|nacl 0\.9/i]];
+const IVF_ORDER = ['Taita No.4','L/R','N/S','1/2 NS','D5S','D5W','KCl in D5S','KCl in D5W','B-fluid','HTPN','TPN HN','TPN','Amino acid','Essential amino acid','Smoflipid','MTE'];
+// Groups for the meds card, in bedside order. The first match wins; 'key' groups make up the 重點藥物 line.
+const MED_GROUPS = [
+  ['bp','升壓／血管活性', m => !!pressorOf(m)],
+  ['sed','鎮靜止痛', m => /fentanyl|midazolam|propofol|dexmedetomidine|precedex|ketamine|lorazepam|haloperidol|quetiapine|alprazolam/i.test(m.n), 'key'],
+  ['abx','抗生素／抗黴菌／抗病毒', m => m.abx || /acyclovir|ganciclovir|oseltamivir|caspofungin|amphotericin|posaconazole/i.test(m.n)],
+  ['anti','抗凝／抗血小板', m => /heparin|warfarin|clopidogrel|apixaban|rivaroxaban|edoxaban|dabigatran|enoxaparin|aspirin|cilostazol|ticagrelor/i.test(m.n) && !/lock|flush/i.test(m.raw || ''), 'key'],
+  ['gi','止血／GI', m => /somatostatin|octreotide|tranexamic|vitamin k|sucralfate/i.test(m.n) || (/prazole/i.test(m.n) && /vial|amp|ivf/i.test(m.raw || m.n)), 'key'],
+  ['diur','利尿／白蛋白', m => /furosemide|bumetanide|spironolactone|acetazolamide|mannitol|albumin|lasix/i.test(m.n), 'key'],
+  ['ster','類固醇', m => /hydrocortisone|dexamethasone|methylprednisolone|prednisolone|solu-?cortef/i.test(m.n), 'key'],
+  ['ins','胰島素', m => /insulin|lantus|glargine|actrapid/i.test(m.n), 'key'],
+  ['neuro','抗癲癇', m => /levetiracetam|lacosamide|valpro|phenytoin|keppra|topiramate/i.test(m.n), 'key'],
+  ['card','心律／心臟', m => /amiodarone|digoxin|midodrine|atropine|sildenafil|isosorbide/i.test(m.n), 'key'],
+  ['other','其他重點', m => /terlipressin|darbepoetin|epoetin|polystyrene|kalimate|lactulose|irrigation|entecavir|tenofovir/i.test(m.n), 'key'],
+  ['ivf','輸液營養', m => !!IVF_DRUGS.find(x => x[1].test(m.n))],
+  ['chronic','慢性口服／其他', () => true]
+];
+const pressorOf = m => (PRESSORS.find(x => x[1].test(m.n)) || [])[0];
+const medKey = m => String(m.n || '').replace(/^[\s(（\[]+/, '').split(/[\s(（,/]/)[0].toLowerCase();
+function medName(m){
+  const k = medKey(m);
+  if(I.abbr[k]) return I.abbr[k];
+  if(/insulin glargine|lantus/i.test(m.n)) return 'Lantus';
+  if(/regular.*insulin|actrapid/i.test(m.n)) return ['IRRE','CONT'].includes(m.f) ? 'RI line' : 'RI';
+  if(/^\(?amoxycillin/i.test(m.n)) return 'Augmentin';
+  const SHORT = [[/potassium chloride/i,'KCl'],[/calcium gluconate/i,'Ca gluconate'],[/sodium bicarbonate/i,'NaHCO3'],[/magnesium sulfate/i,'MgSO4'],
+    [/glucose\s*50%/i,'G50'],[/irrigation/i,'N/S irrigation'],[/vitamin k/i,'Vit K1'],[/tranexamic/i,'TXA'],[/ursodeoxycholic/i,'UDCA']];
+  const sh = SHORT.find(x => x[0].test(m.n) && !/\bD5[SW]\b/i.test(m.n)); if(sh) return sh[1];
+  if(/\bas\s+(\w+)\s+line\b|heparin line/i.test(m.raw || '') && !pressorOf(m)){ const w = String(m.n).split(/[\s(（,/]/)[0]; return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() + ' line'; }
+  const iv = IVF_DRUGS.find(x => x[1].test(m.n)); if(iv && !m.abx) return iv[0];
+  const w = String(m.n || '').replace(/^[\s(（\[]+/, '').split(/[\s(（,/]/)[0];
+  return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+}
+const SCHEDULED = f => f && !['ONCE','STAT','PRN','IRRE','CONT'].includes(f);
+function medLabel(m, detail){
+  const parts = [medName(m) + (/prazole/i.test(m.n) && /vial|amp/i.test(m.raw || '') ? ' IV' : '')];
+  const note = drugNote(m);
+  if(/UN$/i.test(m.d || '') && SCHEDULED(m.f)) parts.push(m.d.replace(/un$/i, 'U'));
+  else if(detail && /[a-z]/i.test(m.d || '') && SCHEDULED(m.f)) parts.push(m.d);
+  if(SCHEDULED(m.f) && (detail || !['QD'].includes(m.f) || /UN$/i.test(m.d || ''))) parts.push(m.f);
+  if(note) parts.push(/^(in|run|drip|for|till|until|since|keep|then|x)\b/i.test(note) ? note : `(${note})`);
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+// What a med is: 'active', 'temp' (今日臨時), 'eye', 'topical', 'hidden' (PRN / expired / carrier).
+function medKind(m){
+  if(m.carrier) return 'hidden';
+  if(RE_TPN.test(m.n) || RE_TPN.test(m.raw || '')) return 'active';
+  if(m.exp || /^\[到期\]/.test(m.raw || '')) return 'hidden';
+  if(RE_EYE.test(m.raw || m.n)) return 'eye';
+  if(RE_TOPICAL.test(m.raw || m.n)) return 'topical';
+  if(m.f === 'PRN') return 'hidden';
+  if(m.f === 'ONCE' || m.f === 'STAT') return 'temp';
+  return 'active';
+}
+const groupOf = m => MED_GROUPS.find(g => g[2](m));
+// Everything the bed page and the handoff note show about meds.
+function icuMeds(meds){
+  meds = icuNormalizeMeds(meds || []);
+  const groups = {}, eye = [], temp = {}, act = [];
+  let topical = 0, hidden = 0;
+  for(const m of meds){
+    const k = medKind(m);
+    if(k === 'hidden'){ hidden++; continue; }
+    if(k === 'topical'){ topical++; continue; }
+    if(k === 'eye'){ eye.push(m); continue; }
+    if(k === 'temp'){ const n = medName(m); temp[n] = (temp[n] || 0) + 1; continue; }
+    act.push(m);
+    const g = groupOf(m)[0];
+    (groups[g] = groups[g] || []).push(m);
   }
-  return {bp:bp.map(x => [x.name, x.recipe].filter(Boolean).join(' ')).join('; '), ivf:ivf.join(', '), abx:abx.join(', '), anti:anti.join(', '), pressors:bp};
+  const uniq = list => { const seen = new Set(); return list.filter(m => { const n = medName(m); if(seen.has(n)) return false; seen.add(n); return true; }); };
+  for(const g of Object.keys(groups)) groups[g] = uniq(groups[g]);
+  const bp = (groups.bp || []).filter(m => !/nicardipine|nitroglycerin/.test(pressorOf(m)) || ['IRRE','CONT'].includes(m.f));
+  const auto = {
+    bp: bp.map(m => [medName(m), drugRecipe(m)].filter(Boolean).join(' ')).join(' + '),
+    ivf: [...(groups.ivf || [])].sort((a, b) => IVF_ORDER.indexOf(medName(a)) - IVF_ORDER.indexOf(medName(b))).map(m => { const r = drugRecipe(m); return [medName(m), /run|drip|ml\/hr|hrs?\b/i.test(r) ? (/^(run|drip)/i.test(r) ? r : `(${r})`) : ''].filter(Boolean).join(' '); }).join(', '),
+    abx: (groups.abx || []).map(m => [medName(m), /^(QOD|Q2D|Q3D|QW)$/.test(m.f) ? m.f : '', /drip\s*\d/i.test(drugNote(m)) ? `(${drugNote(m)})` : ''].filter(Boolean).join(' ')).join(' + ')
+  };
+  const key = MED_GROUPS.filter(g => g[3] === 'key').flatMap(g => groups[g[0]] || []).map(m => medLabel(m)).join(', ');
+  const tempTxt = Object.entries(temp).map(([n, c]) => c > 1 ? `${n} x${c}` : n).join(', ');
+  return {groups, auto, key, temp:tempTxt, eye:uniq(eye).map(m => medLabel(m)).join(', '), topical, hidden, active:act,
+    pressors:bp.map(m => ({name:medName(m), recipe:drugRecipe(m)})), abxList:(groups.abx || []).map(medName)};
+}
+const icuAuto = meds => { const r = icuMeds(meds); return {...r.auto, pressors:r.pressors}; };
+// New / stopped since the meds of the previous import (by drug name).
+function medChanges(p){
+  if(!p.medsPrev) return {added:[], stopped:[]};
+  const now = icuMeds(p.meds).active.map(medName), before = icuMeds(p.medsPrev).active.map(medName);
+  return {added:[...new Set(now.filter(n => !before.includes(n)))], stopped:[...new Set(before.filter(n => !now.includes(n)))]};
 }
 
-// ---------- per-shift fields, carried over from the last shift written ----------
-// What field f shows when shift d is opened:
-//  now      written or confirmed during this shift
-//  carry    the last value written (grey, "上次 11/29"); for BP / IVF / Abx only while the meds behind it are unchanged
-//  changed  BP / IVF / Abx whose meds changed since then: the new value from the meds (用藥有變); prev = the old text
-//  auto     never written: the value from the meds (BP / IVF / Abx)
+// ---------- bedside fields: carried over from whatever was written last ----------
+//  set      the last value written (any shift; `since` = when)
+//  changed  BP / IVF / Abx whose meds changed after it was written: shows the value from the meds, prev = the old text
+//  auto     never written: the value from the meds
 //  empty
-function icuField(p, f, d){
-  const h = (p.hand || {})[f], med = ICU_MED_FIELDS.includes(f), auto = med ? icuAuto(p.meds)[f] : '';
-  if(h && h.d === d) return {v:h.v, state:'now', since:d};
+function icuField(p, f){
+  const h = (p.fields || {})[f], med = ICU_MED_FIELDS.includes(f), auto = med ? icuAuto(p.meds)[f] : '';
   if(h){
     if(med && (h.auto || '') !== auto) return {v:auto, state:'changed', since:h.d, prev:h.v};
-    return {v:h.v, state:'carry', since:h.d};
+    return {v:h.v, state:'set', since:h.d};
   }
   if(auto) return {v:auto, state:'auto', since:null};
   return {v:'', state:'empty', since:null};
 }
-// Write (or, with v undefined, confirm what is shown) field f for shift d. Remembers the meds-derived value
-// at that moment, so a later shift can tell whether the meds changed.
 function icuSetField(p, f, d, v){
-  if(v === undefined) v = icuField(p, f, d).v;
+  if(v === undefined) v = icuField(p, f).v;
   const rec = {v:String(v || '').trim(), d};
   if(ICU_MED_FIELDS.includes(f)) rec.auto = icuAuto(p.meds)[f];
-  p.hand = {...p.hand, [f]:rec};
+  p.fields = {...p.fields, [f]:rec};
 }
-// Problem list (#.) — kept across shifts.
-function icuAddProblem(p, t){ t = String(t || '').replace(/^\s*#\.?\s*/, '').trim(); if(t) p.problems.push({id:uid(), t}); }
-function icuRemoveProblem(p, id){ p.problems = p.problems.filter(x => x.id !== id); }
-function icuMoveProblem(p, id, dir){
-  const a = p.problems, i = a.findIndex(x => x.id === id), j = i + dir;
+// GCS from three taps: E 1-4, V 1-5 / E (intubated) / T (tracheostomy), M 1-6
+const gcsText = (e, v, m) => `E${e || ''}V${v === 'E' ? 'e' : v || ''}M${m || ''}`;
+function gcsParse(s){ const x = String(s || '').match(/E\s*:?\s*([1-4])?\s*V\s*:?\s*([1-5]|e|t)?\s*:?\s*M\s*:?\s*([1-6])?/i); return x ? {e:x[1] || '', v:(x[2] || '').toUpperCase(), m:x[3] || ''} : {e:'', v:'', m:''}; }
+
+// ---------- history: one-line background, Phx, CC and #. items ----------
+const normLine = s => String(s || '').toLowerCase().replace(/^[\s#.*•\-\d)、]+/, '').replace(/[^a-z0-9一-鿿]+/g, '');
+function icuItemAdd(p, t, cc){ t = String(t || '').replace(/^\s*(#\s*\.?|cc\s*[:：])\s*/i, '').trim(); if(t) p.items.push({id:uid(), t, cc:!!cc}); }
+function icuItemSet(p, id, patch){ const it = p.items.find(x => x.id === id); if(it) Object.assign(it, patch); }
+function icuItemRemove(p, id){ p.items = p.items.filter(x => x.id !== id); }
+function icuItemMove(p, id, dir){
+  const a = p.items, i = a.findIndex(x => x.id === id), j = i + dir;
   if(i < 0 || j < 0 || j >= a.length) return;
   [a[i], a[j]] = [a[j], a[i]];
 }
-// Events during a shift; an event after midnight still belongs to the shift that started the day before.
-function icuAddEvent(p, d, time, t){
-  t = String(t || '').trim(); if(!t) return;
-  const tm = String(time || '').replace(/[:：]/, '').trim();
-  const list = p.events[d] = p.events[d] || [];
-  list.push({id:uid(), time:/^\d{3,4}$/.test(tm) ? tm.padStart(4, '0') : '', t});
+// From the raw HIS lines, before anyone has curated: problems as #., Underlying as Phx.
+function historyFromRaw(q){
+  return {items:(q.problems || []).map(t => ({id:uid(), t, cc:false})), hx:(q.hxItems || []).map(x => x.split('\n')[0]).join(', ')};
 }
-function icuRemoveEvent(p, d, id){
-  const list = (p.events[d] || []).filter(x => x.id !== id);
-  if(list.length) p.events[d] = list; else delete p.events[d];
+// Raw lines of the HIS list, one entry per problem / sub-item / Phx item, for "tap to keep" and "what's new".
+function rawLines(q){
+  const out = [];
+  for(const t of q.problems || []) for(const [i, l] of t.split('\n').entries()) out.push({t:l.replace(/^- /, ''), sub:i > 0, sec:'prob'});
+  for(const t of q.hxItems || []) for(const [i, l] of t.split('\n').entries()) out.push({t:l.replace(/^\s*- /, ''), sub:i > 0, sec:'hx'});
+  return out;
 }
+// Dates later than today in a text: probably a typo in the chart.
+function futureDates(text, today){
+  const y = +today.slice(0, 4), out = [];
+  for(const m of String(text || '').matchAll(/\b(20\d\d)[\/\-.]?(\d{1,2})[\/\-.]?(\d{1,2})\b|\b(\d{1,2})\/(\d{1,2})\b/g)){
+    const d = m[1] ? `${m[1]}-${pad(+m[2])}-${pad(+m[3])}` : `${y}-${pad(+m[4])}-${pad(+m[5])}`;
+    if(+d.slice(5, 7) >= 1 && +d.slice(5, 7) <= 12 && d > today) out.push(m[0]);
+  }
+  return out;
+}
+function curateWith(p, draft){
+  p.headline = draft.headline || p.headline;
+  p.hx = draft.phx ?? p.hx;
+  p.items = (draft.items || []).map(x => ({id:uid(), t:x.t, cc:!!x.cc}));
+  if(draft.abx && !(p.fields || {}).abx) p.abxNote = draft.abx;
+  p.curated = true;
+  p.rawSeen = [...new Set([...(p.rawSeen || []), ...(p.raw || []).map(x => normLine(x.t))])];
+  p.rawNew = [];
+}
+function markRawSeen(p, lines){ p.rawSeen = [...new Set([...(p.rawSeen || []), ...lines.map(normLine)])]; p.rawNew = (p.rawNew || []).filter(l => !lines.map(normLine).includes(normLine(l.t))); }
 
-// ---------- the ICU's own handoff list (problem-list format) ----------
+// ---------- the ICU's own problem-list export ----------
 // S05A2557   3100001甲美美    69女  20261117       (bed, MRN+name, age/sex, admission date; made-up example)
 // # Main problem                                    -> problem
-//   - sub-item                                      -> under the problem above (indented, or a - line right after it)
-// [Underlying] / ＜Past history＞ ...                -> Phx
-// ●IVF  .<fluid and rate> ...   ●Diet : NPO          -> this shift's IVF / Feeding
-// No meds in this format: the meds from the last TeamPro import are kept.
+//   - sub-item                                      -> under the problem above
+// [Underlying] / ＜Past history＞ ...                -> Phx items
+// ●IVF  .<fluid and rate> ...   ●Diet : NPO          -> IVF / Feeding text
 const HANDOFF_HEAD = /^\s*([A-Z]?\d{2}[A-Z]\d{4}[A-Z]?|\d{4})\s+(\d{5,10})\s*([^\d\s]\S*?)\s+(\d{1,3})\s*(男|女|M|F)(?:\s+(\d{4})[\/\-.]?(\d{1,2})[\/\-.]?(\d{1,2}))?\s*$/i;
 const HANDOFF_HX = /^\s*[\[［＜<〈(（]\s*(underlying|past\s*history|past\s*hx|history|基礎疾病|過去病史)[^\]］＞>〉)）]*[\]］＞>〉)）]\s*[:：]?\s*$/i;
-const HANDOFF_BULLET = /^(#\s*\.?|\.|\*|•|●(?!\s*(ivf|diet|飲食))|-|\d+\s*[.)、])\s*/i;
 function parseIcuHandoff(text){
   const pts = [], bad = [];
   let cur = null, mode = 'prob', last = null;
@@ -142,9 +287,8 @@ function parseIcuHandoff(text){
     if(!line.trim()) continue;
     const h = line.match(HANDOFF_HEAD);
     if(h){
-      const sex = /男|M/i.test(h[5]) ? 'M' : 'F';
-      cur = {mrn:h[2], name:h[3], age:+h[4], sex, bed:h[1].toUpperCase(), adm:h[6] ? `${h[6]}-${pad(+h[7])}-${pad(+h[8])}` : '',
-        meds:[], notes:[], handoff:true, problems:[], hx:[], ivf:[], feeding:''};
+      cur = {mrn:h[2], name:h[3], age:+h[4], sex:/男|M/i.test(h[5]) ? 'M' : 'F', bed:h[1].toUpperCase(),
+        adm:h[6] ? `${h[6]}-${pad(+h[7])}-${pad(+h[8])}` : '', meds:[], notes:[], handoff:true, problems:[], hxItems:[], ivf:[], feeding:''};
       pts.push(cur); mode = 'prob'; last = null; continue;
     }
     if(!cur){ bad.push(line); continue; }
@@ -158,49 +302,55 @@ function parseIcuHandoff(text){
     const sub = last && (indented || /^\s*-\s/.test(line) && !/^\s*-\s*\./.test(line) && mode === 'prob');
     const t = clean(line.trim());
     if(!t) continue;
-    const list = mode === 'hx' ? cur.hx : cur.problems;
+    const list = mode === 'hx' ? cur.hxItems : cur.problems;
     if(sub && last) last.sub.push(t);
     else { last = {t, sub:[]}; list.push(last); }
   }
-  const join = x => [x.t, ...x.sub.map(s => '- ' + s)].join('\n');
   for(const q of pts){
-    q.problems = q.problems.map(join);
-    q.hx = q.hx.map(x => [x.t, ...x.sub.map(s => '  - ' + s)].join('\n')).join('\n');
+    q.problems = q.problems.map(x => [x.t, ...x.sub.map(s => '- ' + s)].join('\n'));
+    q.hxItems = q.hxItems.map(x => [x.t, ...x.sub.map(s => '  - ' + s)].join('\n'));
     q.ivf = q.ivf.join('\n');
   }
   return {pts, bad};
 }
-// Either format, or both pasted together: TeamPro blocks give meds; handoff blocks give problems / Phx / IVF / Diet.
+// Either format, or both pasted together: TeamPro blocks give meds; problem-list blocks give the history.
 function parseIcuText(text){
   const tp = parseTeamPro(text, {icu:true}), ho = parseIcuHandoff(text);
+  for(const q of tp.pts) icuNormalizeMeds(q.meds);
   if(!ho.pts.length) return tp;
   if(!tp.pts.length) return ho;
   const by = {}; for(const q of tp.pts) by[q.mrn] = q;
   const pts = [...tp.pts];
   for(const h of ho.pts){
     const q = by[h.mrn];
-    if(q) Object.assign(q, {handoff:true, problems:h.problems, hx:h.hx, ivf:h.ivf, feeding:h.feeding, sex:q.sex || h.sex});
+    if(q) Object.assign(q, {handoff:true, problems:h.problems, hxItems:h.hxItems, ivf:h.ivf, feeding:h.feeding, sex:q.sex || h.sex});
     else pts.push(h);
   }
   return {pts, bad:[]};
 }
 
 // ---------- import ----------
-// Only patients in this shift's beds count. "Not on the list" = transferred out applies only to patients
-// currently on the list in this shift's beds, never to the other shift's beds.
+// The shift comes from the beds; "not on the list" = transferred out applies only to that shift's beds.
+function shiftTypeOf(parsed){
+  const n = {}; for(const q of parsed.pts){ const t = typeOfBed(q.bed); if(t) n[t] = (n[t] || 0) + 1; }
+  return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || '';
+}
 function planIcuImport(parsed, type){
+  type = type || shiftTypeOf(parsed);
   const beds = ICU_BEDS[type] || [];
   const pts = parsed.pts.filter(q => beds.includes(icuBed(q.bed)));
   const mrns = new Set(pts.map(q => q.mrn)), occ = new Set(pts.map(q => icuBed(q.bed)));
+  const hasList = pts.length > 0;
   return {type, pts,
     outside: parsed.pts.filter(q => !beds.includes(icuBed(q.bed))),
     newOnes: pts.filter(q => !icuIn(I.patients[q.mrn])),
     moved: pts.filter(q => { const p = I.patients[q.mrn]; return icuIn(p) && p.bed !== icuBed(q.bed); }),
-    out: icuCurrent(type).filter(p => !mrns.has(p.mrn)),
-    empty: beds.filter(b => !occ.has(b))};
+    out: hasList ? icuCurrent(type).filter(p => !mrns.has(p.mrn)) : [],
+    empty: beds.filter(b => !occ.has(b)),
+    meds: pts.some(q => q.meds.length), history: pts.some(q => q.handoff)};
 }
 function applyIcuImport(plan, outMrns, d){
-  d = d || today();
+  d = d || shiftDate();
   for(const q of plan.pts){
     const p = I.patients[q.mrn] = Object.assign(I.patients[q.mrn] || {}, {...newIcuPatient(q.mrn), ...(I.patients[q.mrn] || {})}), bed = icuBed(q.bed);
     if(!icuIn(p)){ p.since = d; p.out = null; p.prevBed = ''; p.bedChangedOn = null; }
@@ -208,41 +358,50 @@ function applyIcuImport(plan, outMrns, d){
     Object.assign(p, {bed, fullBed:q.bed, name:q.name, age:q.age, lastSeen:d});
     if(q.adm) p.adm = q.adm;
     if(q.sex && !p.sex) p.sex = q.sex;
-    if(!q.handoff || q.meds.length){   // the handoff list has no meds: keep the last TeamPro meds
+    if(!q.handoff || q.meds.length){   // the problem-list export has no meds: keep the last TeamPro meds
       if(p.medsDate !== d){ if(p.medsDate) p.medsPrev = p.meds; p.medsDate = d; }
       p.meds = q.meds;
     }
-    if(q.handoff){   // the pasted list is the current one: it replaces problems / Phx; IVF / Diet count for this shift
-      if(q.problems.length) p.problems = q.problems.map(t => ({id:uid(), t}));
-      if(q.hx) p.hx = q.hx;
-      if(q.ivf) icuSetField(p, 'ivf', d, q.ivf);
-      if(q.feeding) icuSetField(p, 'feeding', d, q.feeding);
+    if(q.handoff){
+      p.raw = rawLines(q);
+      if(!p.curated && !p.items.length && !p.hx){
+        const h = historyFromRaw(q); p.items = h.items; p.hx = h.hx;
+        p.rawSeen = p.raw.map(x => normLine(x.t)); p.rawNew = [];
+      } else {
+        const seen = new Set(p.rawSeen || []);
+        const fresh = p.raw.filter(x => !seen.has(normLine(x.t)));
+        const known = new Set((p.rawNew || []).map(x => normLine(x.t)));
+        p.rawNew = [...(p.rawNew || []), ...fresh.filter(x => !known.has(normLine(x.t)))];
+      }
+      if(q.ivf && !(p.fields || {}).ivf) icuSetField(p, 'ivf', d, q.ivf);
+      if(q.feeding && !(p.fields || {}).feeding) icuSetField(p, 'feeding', d, q.feeding);
     }
   }
   for(const mrn of outMrns || []){ const p = I.patients[mrn]; if(p) p.out = d; }
-  if(!I.duties[d]) I.duties[d] = plan.type;
-  // snapshot of this shift, for "since the last shift"
+  // snapshot of this shift (merged with an earlier import of the same shift)
+  const prev = I.shifts[d] && I.shifts[d].type === plan.type ? I.shifts[d] : null;
   const snap = {type:plan.type, beds:{}, pressors:{}, abx:{}};
+  if(prev && !(outMrns || []).length && plan.pts.length < Object.keys(prev.beds).length) Object.assign(snap.beds, prev.beds);
   for(const q of plan.pts){
-    const a = icuAuto(I.patients[q.mrn].meds);
+    const m = icuMeds(I.patients[q.mrn].meds);
     snap.beds[icuBed(q.bed)] = q.mrn;
-    snap.pressors[q.mrn] = a.pressors;
-    snap.abx[q.mrn] = a.abx ? a.abx.split(', ') : [];
+    snap.pressors[q.mrn] = m.pressors.map(x => ({name:x.name, recipe:x.recipe}));
+    snap.abx[q.mrn] = m.abxList;
   }
+  for(const [b, mrn] of Object.entries(snap.beds)) if(!(mrn in snap.abx) && prev){ snap.abx[mrn] = prev.abx[mrn] || []; snap.pressors[mrn] = prev.pressors[mrn] || []; }
+  for(const mrn of outMrns || []) for(const [b, x] of Object.entries(snap.beds)) if(x === mrn) delete snap.beds[b];
   I.shifts[d] = snap;
   const keepFrom = addDays(d, -ICU_KEEP_DAYS);
   for(const k of Object.keys(I.shifts)) if(k < keepFrom) delete I.shifts[k];
   for(const p of Object.values(I.patients)) if(p.out && p.out < keepFrom) delete I.patients[p.mrn];
 }
 
-// The beds of shift d in order, with the patient in each (null = 空床); null when not on duty that day.
+// ---------- shifts ----------
+const shiftDates = () => Object.keys(I.shifts).sort();
+// The beds of shift d in order, with the patient in each (null = 空床).
 function icuRoster(d){
-  const type = I.duties[d]; if(!type) return null;
-  const snap = I.shifts[d], cur = icuCurrent(type);
-  return ICU_BEDS[type].map(bed => {
-    const mrn = snap && snap.type === type ? snap.beds[bed] : (cur.find(p => p.bed === bed) || {}).mrn;
-    return {bed, p:(mrn && I.patients[mrn]) || null};
-  });
+  const snap = I.shifts[d]; if(!snap) return null;
+  return ICU_BEDS[snap.type].map(bed => { const mrn = snap.beds[bed]; return {bed, p:(mrn && I.patients[mrn]) || null}; });
 }
 // Changes since the last imported shift of the same type (same beds).
 function icuChanges(d){
@@ -270,16 +429,129 @@ function icuChanges(d){
   return res;
 }
 
+// ---------- the two outputs ----------
+const sexAge = p => `${p.age ?? ''}${p.sex || ''}`;
+// One bed in the handoff-note format.
+function bedNote(p, opts){
+  const L = [`[${p.bed}] ${sexAge(p)} ${p.name}${p.headline ? '  ' + p.headline : ''}`];
+  if(p.dnr) L.push(`***${p.dnr}`);
+  if(p.hx) L.push(`Phx: ${p.hx}`);
+  const cc = p.items.filter(x => x.cc), pr = p.items.filter(x => !x.cc);
+  if(cc.length) L.push(`CC: ${cc.map(x => x.t).join('\n')}`);
+  for(const x of pr) L.push(`#. ${x.t}`);
+  const m = icuMeds(p.meds);
+  for(const [f, label] of ICU_FIELDS){
+    const v = icuField(p, f).v;
+    if(f === 'bp' && !v) continue;
+    if(f === 'other'){ if(v) L.push(v); continue; }
+    if(v || (opts && opts.blanks)) L.push(`${label}: ${v}`);
+  }
+  if(m.key) L.push(`重點藥物: ${m.key}`);
+  if(m.eye) L.push(`眼藥: ${m.eye}`);
+  if(m.temp) L.push(`今日臨時: ${m.temp}`);
+  return L.join('\n');
+}
+function fullNote(d){
+  const r = icuRoster(d) || [];
+  return `<${d.replace(/-/g, '')} Update>\n\n` + r.map(x => x.p ? bedNote(x.p, {blanks:true}) : `[${x.bed}] 空床`).join('\n\n') + '\n';
+}
+// The TeamPro handoff: one entry per occupied bed; untouched beds say Stationary condition.
+// New = not on the list at the previous shift of the same beds (on the very first import nobody counts as new).
+function isNewPatient(p, d){ const c = icuChanges(d); return !!(c && c.admitted.some(x => x.mrn === p.mrn)); }
+const defaultHandoff = (p, d) => isNewPatient(p, d) ? `New patient. ${p.headline || ''}`.trim() : 'Stationary condition';
+function handoffLine(p, d){
+  const own = (p.handoff || {})[d];
+  return own && own.trim() ? own.trim() : defaultHandoff(p, d);
+}
+function teamProText(d){
+  return (icuRoster(d) || []).filter(x => x.p).map(x => `${x.bed} ${handoffLine(x.p, d)}`).join('\n');
+}
+// Edited TeamPro text back into each bed's entry (lines that don't start with a bed number continue the bed above).
+function saveTeamProText(d, text){
+  const r = icuRoster(d) || [], byBed = {}; let cur = null;
+  for(const line of String(text || '').split('\n')){
+    const m = line.match(/^\s*(\d{4})\s+(.*)$/);
+    if(m && r.some(x => x.bed === m[1] && x.p)){ cur = m[1]; byBed[cur] = [m[2]]; }
+    else if(cur && line.trim()) byBed[cur].push(line);
+  }
+  for(const x of r){
+    if(!x.p || !(x.bed in byBed)) continue;
+    const t = byBed[x.bed].join('\n').trim();
+    const def = defaultHandoff(x.p, d);
+    if(t === def) delete x.p.handoff[d]; else x.p.handoff = {...x.p.handoff, [d]:t};
+  }
+}
+
+// ---------- Claude: draft the history in the user's style ----------
+const HX_SCHEMA = {type:'object', additionalProperties:false, required:['headline','phx','items','abx','warnings'], properties:{
+  headline:{type:'string'}, phx:{type:'string'},
+  items:{type:'array', items:{type:'object', additionalProperties:false, required:['t','cc'], properties:{t:{type:'string'}, cc:{type:'boolean'}}}},
+  abx:{type:'string'}, warnings:{type:'array', items:{type:'string'}}}};
+const HX_SYSTEM = `You rewrite an ICU patient's problem list, copied from the hospital system (HIS), into a surgical resident's own concise handoff style. The HIS text is messy and sometimes wrong.
+
+Output fields:
+- headline: one short background phrase shown after age/sex/name. A cancer with stage if there is one (e.g. "Sigmoid colon CA, stage IV", "GEJ CA s/p esophagectomy (03/09)"); otherwise the main diagnosis of this admission. For dialysis patients add the schedule ("ESRD on HD QW135").
+- phx: underlying diseases on ONE line, comma-separated, abbreviated: "CAD s/p stent, CKD3, DM, HTN, gout". Old cancers / operations: disease + "post OP" or short procedure + year ("breast CA post OP in 2017", "rectal CA s/p LAR in 2019"). Drop locations and details of old problems ("old stroke", not its lobes). Empty string if none.
+- items: the problems of this admission, each {t, cc}.
+  * cc=true for the chief complaint: the main SURGICAL disease and its operation that this admission is about (e.g. a hip fracture s/p hemiarthroplasty, a colon CA s/p hemicolectomy). Usually exactly one. For a non-surgical patient, the main reason for admission.
+  * cc=false for active problems (complications, infections, respiratory failure, bleeding...).
+  * Every procedure must be kept, written "<problem> s/p <procedure> on MM/DD". Several procedures for one problem go on following lines starting with "  - s/p ... on MM/DD". Procedures done on the same day may be joined with " + ", keeping only the main 1-2 ("s/p I&D + T-loop on 11/29").
+  * Culture results go right after their problem: "HAP, Sp/C: CR-PsA (12/06)", "Urosepsis, B/C: E. coli".
+  * Drop narrative findings ("Clear mucus lake and no bleeder" -> ", no bleeder"), sizes, doses, ETT size, classification grades.
+- abx: antibiotic courses mentioned inside the problem list, moved out of it ("Tazocin (12/05-) + Teico (12/07-)"); empty string if none.
+- warnings: things that look wrong in the HIS text, in Traditional Chinese, e.g. a date after today. Do not flag procedures dated before the admission date (often done in the ED).
+
+Style: fix spelling mistakes. Abbreviate: carcinoma/adenocarcinoma -> CA, right/left -> Rt'/Lt', loop colostomy -> T-loop, s/p, fracture stays "fracture". Dates of the current year as MM/DD; earlier years keep the year. English only (Chinese is fine where the source uses it). Never invent anything that is not in the source.`;
+// Two made-up examples (no real patient) showing the style.
+const HX_EXAMPLES = [
+  {raw:`. Pneumonia with Klebsiella pneumonia in Sp/cul on 5/16
+. Acute respiratory failure, s/p ETT + MV on 2026/05/12
+. Upper GI bleeding, complicated with hypovolemic shock
+  - s/p PES on 2026/05/08
+  - PES on 05/14: no active bleeder, previous ulcer s/p hemoclip
+. Left femur intertrochanteric fracture, AO 31-A2, status post PFNA on 2026/05/05
+[Underlying]
+-. Coronary artery disease s/p stenting 10 years ago at other hospital
+-. Chronic kidney disease, stage 4
+-. Diabetes mellitus
+-. Hypertension`,
+   out:{headline:"Lt' femur intertrochanteric fracture", phx:'CAD s/p stent, CKD4, DM, HTN', abx:'', warnings:[], items:[
+     {t:"Lt' femur intertrochanteric fracture s/p PFNA on 05/05", cc:true},
+     {t:'UGIB with hypovolemic shock\n  - s/p PES on 05/08\n  - s/p PES on 05/14, no bleeder', cc:false},
+     {t:'Acute respiratory failure s/p ETT + MV on 05/12', cc:false},
+     {t:'Pneumonia, Sp/C: KP (05/16)', cc:false}]}},
+  {raw:`#. Sepsis, B/C: E.coli
+    - Cefazolin (5/20-5/22) -> Flomoxef (5/22- )
+#. Sigmoid colon adenocarcinoma with perforation s/p Hartmann procedure on 2026/05/19
+#. Ventilator dependence
+  - s/p extubation on 5/21, re-intubation on 5/22 (ETT 7.5 fixed 22cm)
+＜Past history＞
+. Left breast invasive ductal carcinoma s/p modified radical mastectomy on 2015/03/02
+. Old cerebral infarction, right MCA territory
+. Hypertension`,
+   out:{headline:'Sigmoid colon CA with perforation', phx:'HTN, old stroke, breast CA post OP in 2015', abx:'Cefazolin (05/20-05/22) -> Flomoxef (05/22-)', warnings:[], items:[
+     {t:'Sigmoid colon CA with perforation s/p Hartmann procedure on 05/19', cc:true},
+     {t:'Sepsis, B/C: E. coli', cc:false},
+     {t:'Ventilator dependence\n  - s/p extubation on 05/21\n  - s/p re-intubation on 05/22', cc:false}]}}
+];
+function hxPrompt(p, today){
+  const ex = HX_EXAMPLES.map((e, i) => `Example ${i + 1} HIS text:\n${e.raw}\nExample ${i + 1} output:\n${JSON.stringify(e.out)}`).join('\n\n');
+  const raw = (p.raw || []).map(x => (x.sec === 'hx' ? '[Underlying] ' : '') + (x.sub ? '  - ' : '. ') + x.t).join('\n');
+  return `${ex}\n\nToday is ${today}. Admission date ${p.adm || 'unknown'}. Patient ${sexAge(p)}.\nHIS text:\n${raw}`;
+}
+
 // ---------- iCloud sync (same scheme as the 查房 app: per item, last change wins) ----------
-// Items: p:<mrn> patients, h:<date> shift snapshots, d:duties. Settings stay on each device.
+// Items: p:<mrn> patients, h:<date> shift snapshots, a:abbr drug names, o:opts remembered choices. Settings stay on each device.
 let ISNAP = null;
 function icuSyncItems(s){
   const m = {};
   for(const [k, p] of Object.entries(s.patients || {})) m['p:' + k] = p;
   for(const [k, x] of Object.entries(s.shifts || {})) m['h:' + k] = x;
-  m['d:duties'] = s.duties || {};
+  m['a:abbr'] = s.abbr || {};
+  m['o:opts'] = s.opts || {};
   return m;
 }
+const ICU_FIXED_ITEMS = ['a:abbr','o:opts'];
 function icuSyncMeta(s){ s.sync = s.sync || {}; s.sync.mt = s.sync.mt || {}; s.sync.tomb = s.sync.tomb || {}; return s.sync; }
 function icuStamp(s, now){
   const meta = icuSyncMeta(s), cur = {};
@@ -287,7 +559,7 @@ function icuStamp(s, now){
     cur[k] = JSON.stringify(v);
     if(ISNAP && ISNAP[k] !== cur[k]){ meta.mt[k] = now; delete meta.tomb[k]; }
   }
-  if(ISNAP) for(const k of Object.keys(ISNAP)) if(!(k in cur) && k !== 'd:duties'){ meta.tomb[k] = now; delete meta.mt[k]; }
+  if(ISNAP) for(const k of Object.keys(ISNAP)) if(!(k in cur) && !ICU_FIXED_ITEMS.includes(k)){ meta.tomb[k] = now; delete meta.mt[k]; }
   ISNAP = cur;
 }
 function icuResetSnap(s){ ISNAP = null; icuStamp(s, 0); }
@@ -295,11 +567,13 @@ function icuGetItem(s, k){
   const id = k.slice(2);
   if(k[0] === 'p') return (s.patients || {})[id];
   if(k[0] === 'h') return (s.shifts || {})[id];
-  if(k === 'd:duties') return s.duties;
+  if(k === 'a:abbr') return s.abbr;
+  if(k === 'o:opts') return s.opts;
 }
 function icuSetItem(s, k, v){
   const id = k.slice(2);
-  if(k === 'd:duties'){ s.duties = v || {}; return; }
+  if(k === 'a:abbr'){ s.abbr = v || {}; return; }
+  if(k === 'o:opts'){ s.opts = v || {}; return; }
   const box = k[0] === 'p' ? 'patients' : k[0] === 'h' ? 'shifts' : null;
   if(box){ if(v === undefined) delete s[box][id]; else s[box][id] = v; }
 }
@@ -326,7 +600,6 @@ function icuMerge(local, remote){
   res.state = migrateIcu(out);
   return res;
 }
-// The file written to iCloud Drive: everything except this device's settings.
 function icuSyncFile(s, device, now){
   const o = JSON.parse(JSON.stringify(s));
   delete o.settings;

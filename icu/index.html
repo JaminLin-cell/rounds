@@ -408,6 +408,54 @@ pre.raw{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,M
 .seg0{display:flex;gap:4px}
 .seg0 button{border:1px solid var(--line);background:none;border-radius:999px;padding:6px 12px;font-size:14px;white-space:nowrap;color:var(--muted)}
 .seg0 button.on{border-color:var(--text);color:var(--text)}
+
+/* ICU v2 */
+.navs{display:flex;gap:4px}
+.navs .ib{font-size:22px;min-width:40px}
+.acts{display:flex;gap:8px;margin-bottom:8px}
+.acts .btn{flex:1}
+.blk{cursor:pointer;font-size:13.5px;line-height:1.5}
+.blk .bh{font-size:15px;margin-bottom:2px}
+.blk .hl{color:var(--muted)}
+.blk .ln{display:flex;gap:8px;padding:1px 0}
+.blk .ln .k{flex:none;width:44px;color:var(--muted);font-size:12px;padding-top:1px}
+.blk .ln.chgl{background:var(--todo);border-radius:6px;margin:1px -6px;padding:1px 6px}
+.blk .km{color:var(--muted);font-size:12.5px}
+.blk .hoL{color:var(--accent)}
+.bds{display:flex;gap:4px;flex-wrap:wrap;margin:2px 0 4px}
+.bd{font-size:11px;padding:0 6px;border-radius:5px;background:var(--line);color:var(--muted)}
+.bd.amber{background:var(--todo);color:var(--amber)}
+.bd.busy{background:var(--accent);color:#fff}
+.bd.gray{opacity:.7}
+.dnr{display:inline-block;font-size:11px;padding:0 6px;border-radius:5px;background:#fde2e2;color:#b42318;font-weight:600}
+.emptybeds{font-size:12px;color:var(--faint);padding:6px 4px 12px}
+.mono{font:13px/1.45 ui-monospace,Menlo,monospace}
+.ccsw{flex:none;width:40px;border:1px solid var(--line);background:none;border-radius:7px;font-size:12px;font-weight:600;color:var(--muted);padding:2px 0;cursor:pointer}
+.ccsw.on{border-color:var(--accent);color:var(--accent)}
+.fr.item{align-items:flex-start}
+.rawn{border-top:1px solid var(--line);padding:6px 0;font-size:13px}
+.rbtn{display:flex;gap:6px;margin-top:4px}
+.rbtn button{border:1px solid var(--line);background:none;border-radius:999px;font-size:12px;padding:2px 10px;color:var(--accent);cursor:pointer}
+.rawl{display:block;width:100%;text-align:left;border:1px solid var(--line);background:none;border-radius:8px;padding:6px 8px;margin:4px 0;font-size:13px;color:var(--text);cursor:pointer}
+.rawl.sub{margin-left:16px;width:calc(100% - 16px)}
+.rawl.on{border-color:var(--accent);background:rgba(0,113,227,.06);color:var(--muted)}
+.rawl .tag{font-size:10px;border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-right:6px;color:var(--muted)}
+.mg{padding:6px 0;border-top:1px solid var(--line)}
+.card h2 + .mg,.card h2 + .small + .mg{border-top:0}
+.mgh{font-size:11px;color:var(--muted);margin-bottom:2px;cursor:pointer}
+.mi{font-size:13.5px;padding:1px 0}
+.mi.st{color:var(--faint);text-decoration:line-through}
+.nw{font-size:10px;padding:0 5px;border-radius:5px;background:#dcfce7;color:#15803d;margin-left:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chip{border:1px solid var(--line);background:none;border-radius:999px;padding:5px 11px;font-size:14px;color:var(--text);cursor:pointer}
+.chip.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.chip.add,.chip.ren{color:var(--accent);padding:5px 9px}
+.chip.add2{border-color:var(--accent);color:var(--accent)}
+.gr{display:flex;align-items:center;gap:8px}
+.gk{width:16px;font-weight:600;color:var(--muted)}
+.inl3{display:flex;gap:6px;margin:6px 0}
+.inl3 .sel{flex:1;height:36px;padding:0 6px}
+.bld{max-height:46vh;overflow:auto}
 </style>
 </head>
 <body>
@@ -418,27 +466,26 @@ pre.raw{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,M
 <script>
 'use strict';
 I = loadIcu(); icuResetSnap(I);
-let selDate = today();
-let importUI = null;   // {date, type}
-let pendingIcu = null; // {plan, date}
+let viewDate = null;      // shift shown on the sheet
+let pendingIcu = null;    // parsed import waiting for 匯入
+const BUSY = new Set();   // mrns being drafted by Claude
 
 function $(s){ return document.querySelector(s); }
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function save(){ if(!saveIcu()){ toast('儲存失敗，手機空間可能不足'); return false; } return true; }
-function toast(msg, action){
+function toast(msg, action, ms){
   document.querySelectorAll('.toast').forEach(t => t.remove());
   const t = document.createElement('div'); t.className = 'toast';
   t.innerHTML = `<span>${esc(msg)}</span>` + (action ? `<button>${esc(action.label)}</button>` : '');
   if(action) t.querySelector('button').onclick = () => { action.fn(); t.remove(); };
-  document.body.appendChild(t); setTimeout(() => t.remove(), action ? 5000 : 2400);
+  document.body.appendChild(t); setTimeout(() => t.remove(), ms || (action ? 5000 : 2400));
 }
-// Every change goes through act(): snapshot, change, save, re-render, offer "復原".
 const UNDO = [];
 function act(label, fn, opts){
   const before = JSON.stringify(I);
   const r = fn();
   save();
-  UNDO.unshift({label, before}); if(UNDO.length > 20) UNDO.pop();
+  UNDO.unshift({label, before}); if(UNDO.length > 30) UNDO.pop();
   render();
   if(!opts || opts.toast !== false) toast(label, {label:'復原', fn:() => undoAt(0)});
   return r;
@@ -446,7 +493,8 @@ function act(label, fn, opts){
 function undoAt(i){
   const u = UNDO[i]; if(!u) return;
   document.querySelectorAll('.sheetbg').forEach(s => s.remove());
-  I = migrateIcu(JSON.parse(u.before)); UNDO.splice(0, i + 1); save(); render(); toast('已復原：' + u.label);
+  const key = I.settings.apiKey;
+  I = migrateIcu(JSON.parse(u.before)); I.settings.apiKey = key; UNDO.splice(0, i + 1); save(); render(); toast('已復原：' + u.label);
 }
 function sheet(html, onMount){
   const bg = document.createElement('div'); bg.className = 'sheetbg';
@@ -455,9 +503,13 @@ function sheet(html, onMount){
   const close = () => { bg.remove(); };
   document.body.appendChild(bg);
   const el = bg.querySelector('.sheet');
-  const c = el.querySelector('[data-close]'); if(c) c.onclick = close;
+  el.querySelectorAll('[data-close]').forEach(c => c.onclick = close);
   onMount && onMount(el, close);
   return close;
+}
+async function copyText(t){
+  try{ await navigator.clipboard.writeText(t); return true; }
+  catch(e){ const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); let ok = false; try{ ok = document.execCommand('copy'); }catch(err){} ta.remove(); return ok; }
 }
 const ICON = {
   list:'<svg class="i" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>',
@@ -466,222 +518,427 @@ const ICON = {
   back:'<svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>'
 };
 function tabbar(route){
-  const tabs = [['#/',ICON.list,'清單',['','p']],['#/import',ICON.import,'匯入',['import']],['#/settings',ICON.gear,'設定',['settings']]];
+  const tabs = [['#/',ICON.list,'交班單',['','p']],['#/import',ICON.import,'貼上',['import']],['#/settings',ICON.gear,'設定',['settings']]];
   $('#tabbar').innerHTML = tabs.map(([h,i,l,rs]) => `<a href="${h}" class="${rs.includes(route)?'on':''}">${i}${l}</a>`).join('');
 }
-const shortType = t => t === 'SIS' ? '支援' : t === 'SI' ? 'SI' : '';
-const sexAge = p => `${p.age ?? ''}${p.sex || ''}`;
 const nameOf = mrn => { const p = I.patients[mrn]; return p ? p.name : '#' + mrn; };
+const curShift = () => { const ds = shiftDates(); if(viewDate && I.shifts[viewDate]) return viewDate; return I.shifts[shiftDate()] ? shiftDate() : ds[ds.length - 1] || null; };
+const fieldLabel = f => (ICU_FIELDS.find(x => x[0] === f) || [])[1] || f;
+const lines = s => esc(s).replace(/\n/g, '<br>');
 
-// ================= list =================
-function weekStrip(sel){
-  const s = new Date(sel + 'T00:00');
-  const start = new Date(s); start.setDate(s.getDate() - s.getDay() - 7*26);
-  let html = '<div class="weeks" id="weeks">';
-  for(let w = 0; w < 53; w++){
-    html += '<div class="week">';
-    for(let i = 0; i < 7; i++){
-      const d = new Date(start); d.setDate(start.getDate() + w*7 + i);
-      const k = ymd(d), ty = I.duties[k];
-      html += `<button class="day ${k===sel?'sel':''} ${k===today()?'today':''}" data-date="${k}"><span class="w">${WD[i]}</span><span class="n">${d.getDate()}</span><span class="dty">${shortType(ty)}</span></button>`;
-    }
-    html += '</div>';
+// ================= Claude =================
+const MODEL = 'claude-opus-5-5';
+const SDK_URL = 'https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@0.133.0/+esm';
+let _Anthropic, _client, _clientKey;
+async function askClaude(content, schema, system){
+  const key = I.settings.apiKey;
+  if(!key) throw new Error('請先到「設定」輸入 Claude API key');
+  if(!_Anthropic) _Anthropic = (await import(SDK_URL)).default;
+  if(!_client || _clientKey !== key){ _client = new _Anthropic({apiKey:key, dangerouslyAllowBrowser:true, maxRetries:4}); _clientKey = key; }
+  let res;
+  try{ res = await _client.beta.messages.create({
+    model:MODEL, max_tokens:8000, betas:['server-side-fallback-2026-07-01'], fallbacks:'default', system,
+    output_config:{effort:'low', format:{type:'json_schema', schema}}, messages:[{role:'user', content}]
+  }); }
+  catch(err){
+    if(err.status === 401) throw new Error('API key 無效，請到「設定」重新輸入');
+    if(err.status === 429) throw new Error('請求太頻繁，稍等一下再試');
+    if(err.status === 400 && /credit/i.test(err.message)) throw new Error('API 帳戶餘額不足');
+    throw new Error(navigator.onLine ? (err.message || '連線失敗') : '沒有網路（醫院 Wi-Fi 連不到 Claude，請用行動網路）');
   }
-  return html + '</div>';
+  if(res.stop_reason === 'refusal') throw new Error('Claude 無法處理這份內容');
+  return JSON.parse(res.content.filter(b => b.type === 'text').map(b => b.text).join(''));
+}
+async function draftHistory(mrns){
+  mrns = mrns.filter(m => I.patients[m] && (I.patients[m].raw || []).length && !BUSY.has(m));
+  if(!mrns.length){ toast('沒有可以整理的病歷原文（要先貼 HIS 病歷）'); return; }
+  if(!I.settings.apiKey){ toast('請先到「設定」輸入 Claude API key'); return; }
+  let done = 0, fail = 0;
+  mrns.forEach(m => BUSY.add(m)); render();
+  for(const mrn of mrns){
+    const p = I.patients[mrn];
+    toast(`Claude 整理中… ${done + fail + 1}/${mrns.length}（${p.bed}）`, null, 60000);
+    try{
+      const draft = await askClaude(hxPrompt(p, today()), HX_SCHEMA, HX_SYSTEM);
+      act(`${p.bed} Claude 整理好了`, () => { curateWith(p, draft); p.draft = true; p.warnings = draft.warnings || []; }, {toast:false});
+      done++;
+    }catch(err){ fail++; toast(`${p.bed}：${err.message}`, null, 4000); await new Promise(r => setTimeout(r, 1500)); if(/key|餘額|網路/.test(err.message)) break; }
+    finally{ BUSY.delete(mrn); }
+  }
+  render();
+  toast(fail ? `整理完 ${done} 床，${fail} 床失敗` : `整理完 ${done} 床，請逐床確認`, null, 3500);
+}
+
+// ================= the shift sheet (main view) =================
+function fieldHtml(p, f, label, compact){
+  const v = icuField(p, f);
+  if(f === 'bp' && !v.v && v.state !== 'changed') return compact ? '' : `<div class="fr" data-field="bp"><span class="fl">BP</span><div class="fv faint">—</div></div>`;
+  let body;
+  if(v.state === 'changed') body = `<span class="chgb">用藥有變</span> <span class="pw">${v.v ? esc(v.v) : '（現在沒有）'}</span>${v.prev ? `<div class="prev">之前：${esc(v.prev)}</div>` : ''}`;
+  else if(v.state === 'auto') body = `<span class="pw">${esc(v.v)}</span> <span class="since">從用藥</span>`;
+  else if(v.v) body = `<span class="pw">${esc(v.v)}</span>`;
+  else body = '<span class="faint">—</span>';
+  if(compact) return (v.v || v.state === 'changed') ? `<div class="ln ${v.state === 'changed' ? 'chgl' : ''}"><span class="k">${label}</span>${body}</div>` : (f === 'other' ? '' : `<div class="ln"><span class="k">${label}</span><span class="faint">—</span></div>`);
+  const keep = v.state === 'changed' && v.prev ? `<button class="cf" data-keep="${f}">用之前的</button>` : '';
+  return `<div class="fr" data-field="${f}"><span class="fl">${label}</span><div class="fv">${body}</div>${keep}</div>`;
+}
+function historyHtml(p, compact){
+  const cc = p.items.filter(x => x.cc), pr = p.items.filter(x => !x.cc);
+  let h = '';
+  if(p.dnr) h += `<div class="ln"><span class="dnr">${esc(p.dnr)}</span></div>`;
+  if(p.hx) h += `<div class="ln"><span class="k">Phx</span><span class="pw">${esc(p.hx)}</span></div>`;
+  if(cc.length) h += `<div class="ln"><span class="k">CC</span><span class="pw">${cc.map(x => esc(x.t)).join('\n')}</span></div>`;
+  for(const x of pr) h += `<div class="ln"><span class="k">#.</span><span class="pw">${esc(x.t)}</span></div>`;
+  return h;
+}
+function badges(p){
+  const b = [];
+  if(BUSY.has(p.mrn)) b.push('<span class="bd busy">Claude 整理中</span>');
+  else if(!p.curated && (p.raw || []).length) b.push('<span class="bd">未整理</span>');
+  else if(p.draft) b.push('<span class="bd">草稿待確認</span>');
+  if((p.rawNew || []).length) b.push(`<span class="bd">病歷新增 ${p.rawNew.length} 行</span>`);
+  if(ICU_MED_FIELDS.some(f => icuField(p, f).state === 'changed')) b.push('<span class="bd amber">用藥有變</span>');
+  if(!(p.meds || []).length) b.push('<span class="bd gray">沒有用藥資料</span>');
+  return b.join('');
 }
 function changesHtml(d){
   const c = icuChanges(d); if(!c) return '';
   const nm = x => `${x.bed} ${esc(nameOf(x.mrn))}`;
-  const lines = [];
-  if(c.admitted.length) lines.push(`新入 ${c.admitted.map(nm).join('、')}`);
-  if(c.out.length) lines.push(`轉出 ${c.out.map(nm).join('、')}`);
-  for(const m of c.moved) lines.push(`換床 ${esc(nameOf(m.mrn))} ${m.from}→${m.to}`);
-  for(const a of c.abx) lines.push(`${a.bed} Abx ${[a.added.length ? '新增 ' + a.added.join('、') : '', a.stopped.length ? '停用 ' + a.stopped.join('、') : ''].filter(Boolean).join('；')}`);
-  for(const pr of c.pressors) lines.push(`<span class="warn">${pr.bed} 升壓劑 ${[pr.added.length ? '新增 ' + pr.added.join('、') : '', pr.stopped.length ? '停用 ' + pr.stopped.join('、') : '', pr.changed.length ? pr.changed.join('、') + ' 配法改變' : ''].filter(Boolean).join('；')}</span>`);
-  return `<div class="card chg"><div class="chgh">跟 ${md(c.since)}（${wd(c.since)}）那班比</div>${lines.length ? lines.map(l => `<div>${l}</div>`).join('') : '<div class="muted">沒有變化</div>'}</div>`;
+  const L = [];
+  if(c.admitted.length) L.push(`新入 ${c.admitted.map(nm).join('、')}`);
+  if(c.out.length) L.push(`轉出 ${c.out.map(nm).join('、')}`);
+  for(const m of c.moved) L.push(`換床 ${esc(nameOf(m.mrn))} ${m.from}→${m.to}`);
+  for(const a of c.abx) L.push(`${a.bed} Abx ${[a.added.length ? '新增 ' + a.added.join('、') : '', a.stopped.length ? '停 ' + a.stopped.join('、') : ''].filter(Boolean).join('；')}`);
+  for(const pr of c.pressors) L.push(`<span class="warn">${pr.bed} 升壓劑 ${[pr.added.length ? '新增 ' + pr.added.join('、') : '', pr.stopped.length ? '停 ' + pr.stopped.join('、') : '', pr.changed.length ? pr.changed.join('、') + ' 配法改變' : ''].filter(Boolean).join('；')}</span>`);
+  if(!L.length) return '';
+  return `<div class="card chg"><div class="chgh">跟 ${md(c.since)}（${wd(c.since)}）那班比</div>${L.map(l => `<div>${l}</div>`).join('')}</div>`;
 }
-function viewList(){
-  const d = selDate, t = today(), type = I.duties[d], roster = icuRoster(d);
-  const sd = new Date(d + 'T00:00');
-  const n = roster ? roster.filter(r => r.p).length : 0;
-  let html = `<div class="top"><h1>${md(d)}（${wd(d)}）<span class="sub">${type ? `${icuTypeName(type)} · ${n} 床有人` : '不值班'}</span></h1>
-    <button class="ib" data-duty>${type ? '班別' : '設定班別'}</button></div>
-    <div class="cal"><div class="calhead"><span class="m">${sd.getFullYear()} 年 ${sd.getMonth()+1} 月<input type="date" id="jump" value="${d}"></span>${d!==t?`<button data-date="${t}">回到今天</button>`:''}</div>${weekStrip(d)}</div>
-    <div class="wrap">`;
-  if(!type){
-    html += `<div class="empty-state">這天沒有值班<div class="dutybtns"><button class="btn sec" data-setduty="SIS">SI 支援</button><button class="btn sec" data-setduty="SI">SI</button></div></div>`;
-  } else {
-    if(!I.shifts[d]) html += `<div class="card small">${d < t ? '這班沒有匯入名單，下面是目前的床位。' : `這班還沒匯入名單。<a href="#/import" class="lnk">匯入 TeamPro</a>`}</div>`;
-    html += changesHtml(d);
-    html += '<div class="list">';
-    for(const {bed, p} of roster){
-      if(!p){ html += `<div class="row empty"><div class="who"><div class="b">${bed}</div></div><div class="mid faint">空床</div></div>`; continue; }
-      const a = icuAuto(p.meds), cc = String(p.cc || '').split('\n')[0];
-      const tags = [...a.pressors.map(x => `<span class="tg bp">${esc(x.name)}</span>`), ...(a.abx ? a.abx.split(', ') : []).map(x => `<span class="tg">${esc(x)}</span>`)];
-      const marks = [];
-      if(p.since === d && I.shifts[d]) marks.push('<span class="mk">新</span>');
-      if(p.out && p.out <= d) marks.push('<span class="mk">已轉出</span>');
-      html += `<div class="row" data-go="${p.mrn}"><div class="who"><div class="b ${p.bedChangedOn === d ? 'moved' : ''}">${bed}</div><div class="nm">${esc(p.name)}</div></div>
-        <div class="mid"><div class="dx ${cc ? '' : 'empty'}">${cc ? esc(cc) : esc(sexAge(p)) + (p.vs ? ' · VS ' + esc(p.vs) : '')}</div>${tags.length ? `<div class="tk">${tags.join('')}</div>` : ''}</div>
-        ${marks.length ? `<div class="side">${marks.join('')}</div>` : ''}</div>`;
-    }
-    html += '</div>';
+function viewSheet(){
+  const d = curShift();
+  if(!d){
+    $('#app').innerHTML = `<div class="top"><h1>ICU 值班</h1></div><div class="wrap"><div class="empty-state">還沒有名單<div class="small muted" style="margin:8px 0 14px">貼上 TeamPro 用藥和 HIS 病歷，兩種一起貼或分開貼都可以。</div><a class="btn" href="#/import">貼上名單</a></div></div>`;
+    return;
   }
+  viewDate = d;
+  const snap = I.shifts[d], roster = icuRoster(d), ds = shiftDates(), i = ds.indexOf(d);
+  const occ = roster.filter(x => x.p), empty = roster.filter(x => !x.p).map(x => x.bed);
+  const todo = occ.filter(x => !x.p.curated && (x.p.raw || []).length && !BUSY.has(x.p.mrn)).map(x => x.p.mrn);
+  let html = `<div class="top"><h1>${md(d)}（${wd(d)}）${icuTypeName(snap.type)}<span class="sub">${occ.length} 床有人</span></h1>
+      <div class="navs">${i > 0 ? `<button class="ib" data-shift="${ds[i-1]}" aria-label="上一班">‹</button>` : ''}${i < ds.length - 1 ? `<button class="ib" data-shift="${ds[i+1]}" aria-label="下一班">›</button>` : ''}</div></div>
+    <div class="wrap">
+    <div class="acts"><button class="btn sec" data-out="teampro">交班（TeamPro）</button><button class="btn sec" data-out="full">複製完整版</button></div>`;
+  if(d !== shiftDate() && !I.shifts[shiftDate()]) html += `<div class="card small">這是 ${md(d)} 的名單。今天（${md(shiftDate())}）還沒貼名單。<a href="#/import" class="lnk">貼上</a></div>`;
+  if(todo.length) html += `<div class="card small">${todo.length} 床的病史還沒整理。${I.settings.apiKey ? `<button class="btn sm" data-draftall>用 Claude 整理這 ${todo.length} 床</button>` : '到「設定」填入 Claude API key 就能自動整理；也可以點進每床，從病歷原文點選。'}</div>`;
+  html += changesHtml(d);
+  for(const {bed, p} of occ){
+    const m = icuMeds(p.meds), ho = (p.handoff || {})[d];
+    html += `<div class="card blk" data-go="${p.mrn}">
+      <div class="bh"><b>[${bed}]</b> ${esc(sexAge(p))} ${esc(p.name)}${p.headline ? ` <span class="hl">${esc(p.headline)}</span>` : ''}${isNewPatient(p, d) ? ' <span class="mk">新</span>' : ''}</div>
+      ${badges(p) ? `<div class="bds">${badges(p)}</div>` : ''}
+      ${historyHtml(p, true)}
+      ${ICU_FIELDS.map(([f, l]) => fieldHtml(p, f, l, true)).join('')}
+      ${m.key ? `<div class="ln km"><span class="k">重點</span><span>${esc(m.key)}</span></div>` : ''}
+      ${m.temp ? `<div class="ln km"><span class="k">臨時</span><span>${esc(m.temp)}</span></div>` : ''}
+      ${ho ? `<div class="ln hoL"><span class="k">交班</span><span class="pw">${esc(ho)}</span></div>` : ''}
+    </div>`;
+  }
+  if(empty.length) html += `<div class="emptybeds">空床：${empty.join('、')}</div>`;
   html += '</div>';
   $('#app').innerHTML = html;
-  const weeks = $('#weeks'); weeks.scrollLeft = weeks.clientWidth * 26;
-  $('#jump').onchange = e => { if(e.target.value){ selDate = e.target.value; render(); } };
 }
-function dutySheet(d){
-  const cur = I.duties[d];
-  sheet(`<h3>${md(d)}（${wd(d)}）的班別<span class="sp"></span><button class="ib" data-close>取消</button></h3>
-    <div class="dlist2">
-      <button class="btn ${cur==='SIS'?'':'sec'}" data-t="SIS">SI 支援<div class="small">CVS 2540–2549 · SICU 2550–2556，15 床</div></button>
-      <button class="btn ${cur==='SI'?'':'sec'}" data-t="SI">SI<div class="small">SICU 2557–2571，14 床</div></button>
-      <button class="btn sec" data-t="">不值班</button>
-    </div>`, (el, close) => {
-      el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { close(); const t = b.dataset.t; act(`${md(d)} ${t ? '設為 ' + icuTypeName(t) : '不值班'}`, () => icuSetDuty(d, t)); });
+function outputSheet(kind){
+  const d = curShift(); if(!d) return;
+  if(kind === 'full'){
+    const t = fullNote(d);
+    copyText(t).then(ok => toast(ok ? '已複製整班完整版' : '無法自動複製，請長按選取'));
+    sheet(`<h3>整班完整版<span class="sp"></span><button class="ib" data-close>關閉</button></h3><textarea class="t mono" rows="16" readonly>${esc(t)}</textarea>
+      <div class="row2"><button class="btn" data-copy>再複製一次</button></div>`, el => { el.querySelector('[data-copy]').onclick = () => copyText(t).then(ok => toast(ok ? '已複製' : '請長按選取')); });
+    return;
+  }
+  const t = teamProText(d);
+  sheet(`<h3>${md(d)} 交班（TeamPro）<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+    <div class="small muted" style="margin-bottom:6px">直接在這裡改，按「複製」會一起存回每一床。沒記事情的床寫 Stationary condition。</div>
+    <textarea class="t mono" rows="14" data-v>${esc(t)}</textarea>
+    <div class="row2"><button class="btn sec" data-save>只存回</button><button class="btn" data-copy>複製</button></div>`, (el, close) => {
+      const ta = el.querySelector('[data-v]');
+      el.querySelector('[data-save]').onclick = () => { close(); act('交班已存回各床', () => saveTeamProText(d, ta.value)); };
+      el.querySelector('[data-copy]').onclick = async () => { const ok = await copyText(ta.value); close(); act(ok ? '已複製交班，可以貼到 TeamPro' : '已存回（無法自動複製，請長按選取）', () => saveTeamProText(d, ta.value), {toast:false}); toast(ok ? '已複製交班，可以貼到 TeamPro' : '請長按選取複製'); };
     });
 }
 
-// ================= patient =================
-function fieldHtml(p, f, label, d){
-  const v = icuField(p, f, d);
-  const conf = ['carry','auto','changed'].includes(v.state) ? `<button class="cf" data-confirm="${f}">確認</button>` : '';
-  let body;
-  if(v.state === 'now') body = v.v ? `<span class="pw">${esc(v.v)}</span>` : '<span class="faint">（空白）</span>';
-  else if(v.state === 'carry') body = `<span class="muted pw">${esc(v.v) || '（空白）'}</span> <span class="since">上次 ${md(v.since)}</span>`;
-  else if(v.state === 'auto') body = `<span class="muted pw">${esc(v.v)}</span> <span class="since">從用藥</span>`;
-  else if(v.state === 'changed') body = `<span class="chgb">用藥有變</span><div class="pw">${v.v ? esc(v.v) : '<span class="faint">（現在沒有）</span>'}</div>${v.prev ? `<div class="prev">上次 ${md(v.since)}：${esc(v.prev)}</div>` : ''}`;
-  else body = '<span class="faint">—</span>';
-  let extra = '';
-  if(f === 'special'){ const anti = icuAuto(p.meds).anti; if(anti) extra = `<div class="since">用藥有抗凝：${esc(anti)}</div>`; }
-  return `<div class="fr" data-field="${f}"><span class="fl">${label}</span><div class="fv">${body}${extra}</div>${conf}</div>`;
-}
-function viewDetail(mrn){
+// ================= bed page =================
+function viewBed(mrn){
   const p = I.patients[mrn];
   if(!p){ location.hash = '#/'; return; }
-  const d = selDate, type = I.duties[d], roster = icuRoster(d) || [];
-  const occ = roster.filter(r => r.p).map(r => r.p);
+  const d = curShift() || shiftDate(), roster = icuRoster(d) || [];
+  const occ = roster.filter(x => x.p).map(x => x.p);
   const i = occ.findIndex(x => x.mrn === mrn), prevP = i > 0 ? occ[i-1] : null, nextP = i >= 0 && i < occ.length - 1 ? occ[i+1] : null;
-  const ev = p.events[d] || [];
-  const meds = p.meds || [], active = new Set(icuActive(meds));
-  let html = `<div class="top ptop"><button class="ib" data-back aria-label="返回">${ICON.back}</button><h1>${esc(p.bed)} ${esc(p.name)}<span class="sub" style="color:var(--hdr-sub)">${md(d)} ${esc(icuTypeName(type))}</span></h1></div>
+  const m = icuMeds(p.meds), ch = medChanges(p);
+  const warn = [...new Set([...(p.warnings || []), ...futureDates((p.raw || []).map(x => x.t).join('\n'), today()).map(x => `原文的日期 ${x} 在今天之後，可能寫錯`)])];
+  const ho = (p.handoff || {})[d];
+  let html = `<div class="top ptop"><button class="ib" data-back aria-label="返回">${ICON.back}</button><h1>${esc(p.bed)} ${esc(p.name)}<span class="sub" style="color:var(--hdr-sub)">${md(d)} ${esc(icuTypeName((I.shifts[d] || {}).type))}</span></h1></div>
     ${i >= 0 ? `<div class="pnav">${prevP ? `<button data-go="${prevP.mrn}"><span class="ar">‹</span><b>${prevP.bed}</b> ${esc(prevP.name)}</button>` : '<span class="end">第一床</span>'}
       ${nextP ? `<button data-go="${nextP.mrn}" class="nx">${esc(nextP.name)} <b>${nextP.bed}</b><span class="ar">›</span></button>` : '<span class="end">最後一床</span>'}</div>` : ''}
     <div class="wrap">
-    <div class="pinfo">${esc(p.age ?? '')} <span class="sexsw"><button data-sex="M" class="${p.sex==='M'?'on':''}">M</button><button data-sex="F" class="${p.sex==='F'?'on':''}">F</button></span>
-      · #${esc(p.mrn)} · VS ${p.vs ? esc(p.vs) : '<span class="faint">—</span>'}${p.adm ? ` · 入院 ${md(p.adm)}` : ''}</div>
-    ${p.out ? `<div class="card small warn">${md(p.out)} 起不在名單上（已轉出）</div>` : ''}
-    <div class="card"><h2>延續<span class="sp"></span><button data-editkeep>編輯</button></h2>
-      <div class="fr"><span class="fl">Phx</span><div class="fv pre">${p.hx ? esc(p.hx) : '<span class="faint">—</span>'}</div></div>
-      <div class="fr"><span class="fl">CC</span><div class="fv pre">${p.cc ? esc(p.cc) : '<span class="faint">—</span>'}</div></div>
-      <div class="fr"><span class="fl">Problem</span><div class="fv">
-        ${p.problems.map((x, j) => `<div class="pb"><span class="grow">#. ${esc(x.t)}</span>${j ? `<button class="xb" data-pup="${x.id}" aria-label="上移">↑</button>` : ''}<button class="xb" data-pdel="${x.id}" aria-label="刪除">×</button></div>`).join('')}
-        <form class="addline" data-form="prob"><input name="t" placeholder="新增 problem" autocomplete="off"><button class="btn sm sec">加入</button></form>
-      </div></div>
-    </div>
-    <div class="card"><h2>這一班 ${md(d)}</h2>
-      ${ICU_FIELDS.map(([f, l]) => fieldHtml(p, f, l, d)).join('')}
-    </div>
-    <div class="card"><h2>值班事件 ${md(d)}</h2>
-      ${ev.map(x => `<div class="pb"><span class="grow">${x.time ? `<b class="tm">${esc(x.time)}</b> ` : ''}${esc(x.t)}</span><button class="xb" data-evdel="${x.id}" aria-label="刪除">×</button></div>`).join('') || '<div class="faint small">還沒有記錄</div>'}
-      <form class="addline" data-form="ev"><input name="tm" placeholder="0300" inputmode="numeric" style="flex:0 0 64px" autocomplete="off"><input name="t" placeholder="發生什麼事" autocomplete="off"><button class="btn sm sec">記錄</button></form>
-    </div>
-    <details class="card meds"><summary>現狀用藥 ${meds.length} 項${p.medsDate ? `<span class="faint">（${md(p.medsDate)} 匯入）</span>` : ''}</summary>
-      ${meds.map(m => `<div class="med ${active.has(m) ? '' : 'off'}">${esc(m.n)} <span class="faint">${esc(m.d)} ${esc(m.f)}${m.exp ? ' 到期' : ''}</span></div>`).join('') || '<div class="faint small">沒有用藥資料</div>'}
-    </details>
-    </div>`;
+    <div class="pinfo">${esc(p.age ?? '')} <span class="sexsw"><button data-sex="M" class="${p.sex==='M'?'on':''}">M</button><button data-sex="F" class="${p.sex==='F'?'on':''}">F</button></span> · #${esc(p.mrn)}${p.adm ? ` · 入院 ${md(p.adm)}` : ''}</div>
+    ${p.out ? `<div class="card small warn">${md(p.out)} 起不在名單上（已轉出）</div>` : ''}`;
+  if(BUSY.has(mrn)) html += `<div class="card small"><span class="spin"></span> Claude 整理中…</div>`;
+  else if(!p.curated && (p.raw || []).length) html += `<div class="card small">病史還沒整理。${I.settings.apiKey ? '<button class="btn sm" data-draft>用 Claude 整理</button>' : ''} 也可以在下面「病歷原文」點選要保留的行。</div>`;
+  else if(p.draft) html += `<div class="card small">這是 Claude 的草稿：點 CC / #. 可以互換，點內容可以修改。<button class="btn sm" data-reviewed>看過了</button></div>`;
+  if(warn.length) html += `<div class="card small warn">${warn.map(esc).join('<br>')}</div>`;
+  if((p.rawNew || []).length) html += `<div class="card"><h2>病歷原文新增 ${p.rawNew.length} 行<span class="sp"></span><button data-rawdone>都看過了</button></h2>
+    ${p.rawNew.map((x, j) => `<div class="rawn"><div class="pw">${x.sub ? '- ' : ''}${esc(x.t)}</div><div class="rbtn"><button data-radd="${j}" data-as="prob">加為 #.</button><button data-radd="${j}" data-as="hx">加進 Phx</button><button data-radd="${j}" data-as="skip">略過</button></div></div>`).join('')}</div>`;
+  // history
+  html += `<div class="card"><h2>病史<span class="sp"></span><button data-edithead>背景 / Phx / DNR</button></h2>
+    <div class="fr" data-edithead><span class="fl">背景</span><div class="fv">${p.headline ? esc(p.headline) : '<span class="faint">—</span>'}${p.dnr ? ` <span class="dnr">${esc(p.dnr)}</span>` : ''}</div></div>
+    <div class="fr" data-edithead><span class="fl">Phx</span><div class="fv pw">${p.hx ? esc(p.hx) : '<span class="faint">—</span>'}</div></div>
+    ${p.items.map(x => `<div class="fr item"><button class="ccsw ${x.cc ? 'on' : ''}" data-cc="${x.id}">${x.cc ? 'CC' : '#.'}</button><div class="fv pw" data-item="${x.id}">${esc(x.t)}</div></div>`).join('')}
+    <form class="addline" data-form="item"><input name="t" placeholder="新增 problem" autocomplete="off"><button class="btn sm sec">加入</button></form>
+  </div>`;
+  // bedside
+  html += `<div class="card"><h2>Bedside<span class="sp"></span><span class="small faint">點一下修改</span></h2>${ICU_FIELDS.map(([f, l]) => fieldHtml(p, f, l, false)).join('')}</div>`;
+  // handoff for TeamPro
+  html += `<div class="card"><h2>交班事項 ${md(d)}</h2>
+    <div class="fr" data-ho><div class="fv pw">${ho ? esc(ho) : `<span class="faint">${esc(handoffLine(p, d))}（沒寫的話）</span>`}</div></div>
+    <form class="addline" data-form="ho"><input name="t" placeholder="例：Hb 7.1 s/p LPR 2U" autocomplete="off"><button class="btn sm sec">加入</button></form></div>`;
+  // meds
+  const grp = MED_GROUPS.filter(g => g[0] !== 'chronic' && (m.groups[g[0]] || []).length);
+  html += `<div class="card"><h2>用藥整理${p.medsDate ? `<span class="small faint">　${md(p.medsDate)} 匯入</span>` : ''}</h2>
+    ${!(p.meds || []).length ? '<div class="small faint">還沒有用藥資料，貼上 TeamPro 用藥後會出現。</div>' : ''}
+    ${grp.map(g => `<div class="mg"><div class="mgh">${g[1]}</div>${m.groups[g[0]].map(x => `<div class="mi">${esc(medLabel(x, true))}${ch.added.includes(medName(x)) ? '<span class="nw">新</span>' : ''}</div>`).join('')}</div>`).join('')}
+    ${ch.stopped.length ? `<div class="mg"><div class="mgh">停用</div><div class="mi st">${ch.stopped.map(esc).join('、')}</div></div>` : ''}
+    ${m.temp ? `<div class="mg"><div class="mgh">今日臨時（ONCE / STAT）</div><div class="mi">${esc(m.temp)}</div></div>` : ''}
+    ${m.eye ? `<div class="mg"><div class="mgh">眼藥</div><div class="mi">${esc(m.eye)}</div></div>` : ''}
+    ${(m.groups.chronic || []).length ? `<details class="mg"><summary class="mgh">慢性口服／其他 ${m.groups.chronic.length} 項</summary>${m.groups.chronic.map(x => `<div class="mi">${esc(medLabel(x, true))}</div>`).join('')}</details>` : ''}
+    ${m.hidden || m.topical ? `<div class="small faint" style="margin-top:6px">另有 PRN／到期 ${m.hidden} 項、外用 ${m.topical} 項沒有列出</div>` : ''}
+  </div>`;
+  // raw HIS lines
+  if((p.raw || []).length){
+    const have = new Set([...p.items.map(x => normLine(x.t.split('\n')[0])), ...String(p.hx || '').split(/,\s*|\n/).map(normLine)]);
+    html += `<details class="card" ${!p.curated ? 'open' : ''}><summary class="mgh">病歷原文（點一下加入）</summary>
+      ${p.raw.map((x, j) => `<button class="rawl ${have.has(normLine(x.t)) ? 'on' : ''} ${x.sub ? 'sub' : ''}" data-rawpick="${j}">${x.sec === 'hx' ? '<span class="tag">Phx</span>' : ''}${esc(x.t)}</button>`).join('')}
+    </details>`;
+  }
+  html += '</div>';
   $('#app').innerHTML = html;
+
   $('#app').onclick = e => {
-    const cf = e.target.closest('[data-confirm]');
-    if(cf){ const f = cf.dataset.confirm; act(`${p.bed} ${fieldLabel(f)}：已確認`, () => icuSetField(p, f, d), {toast:false}); return; }
-    const fr = e.target.closest('[data-field]'); if(fr){ editField(p, fr.dataset.field, d); return; }
-    const sx = e.target.closest('[data-sex]'); if(sx){ act(`${p.bed} 性別 ${sx.dataset.sex}`, () => { p.sex = p.sex === sx.dataset.sex ? '' : sx.dataset.sex; }, {toast:false}); return; }
-    if(e.target.closest('[data-editkeep]')){ editKeep(p); return; }
-    const up = e.target.closest('[data-pup]'); if(up){ act('已調整順序', () => icuMoveProblem(p, up.dataset.pup, -1), {toast:false}); return; }
-    const pd = e.target.closest('[data-pdel]'); if(pd){ act('已刪除 problem', () => icuRemoveProblem(p, pd.dataset.pdel)); return; }
-    const ed = e.target.closest('[data-evdel]'); if(ed){ act('已刪除事件', () => icuRemoveEvent(p, d, ed.dataset.evdel)); return; }
+    const t = e.target;
+    const keep = t.closest('[data-keep]'); if(keep){ const f = keep.dataset.keep, v = icuField(p, f); act(`${p.bed} ${fieldLabel(f)} 用之前的`, () => icuSetField(p, f, d, v.prev), {toast:false}); return; }
+    const fr = t.closest('[data-field]'); if(fr){ openField(p, fr.dataset.field, d); return; }
+    const sx = t.closest('[data-sex]'); if(sx){ act(`${p.bed} 性別`, () => { p.sex = p.sex === sx.dataset.sex ? '' : sx.dataset.sex; }, {toast:false}); return; }
+    if(t.closest('[data-edithead]')){ editHead(p); return; }
+    const cc = t.closest('[data-cc]'); if(cc){ const it = p.items.find(x => x.id === cc.dataset.cc); act(`${p.bed} 改成 ${it.cc ? '#.' : 'CC'}`, () => icuItemSet(p, it.id, {cc:!it.cc}), {toast:false}); return; }
+    const itm = t.closest('[data-item]'); if(itm){ editItem(p, itm.dataset.item); return; }
+    if(t.closest('[data-draft]')){ draftHistory([p.mrn]); return; }
+    if(t.closest('[data-reviewed]')){ act(`${p.bed} 草稿確認`, () => { p.draft = false; p.warnings = []; }, {toast:false}); return; }
+    if(t.closest('[data-rawdone]')){ act(`${p.bed} 新增的原文都看過了`, () => markRawSeen(p, p.rawNew.map(x => x.t)), {toast:false}); return; }
+    const ra = t.closest('[data-radd]'); if(ra){ const x = p.rawNew[+ra.dataset.radd], as = ra.dataset.as;
+      act(as === 'skip' ? '已略過' : `已加入${as === 'hx' ? ' Phx' : ''}`, () => { if(as === 'prob') icuItemAdd(p, x.t); if(as === 'hx') p.hx = [p.hx, x.t].filter(Boolean).join(', '); markRawSeen(p, [x.t]); p.curated = true; }, {toast:false}); return; }
+    const rp = t.closest('[data-rawpick]'); if(rp){ const x = p.raw[+rp.dataset.rawpick];
+      if(rp.classList.contains('on')){ toast('這行已經在病史裡了'); return; }
+      act('已加入', () => { if(x.sec === 'hx') p.hx = [p.hx, x.t].filter(Boolean).join(', '); else if(x.sub && p.items.length) { const last = p.items[p.items.length - 1]; last.t += '\n  - ' + x.t; } else icuItemAdd(p, x.t); p.curated = true; markRawSeen(p, [x.t]); }, {toast:false}); return; }
+    if(t.closest('[data-ho]')){ editHandoff(p, d); return; }
   };
   $('#app').onsubmit = e => {
     const f = e.target.closest('form'); if(!f) return; e.preventDefault();
-    if(f.dataset.form === 'prob' && f.t.value.trim()) act('已加入 problem', () => icuAddProblem(p, f.t.value), {toast:false});
-    if(f.dataset.form === 'ev' && f.t.value.trim()) act('已記錄事件', () => icuAddEvent(p, d, f.tm.value, f.t.value), {toast:false});
+    const v = f.t.value.trim(); if(!v) return;
+    if(f.dataset.form === 'item') act('已加入 problem', () => { icuItemAdd(p, v); p.curated = true; }, {toast:false});
+    if(f.dataset.form === 'ho') act('已加入交班事項', () => { const cur = (p.handoff || {})[d]; p.handoff = {...p.handoff, [d]:[cur, v].filter(Boolean).join('. ')}; }, {toast:false});
   };
 }
-const fieldLabel = f => (ICU_FIELDS.find(x => x[0] === f) || [])[1] || f;
-function editField(p, f, d){
-  const v = icuField(p, f, d);
-  const hint = ICU_MED_FIELDS.includes(f) ? icuAuto(p.meds)[f] : '';
-  sheet(`<h3>${esc(p.bed)} ${fieldLabel(f)}<span class="sp"></span><button class="ib" data-close>取消</button></h3>
-    <textarea class="t" rows="3" data-v>${esc(v.v)}</textarea>
-    ${hint && hint !== v.v ? `<div class="small muted" style="margin-top:6px">從用藥：${esc(hint)} <button class="lnkb" data-use>帶入</button></div>` : ''}
-    <div class="row2"><button class="btn sec" data-clear>清空</button><button class="btn" data-ok>儲存</button></div>`, (el, close) => {
-      const ta = el.querySelector('[data-v]'); ta.focus();
-      const use = el.querySelector('[data-use]'); if(use) use.onclick = () => { ta.value = hint; };
-      el.querySelector('[data-clear]').onclick = () => { ta.value = ''; ta.focus(); };
-      el.querySelector('[data-ok]').onclick = () => { close(); act(`${p.bed} ${fieldLabel(f)}：已儲存`, () => icuSetField(p, f, d, ta.value), {toast:false}); };
+function editHead(p){
+  sheet(`<h3>${esc(p.bed)} ${esc(p.name)}<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+    <label class="f">一句話背景（顯示在名字後面）</label><input class="t" data-hl value="${esc(p.headline)}" autocomplete="off" placeholder="Sigmoid colon CA, stage IV">
+    <label class="f">Phx</label><textarea class="t" rows="3" data-hx>${esc(p.hx)}</textarea>
+    <label class="f">DNR</label><div class="chips" data-dnr>${['','DNR1','DNR2','DNR3'].map(x => `<button class="chip ${p.dnr === x ? 'on' : ''}" data-v="${x}">${x || '無'}</button>`).join('')}</div>
+    <div class="row2"><button class="btn" data-ok>儲存</button></div>`, (el, close) => {
+      let dnr = p.dnr || '';
+      el.querySelectorAll('[data-dnr] .chip').forEach(b => b.onclick = () => { dnr = b.dataset.v; el.querySelectorAll('[data-dnr] .chip').forEach(x => x.classList.toggle('on', x === b)); });
+      el.querySelector('[data-ok]').onclick = () => { const hl = el.querySelector('[data-hl]').value.trim(), hx = el.querySelector('[data-hx]').value.trim(); close(); act(`${p.bed} 已儲存`, () => { p.headline = hl; p.hx = hx; p.dnr = dnr; p.curated = true; }, {toast:false}); };
     });
 }
-function editKeep(p){
-  sheet(`<h3>${esc(p.bed)} ${esc(p.name)}<span class="sp"></span><button class="ib" data-close>取消</button></h3>
-    <label class="f">本科 VS</label><input class="t" data-vs value="${esc(p.vs)}" autocomplete="off">
-    <label class="f">Phx（一行一項）</label><textarea class="t" rows="3" data-hx>${esc(p.hx)}</textarea>
-    <label class="f">CC（病史長可以用 - 條列）</label><textarea class="t" rows="4" data-cc>${esc(p.cc)}</textarea>
-    <div class="row2"><button class="btn" data-ok>儲存</button></div>`, (el, close) => {
-      el.querySelector('[data-ok]').onclick = () => {
-        const vs = el.querySelector('[data-vs]').value.trim(), hx = el.querySelector('[data-hx]').value.trim(), cc = el.querySelector('[data-cc]').value.trim();
-        close(); act(`${p.bed} 已儲存`, () => { p.vs = vs; p.hx = hx; p.cc = cc; }, {toast:false});
+function editItem(p, id){
+  const it = p.items.find(x => x.id === id); if(!it) return;
+  sheet(`<h3>${esc(p.bed)} ${it.cc ? 'CC' : '#.'}<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+    <textarea class="t" rows="5" data-v>${esc(it.t)}</textarea>
+    <div class="small muted" style="margin-top:4px">處置寫成「s/p … on 日期」，同一件事的其他處置另起一行用「  - s/p …」。</div>
+    <div class="row2"><button class="btn sec" data-del>刪除</button><button class="btn sec" data-up>上移</button><button class="btn sec" data-sw>改成 ${it.cc ? '#.' : 'CC'}</button><button class="btn" data-ok>儲存</button></div>`, (el, close) => {
+      const ta = el.querySelector('[data-v]');
+      el.querySelector('[data-del]').onclick = () => { close(); act('已刪除', () => icuItemRemove(p, id)); };
+      el.querySelector('[data-up]').onclick = () => { close(); act('已上移', () => icuItemMove(p, id, -1), {toast:false}); };
+      el.querySelector('[data-sw]').onclick = () => { close(); act(`改成 ${it.cc ? '#.' : 'CC'}`, () => icuItemSet(p, id, {cc:!it.cc, t:ta.value.trim()}), {toast:false}); };
+      el.querySelector('[data-ok]').onclick = () => { close(); act('已儲存', () => icuItemSet(p, id, {t:ta.value.trim()}), {toast:false}); };
+    });
+}
+function editHandoff(p, d){
+  const cur = (p.handoff || {})[d] || '';
+  sheet(`<h3>${esc(p.bed)} 交班事項 ${md(d)}<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+    <textarea class="t" rows="5" data-v placeholder="${esc(handoffLine(p, d))}">${esc(cur)}</textarea>
+    <div class="row2"><button class="btn sec" data-clear>清空</button><button class="btn" data-ok>儲存</button></div>`, (el, close) => {
+      const ta = el.querySelector('[data-v]'); ta.focus();
+      el.querySelector('[data-clear]').onclick = () => { ta.value = ''; ta.focus(); };
+      el.querySelector('[data-ok]').onclick = () => { close(); act('已儲存交班事項', () => { const v = ta.value.trim(); if(v) p.handoff = {...p.handoff, [d]:v}; else delete p.handoff[d]; }, {toast:false}); };
+    });
+}
+
+// ================= bedside tap entry =================
+const OPTS = {
+  o2mode:['MV','BiPAP','HFNC','Venturi','NC','RA'],
+  o2phrase:['Try weaning MV','可拔管','暫不拔管'],
+  feeding:['NPO','NPO except drug','NG decompression','Jejunostomy decompression','NG feeding','J feeding','Clear liquid','Full diet','Sip water OK'],
+  ivf:['L/R','N/S','1/2 NS','D5S','D5W','B-fluid','Taita No.4','HTPN','TPN','Smoflipid','MTE','Albumin'],
+  site:['B/C','U/C','W/C','S/C','Pus/C','Stool','CVC tip'],
+  bug:['PsA','CR-PsA','ECC','E. coli','KP','SM','VRE','MRSA','Enterobacter','Elizabethkingia','Bacillus cereus','Candida','pending']
+};
+const optList = k => [...OPTS[k], ...((I.opts || {})[k] || []).filter(x => !OPTS[k].includes(x))];
+const chips = (k, list, on, multi) => `<div class="chips" data-chips="${k}" data-multi="${multi ? 1 : ''}">${list.map(x => `<button class="chip ${on.includes(x) ? 'on' : ''}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}<button class="chip add" data-addopt="${k}">＋</button></div>`;
+const sel = (k, vals, cur, unit) => `<select class="t sel" data-sel="${k}"><option value="">${unit}</option>${vals.map(v => `<option ${String(v) === String(cur) ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
+const range = (a, b, s) => { const r = []; for(let x = a; x <= b; x += s) r.push(x); return r; };
+function openField(p, f, d){
+  const v = icuField(p, f), m = icuMeds(p.meds);
+  const st = {chips:{}, sel:{}, cultures:[]};
+  let builder = '', compose = null;
+  if(f === 'gcs'){
+    const g = gcsParse(v.v);
+    builder = ['E','V','M'].map(k => `<div class="gr"><span class="gk">${k}</span><div class="chips" data-gcs="${k}">${(k === 'E' ? ['1','2','3','4'] : k === 'V' ? ['1','2','3','4','5','E','T'] : ['1','2','3','4','5','6']).map(x => `<button class="chip ${g[k.toLowerCase()] === x ? 'on' : ''}" data-v="${x}">${x}</button>`).join('')}</div></div>`).join('');
+    Object.assign(st, g);
+    compose = () => gcsText(st.e, st.v, st.m);
+  }
+  if(f === 'o2'){
+    builder = `${chips('o2mode', optList('o2mode'), [], false)}
+      <div class="inl3">${sel('fio2', range(21, 100, 1).filter(x => x === 21 || x % 5 === 0), '', 'FiO2 %')}${sel('peep', range(0, 20, 1), '', 'PEEP')}${sel('flow', range(1, 15, 1), '', 'L/min')}</div>
+      <div class="chips"><button class="chip" data-trach>Tracheostomy</button></div>
+      ${chips('o2phrase', optList('o2phrase'), [], true)}`;
+    compose = () => {
+      const mode = (st.chips.o2mode || [])[0] || '', s = st.sel, parts = [];
+      let head = [st.trach ? 'Tracheostomy' : '', mode].filter(Boolean).join(' ');
+      const prm = [s.fio2 ? `FiO2: ${s.fio2}%` : '', s.peep !== undefined && s.peep !== '' ? `PEEP: ${s.peep}` : '', s.flow ? `${s.flow}L/min` : ''].filter(Boolean);
+      if(mode === 'NC' && s.flow) head = [st.trach ? 'Tracheostomy' : '', `NC ${s.flow}L`].filter(Boolean).join(' ');
+      parts.push(head + (prm.length && !(mode === 'NC' && s.flow && prm.length === 1) ? ` (${prm.filter(x => !(mode === 'NC' && /L\/min/.test(x))).join(', ')})` : ''));
+      return [...parts, ...(st.chips.o2phrase || [])].map(x => x.trim()).filter(x => x && x !== '()').join(', ').replace(/\s*\(\)/, '');
+    };
+  }
+  if(f === 'feeding'){
+    builder = `${chips('feeding', optList('feeding'), [], true)}<div class="inl3">${sel('rate', range(10, 120, 10), '', 'mL/hr')}</div><div class="chips"><button class="chip" data-g42>灌4休2</button></div>`;
+    compose = () => { const c = st.chips.feeding || []; const r = st.sel.rate ? ` ${st.sel.rate}mL/hr` : ''; return c.join(' + ') + r + (st.g42 ? '（灌4休2）' : ''); };
+  }
+  if(f === 'ivf'){
+    const fromMeds = (m.groups.ivf || []).map(medName);
+    const list = [...new Set([...fromMeds, ...optList('ivf')])];
+    st.chips.ivf = [...fromMeds];
+    builder = `${chips('ivf', list, fromMeds, true)}<div class="inl3">${sel('rate', range(10, 200, 10), '', 'total mL/hr')}</div><div class="chips"><button class="chip" data-ko>keep open</button><button class="chip" data-via="PICC">via PICC</button><button class="chip" data-via="CVC">via CVC</button></div>`;
+    compose = () => [(st.chips.ivf || []).join(', '), st.sel.rate ? `total ${st.sel.rate}mL/hr` : '', st.ko ? 'keep open' : '', st.via ? `via ${st.via}` : ''].filter(Boolean).join(' ');
+  }
+  if(f === 'abx'){
+    const fromMeds = m.abxList.length ? [...new Set(m.abxList)] : [];
+    st.chips.abx = [...fromMeds];
+    builder = `<div class="small muted">用藥裡的抗生素（點 ✎ 改成你習慣的名字，之後都會用這個名字）</div>
+      <div class="chips" data-chips="abx" data-multi="1">${fromMeds.map(x => `<button class="chip on" data-v="${esc(x)}">${esc(x)}</button><button class="chip ren" data-ren="${esc(x)}">✎</button>`).join('') || '<span class="small faint">沒有</span>'}</div>
+      <div class="small muted" style="margin-top:8px">培養：先點部位，再點菌名，再按「加入」</div>
+      ${chips('site', optList('site'), [], false)}${chips('bug', optList('bug'), [], true)}
+      <div class="chips"><button class="chip add2" data-addcul>加入這筆培養</button></div><div class="small" data-culs></div>`;
+    compose = () => { const a = (st.chips.abx || []).join(' + '); const c = st.cultures.length ? ` (${st.cultures.join(', ')})` : ''; return a + c; };
+  }
+  sheet(`<h3>${esc(p.bed)} ${fieldLabel(f)}<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+    ${builder ? `<div class="bld">${builder}</div><div class="small faint" style="margin:6px 0 2px">點選會改寫下面的文字，最後還可以手動改</div>` : ''}
+    <textarea class="t" rows="3" data-ta>${esc(v.v)}</textarea>
+    ${ICU_MED_FIELDS.includes(f) && m.auto[f] && m.auto[f] !== v.v ? `<div class="small muted" style="margin-top:6px">從用藥：${esc(m.auto[f])} <button class="lnkb" data-use>帶入</button></div>` : ''}
+    <div class="row2"><button class="btn sec" data-clear>清空</button><button class="btn" data-ok>儲存</button></div>`, (el, close) => {
+      const ta = el.querySelector('[data-ta]');
+      const upd = () => { if(compose) ta.value = compose(); };
+      el.querySelectorAll('[data-chips]').forEach(box => box.addEventListener('click', e => {
+        const b = e.target.closest('.chip'); if(!b || b.dataset.addopt || b.dataset.ren) return;
+        const k = box.dataset.chips, multi = !!box.dataset.multi, val = b.dataset.v;
+        let cur = st.chips[k] || [];
+        if(multi) cur = cur.includes(val) ? cur.filter(x => x !== val) : [...cur, val];
+        else cur = cur[0] === val ? [] : [val];
+        st.chips[k] = cur;
+        box.querySelectorAll('.chip[data-v]').forEach(x => x.classList.toggle('on', cur.includes(x.dataset.v)));
+        if(k !== 'site' && k !== 'bug') upd();
+      }));
+      el.querySelectorAll('[data-gcs]').forEach(box => box.addEventListener('click', e => {
+        const b = e.target.closest('.chip'); if(!b) return;
+        st[box.dataset.gcs.toLowerCase()] = b.dataset.v;
+        box.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); upd();
+      }));
+      el.querySelectorAll('[data-sel]').forEach(s => s.onchange = () => { st.sel[s.dataset.sel] = s.value; upd(); });
+      const tog = (selector, key) => { const b = el.querySelector(selector); if(b) b.onclick = () => { st[key] = !st[key]; b.classList.toggle('on', !!st[key]); upd(); }; };
+      tog('[data-trach]', 'trach'); tog('[data-g42]', 'g42'); tog('[data-ko]', 'ko');
+      el.querySelectorAll('[data-via]').forEach(b => b.onclick = () => { st.via = st.via === b.dataset.via ? '' : b.dataset.via; el.querySelectorAll('[data-via]').forEach(x => x.classList.toggle('on', x.dataset.via === st.via)); upd(); });
+      el.querySelectorAll('[data-addopt]').forEach(b => b.onclick = () => {
+        const k = b.dataset.addopt, val = (prompt('新增選項（之後都會出現）') || '').trim(); if(!val) return;
+        I.opts = {...I.opts, [k]:[...new Set([...((I.opts || {})[k] || []), val])]}; save();
+        const nb = document.createElement('button'); nb.className = 'chip'; nb.dataset.v = val; nb.textContent = val; b.before(nb); nb.click();
+      });
+      el.querySelectorAll('[data-ren]').forEach(b => b.onclick = () => {
+        const old = b.dataset.ren, med = (m.groups.abx || []).find(x => medName(x) === old);
+        const val = (prompt(`把「${old}」改成：`, old) || '').trim(); if(!val || val === old || !med) return;
+        I.abbr = {...I.abbr, [medKey(med)]:val}; save();
+        st.chips.abx = (st.chips.abx || []).map(x => x === old ? val : x);
+        const chip = b.previousElementSibling; chip.dataset.v = val; chip.textContent = val; b.dataset.ren = val; upd();
+        toast(`之後「${old}」都會寫成 ${val}`);
+      });
+      const addc = el.querySelector('[data-addcul]');
+      if(addc) addc.onclick = () => {
+        const site = (st.chips.site || [])[0], bugs = st.chips.bug || [];
+        if(!site){ toast('先點培養部位'); return; }
+        st.cultures.push(`${site}: ${bugs.length ? bugs.join(', ') : 'pending'}`);
+        st.chips.site = []; st.chips.bug = [];
+        el.querySelectorAll('[data-chips="site"] .chip, [data-chips="bug"] .chip').forEach(x => x.classList.remove('on'));
+        el.querySelector('[data-culs]').textContent = st.cultures.join('；'); upd();
       };
+      const use = el.querySelector('[data-use]'); if(use) use.onclick = () => { ta.value = m.auto[f]; };
+      el.querySelector('[data-clear]').onclick = () => { ta.value = ''; ta.focus(); };
+      el.querySelector('[data-ok]').onclick = () => { close(); act(`${p.bed} ${fieldLabel(f)} 已儲存`, () => icuSetField(p, f, d, ta.value), {toast:false}); };
     });
 }
 
 // ================= import =================
 function viewImport(){
-  if(!importUI){ const d = I.duties[selDate] ? selDate : today(); importUI = {date:d, type:I.duties[d] || 'SIS'}; }
-  const u = importUI;
-  $('#app').innerHTML = `<div class="top"><h1>匯入 ICU 名單</h1></div><div class="wrap">
-    <label class="f">匯入到哪一班</label>
-    <div class="inl2"><input class="t" type="date" id="idate" value="${u.date}"><div class="seg0">${ICU_TYPES.map(([k, l]) => `<button data-itype="${k}" class="${u.type===k?'on':''}">${l}</button>`).join('')}</div></div>
-    <label class="f">貼上 TeamPro 依護理站匯出的 patient list（含現狀用藥），或 ICU 的交班清單（problem list 格式），兩種一起貼也可以。只會看這班的床位；這班床位上、這次沒出現的病人會建議標成已轉出。</label>
-    <textarea class="paste" id="paste" placeholder="病歷號:3000001 姓名:… 年齡:84   S05A2541 入院日期:2026/11/10&#10;Acetaminophen 500mg/tab   1PC QID&#10;…"></textarea>
-    <div class="row2"><label class="btn sec" style="text-align:center">選擇 txt 檔<input type="file" accept=".txt,text/plain" hidden id="txtfile"></label><button class="btn sec" id="clip">從剪貼簿貼上</button><button class="btn" id="parse">解析</button></div>
+  $('#app').innerHTML = `<div class="top"><h1>貼上名單</h1></div><div class="wrap">
+    <label class="f">貼上 TeamPro 用藥、HIS 病歷（problem list），兩種一起貼或分開貼都可以。班別看床號自動判斷。</label>
+    <textarea class="paste" id="paste" placeholder="病歷號:… 姓名:… 年齡:…   S05A2557 入院日期:…&#10;（用藥）&#10;&#10;S05A2557   病歷號姓名   69女  20261117&#10;# problem…"></textarea>
+    <div class="row2"><label class="btn sec" style="text-align:center">選擇 txt 檔<input type="file" accept=".txt,text/plain" hidden id="txtfile" multiple></label><button class="btn sec" id="clip">從剪貼簿貼上</button><button class="btn" id="parse">解析</button></div>
     <div id="preview"></div></div>`;
-  $('#idate').onchange = e => { if(e.target.value){ u.date = e.target.value; if(I.duties[u.date]) u.type = I.duties[u.date]; render(); } };
   $('#clip').onclick = async () => { try{ $('#paste').value = await navigator.clipboard.readText(); parseUI(); }catch(e){ toast('無法讀取剪貼簿，請長按文字框貼上'); } };
   $('#parse').onclick = parseUI;
   $('#txtfile').onchange = async e => {
-    const f = e.target.files[0]; if(!f) return;
-    let text = await f.text();
-    if(!/病歷號/.test(text)){ try{ const t2 = new TextDecoder('big5').decode(await f.arrayBuffer()); if(/病歷號/.test(t2)) text = t2; }catch(err){} }
-    $('#paste').value = text; e.target.value = ''; parseUI();
+    let all = '';
+    for(const f of e.target.files){
+      let text = await f.text();
+      if(!/病歷號|S\d{2}[A-Z]\d{4}/.test(text)){ try{ const t2 = new TextDecoder('big5').decode(await f.arrayBuffer()); if(/病歷號|S\d{2}[A-Z]\d{4}/.test(t2)) text = t2; }catch(err){} }
+      all += text + '\n\n';
+    }
+    $('#paste').value = all; e.target.value = ''; parseUI();
   };
 }
 function parseUI(){
-  const u = importUI, prev = $('#preview');
+  const prev = $('#preview');
   const parsed = parseIcuText($('#paste').value);
-  if(!parsed.pts.length){ prev.innerHTML = '<div class="card">找不到病人資料。每位病人的第一行要是 TeamPro 的「病歷號:… 姓名:… 年齡:… 床號 入院日期:…」，或交班清單的「S05A2557   病歷號姓名   69女  20261117」。</div>'; return; }
-  const plan = planIcuImport(parsed, u.type);
-  pendingIcu = {plan, date:u.date};
-  const other = u.type === 'SIS' ? 'SI' : 'SIS', otherN = planIcuImport(parsed, other).pts.length;
+  if(!parsed.pts.length){ prev.innerHTML = '<div class="card">找不到病人資料。TeamPro 的第一行是「病歷號:… 姓名:…」，HIS 病歷的第一行是「S05A2557   病歷號姓名   69女  20261117」。</div>'; return; }
+  const plan = planIcuImport(parsed);
+  if(!plan.type){ prev.innerHTML = '<div class="card">床位不在 SI（2557–2571）或 SI 支援（2540–2556）。</div>'; return; }
+  let d = shiftDate();
+  pendingIcu = {plan, date:d};
   const nm = q => `${icuBed(q.bed)} ${esc(q.name)}`;
+  const what = [plan.meds ? '用藥' : '', plan.history ? '病歷' : ''].filter(Boolean).join(' + ');
   prev.innerHTML = `<div class="card">
-    <div class="big">${md(u.date)}（${wd(u.date)}）${icuTypeName(u.type)}</div>
-    <div class="small muted" style="margin:2px 0 8px">${plan.pts.length} 床有人 · ${plan.empty.length} 床空床</div>
-    ${!plan.pts.length && otherN ? `<div class="mrnwarn">這份名單的床位都在 ${icuTypeName(other)}（${otherN} 位），是不是選錯班了？</div>` : ''}
-    ${plan.pts.some(q => q.handoff) ? `<div class="small muted" style="margin-bottom:6px">交班清單格式：會更新 Problem list、Phx，${plan.pts.some(q => q.ivf || q.feeding) ? 'IVF / Feeding 記在這一班，' : ''}${plan.pts.some(q => q.handoff && !q.meds.length) ? '用藥維持上次 TeamPro 匯入的內容。' : ''}</div>` : ''}
+    <div class="big">${md(d)}（${wd(d)}）${icuTypeName(plan.type)}</div>
+    <div class="small muted" style="margin:2px 0 8px">${plan.pts.length} 床有人 · ${plan.empty.length} 床空床 · 內容：${what}</div>
     <ul class="small" style="margin:0;padding-left:18px">
       ${plan.newOnes.length ? `<li>新入 ${plan.newOnes.length}：${plan.newOnes.map(nm).join('、')}</li>` : ''}
       ${plan.moved.length ? `<li class="warn">換床 ${plan.moved.length}：${plan.moved.map(q => `${esc(q.name)} ${I.patients[q.mrn].bed}→${icuBed(q.bed)}`).join('、')}</li>` : ''}
-      ${plan.outside.length && plan.pts.length ? `<li class="muted">另有 ${plan.outside.length} 位不在這班的床位，會略過</li>` : ''}
+      ${plan.outside.length ? `<li class="muted">另有 ${plan.outside.length} 位不在這班的床位，會略過</li>` : ''}
+      ${!plan.meds ? '<li class="muted">這份沒有用藥，會保留上次匯入的用藥</li>' : ''}
     </ul>
-    ${plan.out.length ? `<div class="slbl">這次沒出現（勾選＝已轉出）</div>${plan.out.map(p => `<label class="chk"><input type="checkbox" checked data-out="${p.mrn}"> ${p.bed} ${esc(p.name)}</label>`).join('')}` : ''}
-    <div class="row2"><button class="btn" id="doimp" ${plan.pts.length || plan.out.length ? '' : 'disabled'}>匯入</button></div></div>`;
+    ${plan.out.length ? `<div class="slbl">這次沒出現（勾選＝已轉出）</div>${plan.out.map(p => `<label class="chk"><input type="checkbox" ${plan.meds ? 'checked' : ''} data-out="${p.mrn}"> ${p.bed} ${esc(p.name)}</label>`).join('')}` : ''}
+    <div class="row2"><button class="btn" id="doimp">匯入</button></div></div>`;
   $('#doimp').onclick = () => {
     const outs = [...prev.querySelectorAll('[data-out]:checked')].map(x => x.dataset.out);
     const {plan, date} = pendingIcu;
     act(`已匯入 ${md(date)} ${icuTypeName(plan.type)}`, () => applyIcuImport(plan, outs, date));
-    pendingIcu = null; importUI = null; selDate = date; location.hash = '#/';
+    pendingIcu = null; viewDate = date; location.hash = '#/';
   };
 }
 
@@ -705,7 +962,7 @@ async function backup(){
 function syncLabel(st, k){
   if(k[0] === 'p'){ const p = st.patients[k.slice(2)]; return p ? `${p.bed} ${p.name}` : '#' + k.slice(2); }
   if(k[0] === 'h'){ const x = st.shifts[k.slice(2)]; return `${md(k.slice(2))} ${x ? icuTypeName(x.type) : ''} 的名單`; }
-  return '值班月曆';
+  return k === 'a:abbr' ? '藥名對照' : '自訂選項';
 }
 async function syncIn(f){
   let remote;
@@ -722,28 +979,36 @@ async function syncIn(f){
       const send = el.querySelector('[data-send]'); if(send){ send.onclick = () => { close(); backup(); }; return; }
       el.querySelector('[data-ok]').onclick = () => {
         close();
-        UNDO.unshift({label:'從 iCloud 合併', before:JSON.stringify(I)}); if(UNDO.length > 20) UNDO.pop();
+        UNDO.unshift({label:'從 iCloud 合併', before:JSON.stringify(I)}); if(UNDO.length > 30) UNDO.pop();
         const settings = I.settings;
         I = r.state; I.settings = settings;
         icuResetSnap(I); save(); render();
         toast(`已合併 ${r.got.length + r.added.length + r.removed.length} 項`, {label:'復原', fn:() => undoAt(0)});
-        if(r.kept.length) setTimeout(() => sheet(`<h3>也更新另一台？<span class="sp"></span><button class="ib" data-close>稍後</button></h3>
-          <div class="small muted" style="margin-bottom:10px">這台有 ${r.kept.length} 項比另一台新。現在存到 iCloud，另一台按「從 iCloud 合併」就會拿到。</div>
-          <div class="row2"><button class="btn" data-ok>存到 iCloud</button></div>`, (el2, close2) => { el2.querySelector('[data-ok]').onclick = () => { close2(); backup(); }; }), 400);
       };
     });
 }
 function viewSettings(){
-  const nPts = Object.values(I.patients).filter(icuIn).length, nDuty = Object.keys(I.duties).filter(k => k.slice(0,7) === today().slice(0,7)).length;
+  const abbr = Object.entries(I.abbr || {});
+  const opts = Object.entries(I.opts || {}).flatMap(([k, a]) => a.map(v => [k, v]));
   $('#app').innerHTML = `<div class="top"><h1>設定</h1></div><div class="wrap">
+    <div class="card"><h2>Claude API key</h2>
+      <div class="small muted">用來把 HIS 病歷整理成你的寫法。只存在這台裝置，不會進 iCloud 同步檔。需要行動網路（醫院 Wi-Fi 連不到）。</div>
+      <div class="inl2" style="margin-top:8px"><input class="t" type="password" id="apikey" placeholder="sk-ant-…" value="${esc(I.settings.apiKey || '')}" autocomplete="off"><button class="btn sm" id="savekey">儲存</button></div></div>
     <div class="card"><h2>iCloud 同步</h2>
-      <div class="small muted">${I.settings.lastBackup ? `上次存出 ${hm(I.settings.lastBackup)}` : '還沒有存到 iCloud 過'}。跟查房 App 分開，用的是另一個檔案（ICU同步-….json）。</div>
-      <div class="row2"><button class="btn sec" data-backup>存到 iCloud</button><label class="btn sec" style="text-align:center">從 iCloud 合併<input type="file" accept=".json,application/json" hidden id="syncfile"></label></div>
-    </div>
-    <div class="card small muted">目前 ICU 名單上 ${nPts} 位 · 本月值班 ${nDuty} 班。轉出超過 ${ICU_KEEP_DAYS} 天的病人和舊名單會自動清掉。</div>
+      <div class="small muted">${I.settings.lastBackup ? `上次存出 ${hm(I.settings.lastBackup)}` : '還沒有存到 iCloud 過'}。檔名是 ICU同步-….json，跟查房 App 分開。</div>
+      <div class="row2"><button class="btn sec" data-backup>存到 iCloud</button><label class="btn sec" style="text-align:center">從 iCloud 合併<input type="file" accept=".json,application/json" hidden id="syncfile"></label></div></div>
+    <div class="card"><h2>藥名對照</h2><div class="small muted">用藥上的名字 → 你寫的名字。在 Abx 欄位點 ✎ 也可以新增。</div>
+      ${abbr.map(([k, v]) => `<div class="pb"><span class="grow">${esc(k)} → <b>${esc(v)}</b></span><button class="xb" data-delabbr="${esc(k)}" aria-label="刪除">×</button></div>`).join('') || '<div class="faint small">沒有</div>'}</div>
+    <div class="card"><h2>自訂選項</h2>${opts.map(([k, v]) => `<div class="pb"><span class="grow">${esc(v)} <span class="faint small">${esc(k)}</span></span><button class="xb" data-delopt="${esc(k)}" data-v="${esc(v)}" aria-label="刪除">×</button></div>`).join('') || '<div class="faint small">還沒有。點選畫面上的「＋」可以新增。</div>'}</div>
     <div class="card small"><h2>最近操作</h2>${UNDO.length ? UNDO.slice(0, 8).map((u, i) => `<div class="pb"><span class="grow">${esc(u.label)}</span><button class="lnkb" data-undo="${i}">復原</button></div>`).join('') : '<div class="faint">沒有</div>'}</div>
+    <div class="card small muted">轉出超過 ${ICU_KEEP_DAYS} 天的病人和舊名單會自動清掉。</div>
   </div>`;
   $('#syncfile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(f) syncIn(f); };
+  $('#savekey').onclick = () => { I.settings.apiKey = $('#apikey').value.trim(); save(); toast(I.settings.apiKey ? '已儲存 API key' : '已清除 API key'); };
+  $('#app').onclick = e => {
+    const a = e.target.closest('[data-delabbr]'); if(a){ act('已刪除藥名對照', () => { const x = {...I.abbr}; delete x[a.dataset.delabbr]; I.abbr = x; }); return; }
+    const o = e.target.closest('[data-delopt]'); if(o){ act('已刪除選項', () => { I.opts = {...I.opts, [o.dataset.delopt]:(I.opts[o.dataset.delopt] || []).filter(x => x !== o.dataset.v)}; }); return; }
+  };
 }
 
 // ================= routing =================
@@ -751,30 +1016,23 @@ function render(){
   const h = location.hash.replace(/^#\/?/, '');
   const [route, arg] = h.split('/');
   $('#app').onclick = null; $('#app').onsubmit = null;
-  if(route === 'p') viewDetail(decodeURIComponent(arg || ''));
+  if(route === 'p') viewBed(decodeURIComponent(arg || ''));
   else if(route === 'import') viewImport();
   else if(route === 'settings') viewSettings();
-  else viewList();
+  else viewSheet();
   tabbar(route || '');
 }
 document.addEventListener('click', e => {
   const go = e.target.closest('[data-go]'); if(go){ location.hash = '#/p/' + go.dataset.go; window.scrollTo(0, 0); return; }
   if(e.target.closest('[data-back]')){ location.hash = '#/'; return; }
-  const day = e.target.closest('[data-date]');
-  if(day){ if(day.dataset.date === selDate && location.hash.replace(/^#\/?/, '') === '') dutySheet(selDate); else { selDate = day.dataset.date; render(); } return; }
-  if(e.target.closest('[data-duty]')){ dutySheet(selDate); return; }
-  const sd = e.target.closest('[data-setduty]'); if(sd){ act(`${md(selDate)} 設為 ${icuTypeName(sd.dataset.setduty)}`, () => icuSetDuty(selDate, sd.dataset.setduty)); return; }
-  const it = e.target.closest('[data-itype]'); if(it){ importUI.type = it.dataset.itype; render(); return; }
+  const sh = e.target.closest('[data-shift]'); if(sh){ viewDate = sh.dataset.shift; render(); return; }
+  const out = e.target.closest('[data-out]'); if(out && out.tagName === 'BUTTON'){ outputSheet(out.dataset.out); return; }
+  if(e.target.closest('[data-draftall]')){ const d = curShift(); draftHistory((icuRoster(d) || []).filter(x => x.p && !x.p.curated && (x.p.raw || []).length).map(x => x.p.mrn)); return; }
   if(e.target.closest('[data-backup]')){ backup(); return; }
   const un = e.target.closest('[data-undo]'); if(un){ undoAt(+un.dataset.undo); return; }
 });
 window.addEventListener('hashchange', render);
-let lastDay = today();
-document.addEventListener('visibilitychange', () => {
-  if(document.hidden) return;
-  if(today() !== lastDay){ lastDay = today(); selDate = lastDay; }
-  render();
-});
+document.addEventListener('visibilitychange', () => { if(!document.hidden) render(); });
 render();
 if('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 </script>

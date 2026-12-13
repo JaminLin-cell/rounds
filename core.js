@@ -409,6 +409,7 @@ function parseNotes(rawLines, ref){
 const MED_HINT = /\/(tab|vial|amp|bot|bag|cap|tube|syringe|pc|dose|pack|sachet|kit)\b|^自備藥口服|^\[到期\]/i;
 const NOTE_START = /^(\d{1,2}\/\d{1,2}|\d{4}\/\d{1,2}|[.\-•·*‧・]|[A-Za-zＡ-Ｚ]{1,2}\s*[:：]|\[(?!到期)|＜|<)/;
 const looksLikeMed = l => MED_HINT.test(l) && !NOTE_START.test(l);
+const MED_CONT = /^(.+?)\s+([\d.\/]+)\s*(PC|ML|MG|UN|IU|U|G|MCG|AMP|VI|BAG|BOT)\s*$/i;
 
 // opts.att: attending for a paste without code lines (e.g. taken from the file name "MA4770 Patient list.txt")
 // opts.icu (ICU app): also keep each med's original text (raw) and the [到期] mark (exp).
@@ -439,10 +440,12 @@ function parseTeamPro(text, opts){
     // Notes may come before the meds (typed in TeamPro) or after them (copied from HIS); once notes
     // follow the meds, only an unmistakable med line counts as a med.
     const m = NOTE_START.test(line) ? null : line.match(MED);
-    const isMed = cur.tail ? !!(m && MED_HINT.test(line)) : !!m || (cur.meds.length > 0 && looksLikeMed(line));
+    // ICU: a continuous drip often has an amount but no frequency ("Norepinephrine … 4PC").
+    const cont = !m && opts && opts.icu && !NOTE_START.test(line) ? line.match(MED_CONT) : null;
+    const isMed = cur.tail ? !!((m || cont) && MED_HINT.test(line)) : !!m || !!cont || (cur.meds.length > 0 && looksLikeMed(line));
     if(!isMed){ cur.notes.push(raw); if(cur.meds.length) cur.tail = true; continue; }
-    const name = m ? m[1] : line;
-    const med = {n:cleanMed(name), d:m?fmtDose(m[2],m[3]):'', f:m?m[4].toUpperCase():'', own:/自備藥/.test(name), abx:isAbx(name)};
+    const name = m ? m[1] : cont ? cont[1] : line;
+    const med = {n:cleanMed(name), d:m?fmtDose(m[2],m[3]):cont?fmtDose(cont[2],cont[3]):'', f:m?m[4].toUpperCase():cont?'CONT':'', own:/自備藥/.test(name), abx:isAbx(name)};
     if(opts && opts.icu){ med.raw = name.trim(); med.exp = /^\[到期\]/.test(name.trim()); }
     cur.meds.push(med);
   }
