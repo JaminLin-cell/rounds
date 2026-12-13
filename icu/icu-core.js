@@ -21,7 +21,7 @@ function shiftDate(now){ const x = now ? new Date(now) : new Date(); if(TODAY_OV
 // ---------- state ----------
 const ABBR_DEFAULT = {betamycin:'Tazocin', norepinephrine:'Levophed', 'cal.':'Kalimate'};
 let I = emptyIcuState();
-function emptyIcuState(){ return {version:2, patients:{}, shifts:{}, abbr:{...ABBR_DEFAULT}, opts:{}, settings:{lastBackup:null, apiKey:''}}; }
+function emptyIcuState(){ return {version:3, patients:{}, shifts:{}, abbr:{...ABBR_DEFAULT}, opts:{}, settings:{lastBackup:null, apiKey:''}}; }
 function newIcuPatient(mrn){
   return {mrn, name:'', age:null, sex:'', bed:'', fullBed:'', prevBed:'', bedChangedOn:null, since:'', out:null, lastSeen:'', adm:'',
     headline:'', dnr:'', hx:'', items:[], curated:false, raw:[], rawSeen:[], rawNew:[],
@@ -47,7 +47,19 @@ function migrateIcu(s){
     s.patients[k] = p;
   }
   delete s.duties;
-  s.version = 2;
+  // v2 -> v3: history that came straight from the HIS text (nobody curated it, no raw lines marked as seen) is a draft
+  // again, so the next paste refreshes it instead of listing every line as new; and BP / IVF / Abx are re-checked
+  // against today's way of reading the meds, so a change in the app doesn't look like a change in the meds.
+  const keepI = I; I = s;   // read the meds with this state's own drug names
+  if((s.version || 1) < 3) for(const p of Object.values(s.patients)){
+    if(!(p.rawSeen || []).length && !p.draft){
+      p.curated = false; p.rawNew = [];
+      if((p.raw || []).length){ const h = historyFromRawLines(p.raw); p.items = h.items; p.hx = h.hx; p.rawSeen = p.raw.map(x => normLine(x.t)); }
+    }
+    for(const f of ICU_MED_FIELDS) if(p.fields && p.fields[f]) p.fields[f] = {...p.fields[f], auto:icuAuto(p.meds)[f]};
+  }
+  I = keepI;
+  s.version = 3;
   return s;
 }
 function loadIcu(){ let s = null; try{ s = JSON.parse(localStorage.getItem(ICU_KEY)); }catch(e){} return migrateIcu(s); }
@@ -243,6 +255,12 @@ function icuItemMove(p, id, dir){
 function historyFromRaw(q){
   return {items:(q.problems || []).map(t => ({id:uid(), t, cc:false})), hx:(q.hxItems || []).map(x => x.split('\n')[0]).join(', ')};
 }
+// The same, from stored raw lines.
+function historyFromRawLines(raw){
+  const items = [];
+  for(const x of raw || []){ if(x.sec !== 'prob') continue; if(x.sub && items.length) items[items.length - 1].t += '\n- ' + x.t; else items.push({id:uid(), t:x.t, cc:false}); }
+  return {items, hx:(raw || []).filter(x => x.sec === 'hx' && !x.sub).map(x => x.t).join(', ')};
+}
 // Raw lines of the HIS list, one entry per problem / sub-item / Phx item, for "tap to keep" and "what's new".
 function rawLines(q){
   const out = [];
@@ -364,7 +382,7 @@ function applyIcuImport(plan, outMrns, d){
     }
     if(q.handoff){
       p.raw = rawLines(q);
-      if(!p.curated && !p.items.length && !p.hx){
+      if(!p.curated){   // nobody has curated it yet: it simply follows the latest HIS text
         const h = historyFromRaw(q); p.items = h.items; p.hx = h.hx;
         p.rawSeen = p.raw.map(x => normLine(x.t)); p.rawNew = [];
       } else {
