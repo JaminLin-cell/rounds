@@ -468,7 +468,7 @@ function bedNote(p, opts){
     if(v || (opts && opts.blanks)) L.push(`${label}: ${v}`);
   }
   const key = keyWithRates(p); if(key) L.push(`重點藥物: ${key}`);
-  if(m.eye) L.push(`眼藥: ${m.eye}`);
+  if(m.eye && !(opts && opts.handoff)) L.push(`眼藥: ${m.eye}`);
   if(m.temp) L.push(`今日臨時: ${m.temp}`);
   return L.join('\n');
 }
@@ -479,13 +479,26 @@ function fullNote(d){
 // The TeamPro handoff: one entry per occupied bed; untouched beds say Stationary condition.
 // New = not on the list at the previous shift of the same beds (on the very first import nobody counts as new).
 function isNewPatient(p, d){ const c = icuChanges(d); return !!(c && c.admitted.some(x => x.mrn === p.mrn)); }
-const defaultHandoff = (p, d) => isNewPatient(p, d) ? `New patient. ${p.headline || ''}`.trim() : 'Stationary condition';
-function handoffLine(p, d){
+// A bed sent in full already carries its headline in the note below, so its default line is just "New patient."
+const defaultHandoff = (p, d, full) => isNewPatient(p, d) ? (full ? 'New patient.' : `New patient. ${p.headline || ''}`.trim()) : 'Stationary condition';
+// Which beds go to the next shift in full: new patients unless the user says otherwise; the choice is kept per shift.
+function handoffFull(p, d){ const v = (p.hoFull || {})[d]; return v == null ? isNewPatient(p, d) : !!v; }
+function setHandoffFull(p, d, on){ p.hoFull = {...(p.hoFull || {}), [d]:!!on}; }
+function handoffLine(p, d, full = handoffFull(p, d)){
   const own = (p.handoff || {})[d];
-  return own && own.trim() ? own.trim() : defaultHandoff(p, d);
+  return own && own.trim() ? own.trim() : defaultHandoff(p, d, full);
 }
+// In bed order; a bed in full is its handoff line, then its note (no blank fields, no eye drops), set off by blank lines.
 function teamProText(d){
-  return (icuRoster(d) || []).filter(x => x.p).map(x => `${x.bed} ${handoffLine(x.p, d)}`).join('\n');
+  const out = [];
+  for(const x of (icuRoster(d) || []).filter(x => x.p)){
+    const full = handoffFull(x.p, d), line = `${x.bed} ${handoffLine(x.p, d, full)}`;
+    if(!full){ out.push(line); continue; }
+    if(out.length && out[out.length - 1] !== '') out.push('');
+    out.push(line, bedNote(x.p, {d, handoff:true}), '');
+  }
+  while(out.length && out[out.length - 1] === '') out.pop();
+  return out.join('\n');
 }
 // Edited TeamPro text back into each bed's entry (lines that don't start with a bed number continue the bed above).
 function saveTeamProText(d, text){
@@ -493,13 +506,13 @@ function saveTeamProText(d, text){
   for(const line of String(text || '').split('\n')){
     const m = line.match(/^\s*(\d{4})\s+(.*)$/);
     if(m && r.some(x => x.bed === m[1] && x.p)){ cur = m[1]; byBed[cur] = [m[2]]; }
+    else if(/^\s*\[\d{4}\]/.test(line)) cur = null;   // a bed's full note: not part of its handoff entry
     else if(cur && line.trim()) byBed[cur].push(line);
   }
   for(const x of r){
     if(!x.p || !(x.bed in byBed)) continue;
     const t = byBed[x.bed].join('\n').trim();
-    const def = defaultHandoff(x.p, d);
-    if(t === def) delete x.p.handoff[d]; else x.p.handoff = {...x.p.handoff, [d]:t};
+    if(t === defaultHandoff(x.p, d, true) || t === defaultHandoff(x.p, d, false)) delete x.p.handoff[d]; else x.p.handoff = {...x.p.handoff, [d]:t};
   }
 }
 
