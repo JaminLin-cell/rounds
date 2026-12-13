@@ -1188,7 +1188,6 @@ function viewDetail(mrn){
   const jumps = cards.filter(([id]) => JUMP[id]);
   html += `${jumps.length ? `<div class="jump">${jumps.map(([id]) => `<button data-jump="${id}">${JUMP[id]}</button>`).join('')}</div>` : ''}</div><div class="wrap">${trackBar(p, d)}`;
   if(roundUI.back === p.mrn) html += `<button class="rback" data-rback>‹ 回晨間查房</button>`;
-  html += `<div class="olc"><small>報告一句話</small>${oneLineHtml(p, d)}</div>`;
   for(const [id, h] of cards) html += `<section id="c-${id}">${h}</section>`;
   html += `<div class="row2"><button class="btn sec sm" data-act="layout">編輯版面</button></div><div class="row2"><button class="btn sec sm" data-act="rmlist">從 ${md(d)} 起移出清單（出院）</button></div><div class="dangerzone"><button data-act="purge">永久刪除這位病人的所有資料</button></div></div>`;
   $('#app').innerHTML = html;
