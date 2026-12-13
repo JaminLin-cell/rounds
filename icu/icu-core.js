@@ -123,6 +123,68 @@ function icuRemoveEvent(p, d, id){
   if(list.length) p.events[d] = list; else delete p.events[d];
 }
 
+// ---------- the ICU's own handoff list (problem-list format) ----------
+// S05A2557   3100001甲美美    69女  20261117       (bed, MRN+name, age/sex, admission date; made-up example)
+// # Main problem                                    -> problem
+//   - sub-item                                      -> under the problem above (indented, or a - line right after it)
+// [Underlying] / ＜Past history＞ ...                -> Phx
+// ●IVF  .<fluid and rate> ...   ●Diet : NPO          -> this shift's IVF / Feeding
+// No meds in this format: the meds from the last TeamPro import are kept.
+const HANDOFF_HEAD = /^\s*([A-Z]?\d{2}[A-Z]\d{4}[A-Z]?|\d{4})\s+(\d{5,10})\s*([^\d\s]\S*?)\s+(\d{1,3})\s*(男|女|M|F)(?:\s+(\d{4})[\/\-.]?(\d{1,2})[\/\-.]?(\d{1,2}))?\s*$/i;
+const HANDOFF_HX = /^\s*[\[［＜<〈(（]\s*(underlying|past\s*history|past\s*hx|history|基礎疾病|過去病史)[^\]］＞>〉)）]*[\]］＞>〉)）]\s*[:：]?\s*$/i;
+const HANDOFF_BULLET = /^(#\s*\.?|\.|\*|•|●(?!\s*(ivf|diet|飲食))|-|\d+\s*[.)、])\s*/i;
+function parseIcuHandoff(text){
+  const pts = [], bad = [];
+  let cur = null, mode = 'prob', last = null;
+  const clean = l => l.replace(/^(?:(?:#\s*\.?|\.|\*|•|●|-|\d+\s*[.)、](?!\d))\s*)+/, '').trim();
+  for(const raw of String(text || '').replace(/\r/g, '').split('\n')){
+    const line = raw.replace(/\s+$/, '');
+    if(!line.trim()) continue;
+    const h = line.match(HANDOFF_HEAD);
+    if(h){
+      const sex = /男|M/i.test(h[5]) ? 'M' : 'F';
+      cur = {mrn:h[2], name:h[3], age:+h[4], sex, bed:h[1].toUpperCase(), adm:h[6] ? `${h[6]}-${pad(+h[7])}-${pad(+h[8])}` : '',
+        meds:[], notes:[], handoff:true, problems:[], hx:[], ivf:[], feeding:''};
+      pts.push(cur); mode = 'prob'; last = null; continue;
+    }
+    if(!cur){ bad.push(line); continue; }
+    if(HANDOFF_HX.test(line)){ mode = 'hx'; last = null; continue; }
+    const ivf = line.match(/^\s*●?\s*IVF\b\s*[:：]?\s*(.*)$/i);
+    if(ivf){ mode = 'ivf'; last = null; if(ivf[1].trim()) cur.ivf.push(clean(ivf[1])); continue; }
+    const diet = line.match(/^\s*●?\s*(diet|飲食|feeding)\s*[:：]?\s*(.*)$/i);
+    if(diet){ mode = 'prob'; last = null; cur.feeding = diet[2].trim(); continue; }
+    if(mode === 'ivf'){ if(/^\s*[.\-•*]/.test(line) || /^\s/.test(line)){ cur.ivf.push(clean(line.trim())); continue; } mode = 'prob'; }
+    const indented = /^\s{2,}|^\t/.test(raw);
+    const sub = last && (indented || /^\s*-\s/.test(line) && !/^\s*-\s*\./.test(line) && mode === 'prob');
+    const t = clean(line.trim());
+    if(!t) continue;
+    const list = mode === 'hx' ? cur.hx : cur.problems;
+    if(sub && last) last.sub.push(t);
+    else { last = {t, sub:[]}; list.push(last); }
+  }
+  const join = x => [x.t, ...x.sub.map(s => '- ' + s)].join('\n');
+  for(const q of pts){
+    q.problems = q.problems.map(join);
+    q.hx = q.hx.map(x => [x.t, ...x.sub.map(s => '  - ' + s)].join('\n')).join('\n');
+    q.ivf = q.ivf.join('\n');
+  }
+  return {pts, bad};
+}
+// Either format, or both pasted together: TeamPro blocks give meds; handoff blocks give problems / Phx / IVF / Diet.
+function parseIcuText(text){
+  const tp = parseTeamPro(text, {icu:true}), ho = parseIcuHandoff(text);
+  if(!ho.pts.length) return tp;
+  if(!tp.pts.length) return ho;
+  const by = {}; for(const q of tp.pts) by[q.mrn] = q;
+  const pts = [...tp.pts];
+  for(const h of ho.pts){
+    const q = by[h.mrn];
+    if(q) Object.assign(q, {handoff:true, problems:h.problems, hx:h.hx, ivf:h.ivf, feeding:h.feeding, sex:q.sex || h.sex});
+    else pts.push(h);
+  }
+  return {pts, bad:[]};
+}
+
 // ---------- import ----------
 // Only patients in this shift's beds count. "Not on the list" = transferred out applies only to patients
 // currently on the list in this shift's beds, never to the other shift's beds.
@@ -143,16 +205,26 @@ function applyIcuImport(plan, outMrns, d){
     const p = I.patients[q.mrn] = Object.assign(I.patients[q.mrn] || {}, {...newIcuPatient(q.mrn), ...(I.patients[q.mrn] || {})}), bed = icuBed(q.bed);
     if(!icuIn(p)){ p.since = d; p.out = null; p.prevBed = ''; p.bedChangedOn = null; }
     else if(p.bed !== bed){ p.prevBed = p.bed; p.bedChangedOn = d; }
-    Object.assign(p, {bed, fullBed:q.bed, adm:q.adm, name:q.name, age:q.age, lastSeen:d});
-    if(p.medsDate !== d){ if(p.medsDate) p.medsPrev = p.meds; p.medsDate = d; }
-    p.meds = q.meds;
+    Object.assign(p, {bed, fullBed:q.bed, name:q.name, age:q.age, lastSeen:d});
+    if(q.adm) p.adm = q.adm;
+    if(q.sex && !p.sex) p.sex = q.sex;
+    if(!q.handoff || q.meds.length){   // the handoff list has no meds: keep the last TeamPro meds
+      if(p.medsDate !== d){ if(p.medsDate) p.medsPrev = p.meds; p.medsDate = d; }
+      p.meds = q.meds;
+    }
+    if(q.handoff){   // the pasted list is the current one: it replaces problems / Phx; IVF / Diet count for this shift
+      if(q.problems.length) p.problems = q.problems.map(t => ({id:uid(), t}));
+      if(q.hx) p.hx = q.hx;
+      if(q.ivf) icuSetField(p, 'ivf', d, q.ivf);
+      if(q.feeding) icuSetField(p, 'feeding', d, q.feeding);
+    }
   }
   for(const mrn of outMrns || []){ const p = I.patients[mrn]; if(p) p.out = d; }
   if(!I.duties[d]) I.duties[d] = plan.type;
   // snapshot of this shift, for "since the last shift"
   const snap = {type:plan.type, beds:{}, pressors:{}, abx:{}};
   for(const q of plan.pts){
-    const a = icuAuto(q.meds);
+    const a = icuAuto(I.patients[q.mrn].meds);
     snap.beds[icuBed(q.bed)] = q.mrn;
     snap.pressors[q.mrn] = a.pressors;
     snap.abx[q.mrn] = a.abx ? a.abx.split(', ') : [];

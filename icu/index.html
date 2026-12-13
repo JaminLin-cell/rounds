@@ -390,7 +390,8 @@ pre.raw{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,M
 .card h2 + .fr{border-top:0}
 .fl{flex:none;width:62px;font-size:12px;color:var(--muted);padding-top:2px}
 .fv{flex:1;min-width:0;font-size:14px;line-height:1.4;word-break:break-word}
-.fv.pre{white-space:pre-wrap}
+.fv.pre,.pw{white-space:pre-wrap}
+.pb .grow{white-space:pre-wrap}
 .since{font-size:11px;color:var(--faint)}
 .chgb{display:inline-block;font-size:11px;padding:0 6px;border-radius:5px;background:var(--todo);color:var(--amber);font-weight:600;margin-bottom:2px}
 .prev{font-size:12px;color:var(--faint);text-decoration:line-through}
@@ -548,10 +549,10 @@ function fieldHtml(p, f, label, d){
   const v = icuField(p, f, d);
   const conf = ['carry','auto','changed'].includes(v.state) ? `<button class="cf" data-confirm="${f}">確認</button>` : '';
   let body;
-  if(v.state === 'now') body = v.v ? esc(v.v) : '<span class="faint">（空白）</span>';
-  else if(v.state === 'carry') body = `<span class="muted">${esc(v.v) || '（空白）'}</span> <span class="since">上次 ${md(v.since)}</span>`;
-  else if(v.state === 'auto') body = `<span class="muted">${esc(v.v)}</span> <span class="since">從用藥</span>`;
-  else if(v.state === 'changed') body = `<span class="chgb">用藥有變</span><div>${v.v ? esc(v.v) : '<span class="faint">（現在沒有）</span>'}</div>${v.prev ? `<div class="prev">上次 ${md(v.since)}：${esc(v.prev)}</div>` : ''}`;
+  if(v.state === 'now') body = v.v ? `<span class="pw">${esc(v.v)}</span>` : '<span class="faint">（空白）</span>';
+  else if(v.state === 'carry') body = `<span class="muted pw">${esc(v.v) || '（空白）'}</span> <span class="since">上次 ${md(v.since)}</span>`;
+  else if(v.state === 'auto') body = `<span class="muted pw">${esc(v.v)}</span> <span class="since">從用藥</span>`;
+  else if(v.state === 'changed') body = `<span class="chgb">用藥有變</span><div class="pw">${v.v ? esc(v.v) : '<span class="faint">（現在沒有）</span>'}</div>${v.prev ? `<div class="prev">上次 ${md(v.since)}：${esc(v.prev)}</div>` : ''}`;
   else body = '<span class="faint">—</span>';
   let extra = '';
   if(f === 'special'){ const anti = icuAuto(p.meds).anti; if(anti) extra = `<div class="since">用藥有抗凝：${esc(anti)}</div>`; }
@@ -642,7 +643,7 @@ function viewImport(){
   $('#app').innerHTML = `<div class="top"><h1>匯入 ICU 名單</h1></div><div class="wrap">
     <label class="f">匯入到哪一班</label>
     <div class="inl2"><input class="t" type="date" id="idate" value="${u.date}"><div class="seg0">${ICU_TYPES.map(([k, l]) => `<button data-itype="${k}" class="${u.type===k?'on':''}">${l}</button>`).join('')}</div></div>
-    <label class="f">貼上 TeamPro 依護理站匯出的 patient list（含現狀用藥）。只會看這班的床位；這班床位上、這次沒出現的病人會建議標成已轉出。</label>
+    <label class="f">貼上 TeamPro 依護理站匯出的 patient list（含現狀用藥），或 ICU 的交班清單（problem list 格式），兩種一起貼也可以。只會看這班的床位；這班床位上、這次沒出現的病人會建議標成已轉出。</label>
     <textarea class="paste" id="paste" placeholder="病歷號:3000001 姓名:… 年齡:84   S05A2541 入院日期:2026/11/10&#10;Acetaminophen 500mg/tab   1PC QID&#10;…"></textarea>
     <div class="row2"><label class="btn sec" style="text-align:center">選擇 txt 檔<input type="file" accept=".txt,text/plain" hidden id="txtfile"></label><button class="btn sec" id="clip">從剪貼簿貼上</button><button class="btn" id="parse">解析</button></div>
     <div id="preview"></div></div>`;
@@ -658,8 +659,8 @@ function viewImport(){
 }
 function parseUI(){
   const u = importUI, prev = $('#preview');
-  const parsed = parseTeamPro($('#paste').value, {icu:true});
-  if(!parsed.pts.length){ prev.innerHTML = '<div class="card">找不到病人資料。每位病人的第一行要是「病歷號:… 姓名:… 年齡:… 床號 入院日期:…」。</div>'; return; }
+  const parsed = parseIcuText($('#paste').value);
+  if(!parsed.pts.length){ prev.innerHTML = '<div class="card">找不到病人資料。每位病人的第一行要是 TeamPro 的「病歷號:… 姓名:… 年齡:… 床號 入院日期:…」，或交班清單的「S05A2557   病歷號姓名   69女  20261117」。</div>'; return; }
   const plan = planIcuImport(parsed, u.type);
   pendingIcu = {plan, date:u.date};
   const other = u.type === 'SIS' ? 'SI' : 'SIS', otherN = planIcuImport(parsed, other).pts.length;
@@ -668,6 +669,7 @@ function parseUI(){
     <div class="big">${md(u.date)}（${wd(u.date)}）${icuTypeName(u.type)}</div>
     <div class="small muted" style="margin:2px 0 8px">${plan.pts.length} 床有人 · ${plan.empty.length} 床空床</div>
     ${!plan.pts.length && otherN ? `<div class="mrnwarn">這份名單的床位都在 ${icuTypeName(other)}（${otherN} 位），是不是選錯班了？</div>` : ''}
+    ${plan.pts.some(q => q.handoff) ? `<div class="small muted" style="margin-bottom:6px">交班清單格式：會更新 Problem list、Phx，${plan.pts.some(q => q.ivf || q.feeding) ? 'IVF / Feeding 記在這一班，' : ''}${plan.pts.some(q => q.handoff && !q.meds.length) ? '用藥維持上次 TeamPro 匯入的內容。' : ''}</div>` : ''}
     <ul class="small" style="margin:0;padding-left:18px">
       ${plan.newOnes.length ? `<li>新入 ${plan.newOnes.length}：${plan.newOnes.map(nm).join('、')}</li>` : ''}
       ${plan.moved.length ? `<li class="warn">換床 ${plan.moved.length}：${plan.moved.map(q => `${esc(q.name)} ${I.patients[q.mrn].bed}→${icuBed(q.bed)}`).join('、')}</li>` : ''}
