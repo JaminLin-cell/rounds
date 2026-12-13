@@ -334,6 +334,7 @@ table.io tr.sum td.t{color:var(--text)}
 #jobs .job button[data-jx]{padding:9px 12px 9px 4px;color:var(--muted)}
 #jobs .job.ok{background:var(--green);border-color:var(--green)}#jobs .job.ok button{color:#fff}
 #jobs .job.err{border-color:var(--red)}#jobs .job.err button[data-job]{color:var(--red)}
+.exadd{border:1px dashed var(--line);background:none;color:var(--accent);border-radius:8px;padding:5px 10px;font-size:13px;margin-top:4px;cursor:pointer}
 .modes{display:flex;gap:8px;padding:8px 12px 0}.modes a{flex:1;text-align:center;text-decoration:none;background:var(--card);color:var(--accent);border-radius:12px;padding:10px 0;font-weight:600;font-size:15px}
 .olr{font-size:12px;color:var(--muted);line-height:1.35;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .olc{background:var(--accent-soft);border-radius:14px;padding:10px 14px;margin-bottom:10px;font-size:15px;line-height:1.5;cursor:pointer}.olc small{display:block;font-size:12px;color:var(--muted);margin-bottom:1px}
@@ -935,6 +936,7 @@ function viewRound(){
     if(ds.rsg){ roundUI.sign = +ds.rsg; app.querySelectorAll('[data-rsg]').forEach(x => x.classList.toggle('on', x === b)); const bx = app.querySelector('.iobal'); bx.classList.toggle('pos', roundUI.sign > 0); bx.classList.toggle('neg', roundUI.sign < 0); roundSaveIO(p); return; }
     if(ds.rlabphoto != null) return labForm(p, t);
     if(ds.rioMore != null) return ioForm(p, yd);
+    if(ds.rkx === 'exam') return examAddSheet(p);
     if(ds.rkx){ roundUI.back = p.mrn; statusUI = {mrn:p.mrn, open:ds.rkx === 'exam' ? null : ds.rkx, ivfType:null}; if(ds.rkx === 'exam') orderUI = {mrn:p.mrn, cat:'exam'}; location.hash = '#/p/' + encodeURIComponent(p.mrn); }
   };
 }
@@ -1212,7 +1214,7 @@ const CARD_RENDER = {
         ${showPO ? `<div class="k">術後</div><div class="v po">${poDone && o !== 'postop'
             ? `<button class="posum" data-postop="open">${POSTOP.map(([k, l]) => `${l} ${pod(k)}`).join(' · ')} ✓</button>`
             : POSTOP.map(([k, l]) => `<button class="pochk ${po[k] ? 'done' : ''}" data-postop="${k}">${po[k] ? '☑' : '☐'} ${l}${po[k] ? ' ' + pod(k) : ''}</button>`).join('')}</div>` : ''}
-        ${exams.length ? `<div class="k" data-ocat="exam">Exam</div><div>${exams.map(e => `<div class="ex"><button class="exn" data-exam="${e.id}"><span>${esc(e.text)}</span><span class="exw ${e.date ? (e.date === d ? 'today' : '') : 'unset'}">${esc(examWhen(e, d))}</span></button><button data-delexam="${e.id}" aria-label="移除檢查">×</button></div>`).join('')}</div>` : ''}
+        <div class="k" data-exadd>Exam</div><div>${exams.map(e => `<div class="ex"><button class="exn" data-exam="${e.id}"><span>${esc(e.text)}</span><span class="exw ${e.date ? (e.date === d ? 'today' : '') : 'unset'}">${esc(examWhen(e, d))}</span></button><button data-delexam="${e.id}" aria-label="移除檢查">×</button></div>`).join('')}<button class="exadd" data-exadd>＋ 已排的檢查</button></div>
       </div>
       </div>`;
   },
@@ -1379,6 +1381,30 @@ function statusClick(p, el){
   if(k === 'abxStop') return act(`已停 ${abxName(v)}`, () => setStatus(p, 'abxStop', v, d));
 }
 // Exam schedule: date (quick picks) + time typed as 0800
+// A test someone else already booked (seen in HIS): straight into Current status, no order
+const EXAM_QUICK = ['CXR','KUB','Kidney echo','Liver echo','CT Abdomen','CT Abdomen +C','CT Chest +C','MRI Prostate','MRI Abdomen +C','Bone scan','PET','2D echo','肺功能','Cystography','IVP','Endoscopy'];
+function examAddSheet(p){
+  const t = today(), days = [0,1,2,3,4,5,6].map(i => addDays(t, i));
+  sheet(`<h3>加已排的檢查<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}
+    <div class="small muted" style="margin-bottom:6px">別人已經開好、在 HIS 看到的檢查。直接記在 Current status，不會產生 order。</div>
+    <div class="chips">${EXAM_QUICK.map(x => `<button type="button" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+    <label class="f">檢查名稱（可修改）</label><input class="t" data-name placeholder="例如 CT A+P +C" autocomplete="off">
+    <label class="f">日期</label><div class="chips">${days.map((x, i) => `<button type="button" data-d="${x}">${i === 0 ? '今天' : i === 1 ? '明天' : md(x)}（${wd(x)}）</button>`).join('')}<button type="button" data-d="">未定</button></div>
+    <div class="grid2" style="margin-top:8px"><div><label class="f">或選日期</label><input class="t" type="date" data-date></div>
+      <div><label class="f">時間（例如 0800）</label><input class="t" data-time inputmode="numeric" maxlength="5" placeholder="0800"></div></div>
+    <div class="small" data-err style="color:var(--red);min-height:18px;margin-top:6px"></div>
+    <button class="btn" data-ok style="width:100%">加入 Current status</button>`, (el, close) => {
+      const nm = el.querySelector('[data-name]'), di = el.querySelector('[data-date]');
+      el.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { nm.value = b.dataset.q; el.querySelectorAll('[data-q]').forEach(x => x.classList.toggle('on', x === b)); });
+      el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { di.value = b.dataset.d; el.querySelectorAll('[data-d]').forEach(x => x.classList.toggle('on', x === b)); if(b.dataset.d) el.querySelector('[data-time]').focus(); });
+      el.querySelector('[data-ok]').onclick = () => {
+        const text = nm.value.trim(), tv = el.querySelector('[data-time]').value.trim(), tm = tv ? normTime(tv) : null;
+        if(!text){ el.querySelector('[data-err]').textContent = '請選或輸入檢查名稱'; return; }
+        if(tv && !tm){ el.querySelector('[data-err]').textContent = '時間請輸入 4 位數字，例如 0800 或 1430'; return; }
+        close(); act(`已加入 ${text}${di.value ? ' ' + md(di.value) : ''}${tm ? ' ' + tm : ''}`, () => { (p.status.exams = p.status.exams || []).push({id:uid(), text, date:di.value || null, time:di.value ? tm : null, src:'his'}); });
+      };
+    });
+}
 function examSheet(p, id){
   const e = p.status.exams.find(x => x.id === id); if(!e) return;
   const t = today(), days = [0,1,2,3,4,5,6,7].map(i => addDays(t, i));
@@ -1729,6 +1755,7 @@ function detailClick(e, p){
   }
   if(e.target.closest('[data-hxt]')){ statusUI.hxOpen = !statusUI.hxOpen; render(); return; }
   if(e.target.closest('[data-anti]')){ antiSheet(p); return; }
+  if(e.target.closest('[data-exadd]')){ examAddSheet(p); return; }
   const nio = e.target.closest('[data-noio]');
   if(nio){ const on = nio.dataset.noio === '1'; act(on ? `${ptName(p)}：無 I/O` : `${ptName(p)}：恢復記錄 I/O`, () => { p.noIO = on; }); return; }
   if(e.target.closest('[data-rback]')){ location.hash = '#/round'; return; }
