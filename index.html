@@ -1037,7 +1037,7 @@ function legendSheet(){
   const r = (sw, txt) => `<div class="lr"><div class="lsw">${sw}</div><div>${txt}</div></div>`;
   sheet(`<h3>顏色與標記<span class="sp"></span><button class="ib" data-close>關閉</button></h3><div class="legend">
     ${r('<span class="who"><span class="b" style="position:relative">3F21<span class="badge">2</span></span></span>', '<b>紅色數字</b>：這床今天要處理的項目數（下面的紅色標記）')}
-    ${r('<span class="tg red">Lab</span>', '<b>紅底</b>：今天要處理。I/O＝還沒看昨天的 I/O；Lab＝今天要抽或要追結果；影＝今天檢查或追結果；病理＝術後 3 天以上還沒看病理；燒＝體溫 > 37°C；VS＝其他 vital sign 異常')}
+    ${r('<span class="tg red">Lab</span>', '<b>紅底</b>：今天要處理。I/O＝還沒看昨天的 I/O；Lab＝今天要抽或要追結果；影＝今天檢查或追結果；病理＝術後 3 天以上還沒勾「病理已出」（病人頁 Current status 的術後那行）；燒＝體溫 > 37°C；VS＝其他 vital sign 異常')}
     ${r('<span class="tg">Lab</span>', '<b>灰框</b>：有在追，但今天不用處理')}
     ${r('<span class="todoN">待辦 2</span>', '<b>待辦 n</b>：還有 n 個 order 沒在 HIS 開')}
     ${r('<span class="ol-bad">WBC 16.2</span>', '<b>紅字數值</b>：Lab 異常（H／L）')}
@@ -1186,7 +1186,7 @@ function viewDetail(mrn){
   const hidden = S.settings.hidden || [];
   const cards = S.settings.layout.filter(id => !hidden.includes(id)).map(id => [id, (CARD_RENDER[id] || (() => ''))(p, d)]).filter(([, h]) => h);
   const jumps = cards.filter(([id]) => JUMP[id]);
-  html += `${jumps.length ? `<div class="jump">${jumps.map(([id]) => `<button data-jump="${id}">${JUMP[id]}</button>`).join('')}</div>` : ''}</div><div class="wrap">${trackBar(p, d)}`;
+  html += `${jumps.length ? `<div class="jump">${jumps.map(([id]) => `<button data-jump="${id}">${JUMP[id]}</button>`).join('')}</div>` : ''}</div><div class="wrap">`;
   if(roundUI.back === p.mrn) html += `<button class="rback" data-rback>‹ 回晨間查房</button>`;
   for(const [id, h] of cards) html += `<section id="c-${id}">${h}</section>`;
   html += `<div class="row2"><button class="btn sec sm" data-act="layout">編輯版面</button></div><div class="row2"><button class="btn sec sm" data-act="rmlist">從 ${md(d)} 起移出清單（出院）</button></div><div class="dangerzone"><button data-act="purge">永久刪除這位病人的所有資料</button></div></div>`;
@@ -1258,7 +1258,7 @@ const CARD_RENDER = {
         ${row('abx', 'Abx', (abx.length ? abx.join(' · ') : '無') + (cul.length ? '<br>' + cul.join(' · ') : ''))}
         ${showPO ? `<div class="k">術後</div><div class="v po">${poDone && o !== 'postop'
             ? `<button class="posum" data-postop="open">${POSTOP.map(([k, l]) => `${l} ${pod(k)}`).join(' · ')} ✓</button>`
-            : POSTOP.map(([k, l]) => `<button class="pochk ${po[k] ? 'done' : ''}" data-postop="${k}">${po[k] ? '☑' : '☐'} ${l}${po[k] ? ' ' + pod(k) : ''}</button>`).join('')}</div>` : ''}
+            : POSTOP.map(([k, l]) => `<button class="pochk ${po[k] ? 'done' : ''}" data-postop="${k}">${po[k] ? '☑' : '☐'} ${l}${po[k] ? ' ' + pod(k) : ''}</button>`).join('')}<button class="pochk ${p.pathDone === p.opDate ? 'done' : ''}" data-postop="path">${p.pathDone === p.opDate ? '☑' : '☐'} 病理已出</button></div>` : ''}
         <div class="k" data-exadd>Exam</div><div>${exams.map(e => `<div class="ex"><button class="exn" data-exam="${e.id}"><span>${esc(e.text)}</span><span class="exw ${e.date ? (e.date === d ? 'today' : '') : 'unset'}">${esc(examWhen(e, d))}</span></button><button data-delexam="${e.id}" aria-label="移除檢查">×</button></div>`).join('')}<button class="exadd" data-exadd>＋ 已排的檢查</button></div>
       </div>
       </div>`;
@@ -1402,6 +1402,7 @@ function statusPanel(p, k, d){
 }
 function statusClick(p, el){
   const ds = el.dataset, d = selDate;
+  if(ds.postop === 'path'){ act(p.pathDone === p.opDate ? '病理改回未出' : '病理報告已出', () => { p.pathDone = p.pathDone === p.opDate ? null : p.opDate; }); return; }
   if(ds.postop === 'open'){ statusUI.open = statusUI.open === 'postop' ? null : 'postop'; render(); return; }
   if(ds.postop){ act('術後', () => togglePostop(p, ds.postop, d), {toast:false}); return; }
   if(ds.exam){ examSheet(p, ds.exam); return; }
@@ -1541,11 +1542,6 @@ function statusPhoto(p, files, preset){
 }
 
 // ---------- 追蹤: what still needs following on this patient (same marks as the list) ----------
-function trackBar(p, d){
-  const shown = trackFlags(p, d), keys = shown.map(x => x.k);
-  const off = TRACK.filter(([k]) => !keys.includes(k));
-  return `<div class="trackbar"><span class="tl">追蹤</span>${shown.map(x => `<button class="tg ${x.red ? 'red' : ''}" data-track="${esc(x.k)}">${esc(x.label)}</button>`).join('')}${off.map(([k, l]) => `<button class="tg off" data-track="${k}">${l}</button>`).join('')}<button class="tg add" data-track="+">＋</button></div>`;
-}
 function trackSheet(p, k){
   const d = selDate, t = today();
   if(k === '+'){
@@ -1824,14 +1820,6 @@ function detailClick(e, p){
       el.querySelector('[data-ok]').onclick = () => { const t = ta.value.trim(); close(); if((t || x.ex) && t !== x.t) act(x.ex ? `已記錄 ${x.ex} 結果` : '已修改留言', () => { x.t = t; if(!x.ex) x.edited = true; }, {toast:false}); };
     });
     return;
-  }
-  const tk = e.target.closest('[data-track]');
-  if(tk){
-    const k = tk.dataset.track, on = !tk.classList.contains('off');
-    if(on && k === 'io') return ioForm(p, addDays(today(), -1));
-    if(on && k === 'lab') return labForm(p, today());
-    if(on && (k === 'fever' || k === 'vs')) return vitalSheet(p);
-    trackSheet(p, k); return;
   }
   const el = e.target.closest('[data-act],[data-ocat],[data-o],[data-ivft],[data-labset],[data-imgcat],[data-imgitem],[data-imgcon],[data-imgflag],[data-tubemode],[data-rtcday],[data-drugself],[data-dcmeds],[data-sex],[data-delexam],[data-chk],[data-iodate],[data-labedit],[data-delflag]');
   if(!el) return;
