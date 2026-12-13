@@ -798,13 +798,14 @@ const ICON = {
   fwd:'<svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
   up:'<svg class="i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
   cam:'<svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
-  down:'<svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>'
+  down:'<svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
+  round:'<svg class="i" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M10 8.5l5 3.5-5 3.5z"/></svg>'
 };
 
 // ---------- tab bar ----------
 function tabbar(route){
   const n = admittedOpenOrders().reduce((a, x) => a + x.items.length + x.follow.length, 0);
-  const tabs = [['#/',ICON.list,'病人',['','p']],['#/todo',ICON.todo,`Order${n ? `<span class="tbn">${n}</span>` : ''}`,['todo']],['#/or',ICON.cal,'手術',['or']],['#/import',ICON.import,'匯入',['import']],['#/settings',ICON.gear,'設定',['settings']]];
+  const tabs = [['#/round',ICON.round,'晨間查房',['round']],['#/',ICON.list,'病人',['','p']],['#/todo',ICON.todo,`Order${n ? `<span class="tbn">${n}</span>` : ''}`,['todo']],['#/or',ICON.cal,'手術',['or']],['#/import',ICON.import,'匯入',['import']],['#/settings',ICON.gear,'設定',['settings']]];
   $('#tabbar').innerHTML = tabs.map(([h,i,l,rs]) => `<a href="${h}" class="${rs.includes(route)?'on':''}">${i}${l}</a>`).join('');
 }
 
@@ -1020,7 +1021,7 @@ function viewList(){
   const sd = new Date(d+'T00:00');
   let html = `<div class="top"><h1>${md(d)}（${wd(d)}）<span class="sub">${pts.length} 位${d===t?'':d<t?' · 過去':' · 未來'}</span></h1>
     <button class="ib" data-add aria-label="新增病人">${ICON.plus}</button></div>
-    ${d === t ? `<div class="modes"><a href="#/round">▶ 晨間查房</a><a href="#/report">報告模式</a></div>` : ''}
+    ${d === t ? `<div class="modes"><a href="#/report">報告模式（每床一句 + 今天的 order）</a></div>` : ''}
     <div class="cal"><div class="calhead"><span class="m">${sd.getFullYear()} 年 ${sd.getMonth()+1} 月<input type="date" id="jump" value="${d}"></span>${d!==t?`<button data-date="${t}">回到今天</button>`:''}</div>${weekStrip(d, listDot)}</div>`;
   if(atts.length > 1) html += `<div class="seg">${['', ...atts].map(a => `<button data-filter="${esc(a)}" class="${a===f?'on':''}">${a?esc(a):'全部'}</button>`).join('')}</div>`;
   html += '<div class="wrap">';
