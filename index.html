@@ -334,6 +334,7 @@ table.io tr.sum td.t{color:var(--text)}
 .oi input{width:20px;height:20px;flex:none;margin:0}
 .oi.done span{color:var(--faint);text-decoration:line-through}
 .ob.alldone .obh{opacity:.55}
+.ob.none{margin-bottom:6px;padding-bottom:0}.ob.none .obh{border-bottom:0;opacity:.6;padding:9px 0}.obh .nil{font-size:13px;color:var(--muted)}
 .jobs,#jobs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(122px + env(safe-area-inset-bottom));z-index:29;display:flex;flex-direction:column;gap:6px;width:max-content;max-width:92vw}
 #jobs .job{display:flex;align-items:center;border-radius:999px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.18);background:var(--card);border:1px solid var(--line)}
 #jobs .job button{border:0;background:none;padding:9px 12px;font-size:14px;color:var(--text);cursor:pointer;display:flex;align-items:center;gap:6px}
@@ -851,10 +852,15 @@ function viewTodo(){
     <div class="small muted" style="margin:0 2px 8px">勾選＝已經在 HIS 開好。抽血、影像勾了之後，會在該追的那天排進「待追結果」。</div>`;
   const fol = rows.filter(x => x.follow.length);
   if(fol.length) html += `<div class="sech">待追結果 <span>${nf}</span></div><div class="ob">${fol.map(({p, follow}) => follow.map(f => followLine(p, f, true)).join('')).join('')}</div>`;
-  if(!n && !nd && !nf) html += '<div class="card" style="text-align:center;padding:28px 12px"><div style="font-size:28px">✓</div><div class="muted" style="margin-top:6px">所有 order 都處理完了</div></div>';
-  const beds = rows.filter(x => x.list.length);
-  if(beds.length) html += `<div class="sech">今天的 order <span>依床號</span></div>`;
-  for(const {p, items, list} of beds) html += `<div class="ob ${items.length ? '' : 'alldone'}"><button class="obh" data-go="${p.mrn}"><b>${esc(bedShort(p.bed) || '—')}</b><span>${esc(p.name || '#' + p.mrn)}</span><span class="sp"></span><span class="ar">›</span></button>${list.map(x => todoLine(p, x, 'data-otodo')).join('')}</div>`;
+  // every admitted bed is listed, so a bed with nothing today reads as 「沒事」 rather than being missing
+  const all = bedOrder(), byMrn = new Map(rows.map(x => [x.p.mrn, x]));
+  if(!all.length) html += '<div class="card" style="text-align:center;padding:28px 12px"><div class="muted">今天沒有住院病人</div></div>';
+  else html += `<div class="sech">今天的 order <span>依床號${!n && !nf ? ' · 全部開好了 ✓' : ''}</span></div>`;
+  for(const p of all){
+    const r = byMrn.get(p.mrn), list = r ? r.list : [], items = r ? r.items : [];
+    const head = `<button class="obh" data-go="${p.mrn}"><b>${esc(bedShort(p.bed) || '—')}</b><span>${esc(p.name || '#' + p.mrn)}</span><span class="sp"></span>${list.length ? '' : '<span class="nil">今天沒有 order</span>'}<span class="ar">›</span></button>`;
+    html += list.length ? `<div class="ob ${items.length ? '' : 'alldone'}">${head}${list.map(x => todoLine(p, x, 'data-otodo')).join('')}</div>` : `<div class="ob none">${head}</div>`;
+  }
   $('#app').innerHTML = html + '</div>';
   $('#app').onchange = e => {
     const cb = e.target.closest('[data-otodo]'); if(!cb) return;
