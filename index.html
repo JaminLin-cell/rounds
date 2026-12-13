@@ -805,13 +805,14 @@ const ICON = {
   cam:'<svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   down:'<svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
   round:'<svg class="i" viewBox="0 0 24 24"><path d="M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0M12 5v2.5M4.6 9.6l1.8 1.3M19.4 9.6l-1.8 1.3M8 21h8"/></svg>',
+  report:'<svg class="i" viewBox="0 0 24 24"><path d="M5 5.5h14v10H10l-4 3.5v-3.5H5z"/><path d="M8.5 9h7M8.5 12h4.5"/></svg>',
   more:'<svg class="i" viewBox="0 0 24 24" style="fill:currentColor"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>'
 };
 
 // ---------- tab bar ----------
 function tabbar(route){
   const n = admittedOpenOrders().reduce((a, x) => a + x.items.length + x.follow.length, 0);
-  const tabs = [['#/round',ICON.round,'晨間查房',['round']],['#/',ICON.list,'病人',['','p','report']],['#/todo',ICON.todo,`Order${n ? `<span class="tbn">${n}</span>` : ''}`,['todo']]];
+  const tabs = [['#/round',ICON.round,'晨間查房',['round']],['#/',ICON.list,'病人',['','p']],['#/report',ICON.report,'報告',['report']],['#/todo',ICON.todo,`Order${n ? `<span class="tbn">${n}</span>` : ''}`,['todo']]];
   $('#tabbar').innerHTML = tabs.map(([h,i,l,rs]) => `<a href="${h}" class="${rs.includes(route)?'on':''}">${i}${l}</a>`).join('');
 }
 
@@ -871,7 +872,7 @@ function viewTodo(){
 function viewReport(){
   const t = today(), o = S.settings.oneLine || (S.settings.oneLine = {uo:true, vit:true, abx:true});
   const list = bedOrder();
-  let html = `<div class="top"><a class="ib" href="#/" aria-label="返回">${ICON.back || '‹'}</a><h1>報告模式</h1><span class="sp"></span><span class="small muted">${list.length} 位</span></div><div class="wrap">
+  let html = `<div class="top"><h1>報告模式</h1><span class="sp"></span><span class="small muted">${list.length} 位</span></div><div class="wrap">
     <div class="ropt">${[['uo','U/O'],['vit','Vital 異常'],['abx','Abx 天數']].map(([k, l]) => `<label><input type="checkbox" data-olopt="${k}" ${o[k] !== false ? 'checked' : ''}>${l}</label>`).join('')}</div>`;
   for(const p of list){
     const todos = (p.todos || []).filter(x => openTodos(p).includes(x) || (x.done && x.doneOn === t)), fol = followDue(p, t);
@@ -1058,7 +1059,7 @@ function viewList(){
     <button class="ib" data-date="${addDays(d, 1)}" aria-label="後一天">${ICON.fwd}</button>${d!==t?`<button class="ib today" data-date="${t}">今天</button>`:''}
     <button class="ib q" data-legend aria-label="顏色說明">?</button><button class="ib" data-add aria-label="新增病人">${ICON.plus}</button><button class="ib" data-more aria-label="更多">${ICON.more}</button></div>
     ${calOpen ? `<div class="cal"><div class="calhead"><span class="m">${sd.getFullYear()} 年 ${sd.getMonth()+1} 月（點這裡選日期）<input type="date" id="jump" value="${d}"></span></div>${weekStrip(d, listDot)}<div class="calnote">圓點＝那天有到期的 order 或預約入院</div></div>` : ''}
-    ${d === t ? `<div class="modes"><a href="#/report">報告模式（每床一句 + 今天的 order）</a></div>` : ''}`;
+`;
   if(atts.length > 1) html += `<div class="seg">${['', ...atts].map(a => `<button data-filter="${esc(a)}" class="${a===f?'on':''}">${a?esc(a):'全部'}</button>`).join('')}</div>`;
   html += '<div class="wrap">';
   html += remindersHtml(d);
