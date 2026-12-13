@@ -350,7 +350,7 @@ table.io tr.sum td.t{color:var(--text)}
 .rp{background:var(--card);border-radius:14px;padding:10px 14px 12px;margin-bottom:10px}
 .rph{display:flex;gap:10px;align-items:baseline;width:100%;border:0;background:none;padding:0;cursor:pointer;color:var(--text);text-align:left}.rph b{font:700 22px ui-monospace,SFMono-Regular,Menlo,monospace}.rph span{color:var(--muted);font-size:15px}.rph .sp{flex:1}
 .rpt{font-size:19px;line-height:1.5;margin-top:4px}
-.rpo{margin-top:8px;padding-top:6px;border-top:1px dashed var(--line);font-size:16px;line-height:1.6}.rpo .done{color:var(--faint);text-decoration:line-through}.rpo .fuq{color:var(--amber)}
+.rpo{margin-top:8px;padding-top:6px;border-top:1px dashed var(--line);font-size:16px;line-height:1.6}.rpo .ck{color:var(--green);font-weight:700}.rpo .rpl{font-size:12px;color:var(--muted)}.rp{cursor:pointer}.rpo .fuq{color:var(--amber)}
 .rhn{display:flex;align-items:center;gap:2px;font-size:14px;color:var(--muted)}.rhn button{border:0;background:var(--card);color:var(--accent);width:40px;height:36px;border-radius:10px;font-size:22px;line-height:1;cursor:pointer}.rhn button:disabled{opacity:.3}.rhn span{min-width:52px;text-align:center}
 .rvit{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px}.rvit .n{width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;display:inline-grid;place-items:center}
 .rvit>button{border:1px solid var(--line);background:none;border-radius:9px;padding:7px 12px;font-size:14px;color:var(--text);cursor:pointer;min-height:38px}.rvit>button.on{background:var(--green);border-color:var(--green);color:#fff}.rvit>button.bad{color:var(--accent)}
@@ -875,12 +875,12 @@ function viewReport(){
     <div class="ropt">${[['uo','U/O'],['vit','Vital 異常'],['abx','Abx 天數']].map(([k, l]) => `<label><input type="checkbox" data-olopt="${k}" ${o[k] !== false ? 'checked' : ''}>${l}</label>`).join('')}</div>`;
   for(const p of list){
     const todos = (p.todos || []).filter(x => openTodos(p).includes(x) || (x.done && x.doneOn === t)), fol = followDue(p, t);
-    html += `<div class="rp"><button class="rph" data-go="${p.mrn}"><b>${esc(bedShort(p.bed) || '—')}</b><span>${esc(p.name || '')}</span><span class="sp"></span><span class="ar">›</span></button>
+    html += `<div class="rp" data-go="${p.mrn}" data-to="orders"><button class="rph"><b>${esc(bedShort(p.bed) || '—')}</b><span>${esc(p.name || '')}</span><span class="sp"></span><span class="ar">›</span></button>
       <div class="rpt">${oneLineHtml(p, t)}</div>
-      ${todos.length || fol.length ? `<div class="rpo">${todos.map(x => `<div class="${x.done ? 'done' : ''}">${x.done ? '✓' : '□'} ${esc(todoText(x, t))}</div>`).join('')}${fol.map(f => `<div class="fuq">追 ${esc(f.t)}</div>`).join('')}</div>` : ''}</div>`;
+      ${todos.length || fol.length ? `<div class="rpo"><div class="rpl">今天的 order</div>${todos.map(x => `<div>${x.done ? '<span class="ck">✓</span>' : '□'} ${esc(todoText(x, t))}</div>`).join('')}${fol.map(f => `<div class="fuq">追 ${esc(f.t)}</div>`).join('')}</div>` : ''}</div>`;
   }
   if(!list.length) html += '<div class="empty-state">今天沒有住院中的病人</div>';
-  $('#app').innerHTML = html + '<div class="small faint" style="text-align:center">□ 還沒開 · ✓ 今天已開 · 追 = 今天要追的結果</div></div>';
+  $('#app').innerHTML = html + '<div class="small faint" style="text-align:center;line-height:1.6">□ 還沒在 HIS 開 · ✓ 已在 HIS 開好 · 追＝今天要追的結果<br>點病人會直接到他的 Order，可以記下 VS 床邊說的</div></div>';
   $('#app').onchange = e => { const k = e.target.dataset.olopt; if(!k) return; o[k] = e.target.checked; save(); render(); };
 }
 
@@ -2941,9 +2941,11 @@ function render(){
   $('#app').onclick = null; $('#app').onchange = null; $('#app').oninput = null; $('#app').ontouchstart = null; $('#app').ontouchend = null; $('#app').onkeydown = null;
   if(swipeOff) swipeOff();
   const cameFrom = lastHash; lastHash = h;
-  if(route === 'p') viewDetail(decodeURIComponent(arg||''));
+  if(route === 'p'){ viewDetail(decodeURIComponent(arg||''));
+    if(goTo){ const id = goTo; goTo = null; requestAnimationFrame(() => { const c = document.getElementById('c-' + id), st = document.querySelector('.pstick');
+      if(c) window.scrollTo(0, c.getBoundingClientRect().top + window.scrollY - (st ? st.getBoundingClientRect().bottom : 90) - 6); }); } }
   else if(route === 'or') viewOR();
-  else if(route === 'report') viewReport();
+  else if(route === 'report'){ viewReport(); if(cameFrom.startsWith('p/')) restorePos('report', cameFrom); }
   else if(route === 'round') viewRound();
   else if(route === 'todo'){ viewTodo(); if(cameFrom.startsWith('p/')) restorePos('todo', cameFrom); }
   else if(route === 'import') viewImport();
@@ -2953,13 +2955,14 @@ function render(){
 }
 // ---- coming back from a patient: same scroll position, and that patient's row in view and flashed ----
 if('scrollRestoration' in history) history.scrollRestoration = 'manual';
+let goTo = null;   // card to open the patient page at (報告模式 → Order)
 let viewY = {}, backTo = '#/', lastHash = location.hash.replace(/^#\/?/, '');
 function restorePos(route, cameFrom){
   const mrn = decodeURIComponent(cameFrom.split('/')[1] || '');
   window.scrollTo(0, viewY[route] || 0);
   requestAnimationFrame(() => {
     window.scrollTo(0, viewY[route] || 0);
-    const row = [...document.querySelectorAll('[data-go]')].find(x => x.dataset.go === mrn && (x.classList.contains('row') || x.classList.contains('obh')));
+    const row = [...document.querySelectorAll('[data-go]')].find(x => x.dataset.go === mrn && (x.classList.contains('row') || x.classList.contains('obh') || x.classList.contains('rp')));
     if(!row) return;
     const r = row.getBoundingClientRect();
     if(r.top < 110 || r.bottom > innerHeight - 70) row.scrollIntoView({block:'center'});   // swiped to another bed meanwhile
@@ -2976,6 +2979,7 @@ document.addEventListener('click', e => {
   if(go){
     const from = location.hash.replace(/^#\/?/, '').split('/')[0];
     if(from !== 'p'){ backTo = '#/' + from; viewY[from] = window.scrollY; }   // back returns here, at this scroll position
+    goTo = go.dataset.to || null;
     location.hash = '#/p/' + go.dataset.go; window.scrollTo(0,0); return;
   }
   const sg = e.target.closest('[data-surg]'); if(sg){ const s = S.surgeries[sg.dataset.surg]; if(s) surgeryForm(s); return; }
