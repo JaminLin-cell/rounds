@@ -456,6 +456,9 @@ pre.raw{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,M
 .inl3{display:flex;gap:6px;margin:6px 0}
 .inl3 .sel{flex:1;height:36px;padding:0 6px}
 .bld{max-height:46vh;overflow:auto}
+.chgb,.since,.bd{white-space:nowrap}
+.blk .ln .lv{flex:1;min-width:0}
+.prev{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-decoration:none!important}
 </style>
 </head>
 <body>
@@ -574,11 +577,14 @@ function fieldHtml(p, f, label, compact){
   const v = icuField(p, f);
   if(f === 'bp' && !v.v && v.state !== 'changed') return compact ? '' : `<div class="fr" data-field="bp"><span class="fl">BP</span><div class="fv faint">—</div></div>`;
   let body;
-  if(v.state === 'changed') body = `<span class="chgb">用藥有變</span> <span class="pw">${v.v ? esc(v.v) : '（現在沒有）'}</span>${v.prev ? `<div class="prev">之前：${esc(v.prev)}</div>` : ''}`;
+  if(v.state === 'changed') body = `<span class="pw">${v.v ? esc(v.v) : '（現在沒有）'}</span> <span class="chgb">用藥有變</span>${v.prev ? `<div class="prev">之前：${esc(v.prev.replace(/\n/g, '；'))}</div>` : ''}`;
   else if(v.state === 'auto') body = `<span class="pw">${esc(v.v)}</span> <span class="since">從用藥</span>`;
   else if(v.v) body = `<span class="pw">${esc(v.v)}</span>`;
   else body = '<span class="faint">—</span>';
-  if(compact) return (v.v || v.state === 'changed') ? `<div class="ln ${v.state === 'changed' ? 'chgl' : ''}"><span class="k">${label}</span>${body}</div>` : (f === 'other' ? '' : `<div class="ln"><span class="k">${label}</span><span class="faint">—</span></div>`);
+  if(compact){
+    if(!v.v && v.state !== 'changed') return f === 'other' ? '' : `<div class="ln"><span class="k">${label}</span><span class="faint">—</span></div>`;
+    return `<div class="ln"><span class="k">${label}</span><span class="lv"><span class="pw">${v.v ? esc(v.v) : '（現在沒有）'}</span>${v.state === 'changed' ? ' <span class="chgb">用藥有變</span>' : ''}</span></div>`;
+  }
   const keep = v.state === 'changed' && v.prev ? `<button class="cf" data-keep="${f}">用之前的</button>` : '';
   return `<div class="fr" data-field="${f}"><span class="fl">${label}</span><div class="fv">${body}</div>${keep}</div>`;
 }
