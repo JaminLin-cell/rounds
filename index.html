@@ -327,6 +327,7 @@ table.io tr.sum td.t{color:var(--text)}
 .oi:last-child{border-bottom:0}
 .oi input{width:20px;height:20px;flex:none;margin:0}
 .oi.done span{color:var(--faint);text-decoration:line-through}
+.ob.alldone .obh{opacity:.55}
 textarea.paste{width:100%;min-height:180px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);font:13px/1.4 ui-monospace,Menlo,monospace}
 label.f{display:block;font-size:12px;color:var(--muted);margin:10px 0 3px}
 input.t,select.t,textarea.t{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg)}
@@ -768,16 +769,15 @@ function admittedOpenOrders(){
   return [...all.filter(p => !isICU(p)), ...all.filter(isICU)].map(p => {
     const open = openTodos(p);
     return {p, items:open, done:(p.todos || []).filter(x => x.done && x.doneOn === t)};
-  }).filter(x => x.items.length);
+  }).filter(x => x.items.length || x.done.length);   // beds stay (in bed order) after their last order is ticked
 }
 function viewTodo(){
   const t = today(), rows = admittedOpenOrders();
-  const n = rows.reduce((a, x) => a + x.items.length, 0);
-  let html = `<div class="top"><h1>Order 待辦</h1><span class="sp"></span><span class="small muted">${n ? `${rows.length} 床 · ${n} 項` : ''}</span></div><div class="wrap">`;
-  if(!n) html += '<div class="card" style="text-align:center;padding:28px 12px"><div style="font-size:28px">✓</div><div class="muted" style="margin-top:6px">所有 order 都處理完了</div></div>';
-  for(const {p, items} of rows){
-    const doneToday = (p.todos || []).filter(x => x.done && x.doneOn === t);
-    html += `<div class="ob"><button class="obh" data-go="${p.mrn}"><b>${esc(bedShort(p.bed) || '—')}</b><span>${esc(p.name || '#' + p.mrn)}</span><span class="sp"></span><span class="ar">›</span></button>
+  const n = rows.reduce((a, x) => a + x.items.length, 0), nd = rows.reduce((a, x) => a + x.done.length, 0);
+  let html = `<div class="top"><h1>Order 待辦</h1><span class="sp"></span><span class="small muted">${n ? `${rows.filter(x => x.items.length).length} 床 · ${n} 項未做` : ''}${nd ? `${n ? ' · ' : ''}今天完成 ${nd}` : ''}</span></div><div class="wrap">`;
+  if(!n) html += `<div class="card" style="text-align:center;padding:${nd ? 14 : 28}px 12px"><div style="font-size:${nd ? 20 : 28}px">✓</div><div class="muted" style="margin-top:4px">所有 order 都處理完了</div></div>`;
+  for(const {p, items, done:doneToday} of rows){
+    html += `<div class="ob ${items.length ? '' : 'alldone'}"><button class="obh" data-go="${p.mrn}"><b>${esc(bedShort(p.bed) || '—')}</b><span>${esc(p.name || '#' + p.mrn)}</span><span class="sp"></span><span class="ar">›</span></button>
       ${items.map(x => `<label class="oi"><input type="checkbox" data-otodo="${p.mrn}|${x.id}"><span>${esc(x.t)}</span></label>`).join('')}
       ${doneToday.map(x => `<label class="oi done"><input type="checkbox" checked data-otodo="${p.mrn}|${x.id}"><span>${esc(x.t)}</span></label>`).join('')}</div>`;
   }
