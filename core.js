@@ -116,7 +116,8 @@ let S = emptyState();
 function emptyState(){
   return {version:2, patients:{}, surgeries:{}, attendings:[], months:{}, settings:{
     filter:'', layout:CARDS.map(c => c[0]), hidden:[], procedures:[...DEFAULT_PROCS], rooms:[...DEFAULT_ROOMS],
-    robotRooms:[...DEFAULT_ROBOT_ROOMS], checklist:DEFAULT_CHECKLIST.map(c => ({...c})), lastBackup:null
+    robotRooms:[...DEFAULT_ROBOT_ROOMS], checklist:DEFAULT_CHECKLIST.map(c => ({...c})), lastBackup:null,
+    shiftAtts:['MA6413'], oneLine:{uo:true, vit:true, abx:true}
   }};
 }
 function emptyStatus(){ return {diet:null, ivf:null, tubes:[], exams:[], cultures:[], next:[]}; }
@@ -544,7 +545,7 @@ function archiveStay(p){
   p.history.unshift({adm:p.adm, dischargedOn:p.dischargedOn || '', dx:p.short || p.dx || '', opDate:p.opDate || ''});
   Object.assign(p, {adm:'', dischargedOn:null, dx:'', short:'', opDate:'', cycle:null, todos:[], io:{}, abx:{}, abxManual:{}, meds:[], medsPrev:null,
     medDiff:null, medsDate:null, bed:'', prevBed:'', anti:null, mbd:null, surgId:null, status:emptyStatus(),
-    course:[], plan:[], flags:[], pending:[], locked:[], preEval:'', inferred:false, noteHash:null});
+    course:[], plan:[], flags:[], pending:[], locked:[], preEval:'', inferred:false, noteHash:null, follow:[], antiSeen:{}, autoOff:{}});
 }
 function planImport(parsed){
   const mrns = new Set(parsed.pts.map(p => p.mrn));
@@ -892,10 +893,10 @@ function trackFlags(p, d){
   const undone = kind => (p.todos || []).filter(x => x.kind === kind && !x.done);
   const auto = {
     io: [(st.tubes || []).some(tb => TUBE_IO_RE.test(tb.name)) || !!(p.io || {})[addDays(d, -1)], d === t && p.ioSeen !== t],
-    lab: [undone('lab').length > 0, labDue(p, d).length > 0],
+    lab: [undone('lab').length > 0 || (p.follow || []).some(f => f.kind === 'lab' && !f.done), labDue(p, d).length > 0 || followDue(p, d).some(f => f.kind === 'lab')],
     fever: [hasFever(p, d), true],
     vs: [hasVsAlert(p, d), true],
-    img: [visibleExams(p, d).length > 0, visibleExams(p, d).some(e => e.date && (e.date === d || (d === t && e.date < d)))],
+    img: [visibleExams(p, d).length > 0 || followDue(p, d).some(f => f.kind === 'exam'), visibleExams(p, d).some(e => e.date && (e.date === d || (d === t && e.date < d))) || followDue(p, d).some(f => f.kind === 'exam')],
     path: [!!p.opDate && !isPending(p) && d >= p.opDate && p.pathDone !== p.opDate, !!p.opDate && dayDiff(p.opDate, d) >= 3],
     consult: [undone('consult').length > 0, false]
   };
@@ -935,6 +936,7 @@ function labDue(p, d){
 }
 function markLabsDone(p, date){
   for(const x of p.todos || []) if(x.kind === 'lab' && !x.done && x.due && x.due <= date) finishTodo(x, date);
+  closeFollows(p, 'lab', date, today());
 }
 // Lab frequencies: Q1.4 = every Monday and Thursday
 const LAB_FREQ = {'Q1.4':[1,4]};
@@ -981,16 +983,129 @@ function setStatus(p, kind, v, d){
 }
 function remindersOn(d){
   const out = [];
-  for(const p of patientsOn(d, '')) for(const x of p.todos || [])
-    if(x.due && !x.done && (x.due === d || (d === today() && x.due < d))) out.push({p, x});
+  for(const p of patientsOn(d, '')){
+    for(const x of p.todos || [])   // an order not yet opened in HIS on its day (labs / images are followed in p.follow)
+      if(x.due && !x.done && (x.due === d || (d === today() && x.due < d))) out.push({p, x});
+    for(const f of followDue(p, d)) out.push({p, x:{...f, follow:true}});
+  }
   return out;
 }
+
+// ---------- 追結果: ticking a Lab / Image order means "opened in HIS"; its result is then followed on its day ----------
+// p.follow = [{id, src (todo id), kind:'lab'|'exam', t, ex (exam text), due, done, doneOn}]
+// Lab: STAT → the same day, CM → the next morning (the order's due); closed by entering that day's Lab or 已追.
+// Image: its date (or the day ordered); closed when its 留言板 result is written or 已追.
+function startFollow(p, x, d, due){
+  if(!['lab','exam'].includes(x.kind)) return;
+  p.follow = p.follow || [];
+  if(p.follow.some(f => f.src === x.id && f.due === (due || d) && !f.done)) return;
+  const ex = x.kind === 'exam' ? x.t.replace(/^Arrange\s+/, '') : null;
+  const t = x.kind === 'lab' ? x.t.replace(/\s*\(\d{1,2}\/\d{1,2}\)$/, '') : ex;
+  p.follow.push({id:uid(), src:x.id, kind:x.kind, t, ex, due:due || d, done:false});
+}
+function stopFollow(p, x){ p.follow = (p.follow || []).filter(f => f.src !== x.id || f.done); }
+// tick / untick an order; returns 'next' for a repeating lab (its next draw day is set)
+function tickTodo(p, x, on, d){
+  if(on){ const due = x.due || d; const r = finishTodo(x, d); startFollow(p, x, d, x.kind === 'lab' ? due : (x.due && r !== 'next' ? x.due : d)); return r; }
+  x.done = false; x.doneOn = null; stopFollow(p, x); return 'undone';
+}
+const followDue = (p, d) => (p.follow || []).filter(f => !f.done && f.due <= d);
+function closeFollows(p, kind, upto, d){ for(const f of p.follow || []) if(!f.done && f.kind === kind && f.due <= upto){ f.done = true; f.doneOn = d || upto; } }
+
+// ---------- 報告一句話: what is said to the attending, built from the record ----------
+const labFlagOf = (p, date, k) => { const r = (p.labs || {})[date] || {}, v = r[k]; if(!has(v)) return '';
+  const hl = ((p.labFlags || {})[date] || {})[k]; if(hl) return hl;
+  const def = LAB_KEYS.find(x => x[0] === k); return def && def[2] != null && v < def[2] ? 'L' : def && def[3] != null && v > def[3] ? 'H' : ''; };
+const shiftAtt = p => (S.settings.shiftAtts || []).includes(p.attending);
+// a surgery date counts for this stay when it is on or after the day before admission (an earlier one is history)
+const opThisStay = p => !!p.opDate && (!p.adm || p.opDate >= addDays(p.adm, -1));
+// parts: [{t, c}] with c = 'h' head, 'bad' abnormal, 'ex' exam, 'pos'/'neg' balance, '' plain
+function oneLineParts(p, d, opt){
+  opt = opt || S.settings.oneLine || {};
+  const out = [], add = (t, c) => { if(t) out.push({t, c:c || ''}); };
+  const st = p.status || {};
+  const pod = opThisStay(p) ? podLabel(p.opDate, d) : '';
+  add([p.short || p.dx || '', pod].filter(Boolean).join(' ') || '（未填主診斷）', 'h');
+  // I/O: the day before (rounds look at yesterday's three shifts)
+  const iod = Object.keys(p.io || {}).filter(x => x < d).sort().pop();
+  const diet = st.diet && st.diet.v;
+  if(iod){
+    const items = p.io[iod].items || [], it = n => items.find(x => x.name === n || ioBaseOf(x.name) === n);
+    const fmt = x => { if(!x) return ''; const sh = ['d','e','n'].every(k => has(x[k])); return shiftAtt(p) && sh ? `${x.d}/${x.e}/${x.n}` : ioTotal(x); };
+    const stamp = iod === addDays(d, -1) ? '' : `（${md(iod)}）`;
+    const food = it('飲食'), water = it('水');
+    add([diet, food && has(ioTotal(food)) ? `吃 ${ioTotal(food)}` : '', water && has(ioTotal(water)) ? `水 ${ioTotal(water)}` : ''].filter(Boolean).join(' ') + stamp);
+    if(opt.uo !== false && it('U/O') && has(ioTotal(it('U/O')))) add('U/O ' + fmt(it('U/O')));
+    for(const x of items.filter(x => !ioBaseOf(x.name) && x.cat !== 'intake' && has(ioTotal(x)) && x.src !== 'chart')){
+      const pv = ioPrevVal(p, iod, x.name);
+      add(`${x.name} ${fmt(x)}${has(pv) ? `（前 ${pv}）` : ''}`);
+    }
+    const b = p.io[iod].bal; if(has(b)) add('Bal ' + balText(b), b > 0 ? 'pos' : b < 0 ? 'neg' : '');
+  } else add(diet);
+  // Lab: abnormal values of the latest draw, with ↑↓ against the draw before
+  const ld = Object.keys(p.labs || {}).filter(x => x <= d).sort().pop();
+  if(ld){
+    const prevOf = k => { const pd = Object.keys(p.labs).filter(x => x < ld && has(p.labs[x][k])).sort().pop(); return pd ? p.labs[pd][k] : null; };
+    const ab = LAB_KEYS.filter(([k]) => labFlagOf(p, ld, k)).map(([k, l]) => { const v = p.labs[ld][k], pv = prevOf(k); return `${l} ${+v}${!has(pv) ? '' : v > pv ? '↑' : v < pv ? '↓' : ''}`; });
+    const when = ld >= addDays(d, -1) ? '' : `Lab ${md(ld)}：`;
+    if(ab.length) add(when + ab.join(' '), 'bad'); else add(when ? when + '正常' : 'Lab 正常');
+  }
+  if(opt.vit !== false){
+    const e = vitWindow(p, d).sort((a, b) => b.at.localeCompare(a.at)).find(e => vitBad('T', e.T) || vitBad('HR', e.HR) || vitBad('SpO2', e.SpO2) || (has(e.SBP) && +e.SBP < 90) || e.levo);
+    if(e) add([has(e.T) ? 'T ' + e.T : '', has(e.HR) ? 'HR ' + e.HR : '', has(e.SpO2) ? 'SpO₂ ' + e.SpO2 : '', has(e.SBP) ? `BP ${e.SBP}/${e.DBP ?? ''}` : '', e.levo ? 'Levophed' : ''].filter(Boolean).join(' ') + `（${e.at.slice(11, 16)}）`, 'bad');
+  }
+  if(opt.abx !== false) for(const a of abxList(p)) add(`${a.name} D${dayDiff(a.start, d) + 1}`);
+  for(const e of visibleExams(p, d)) add([e.text, e.date ? md(e.date) : '', e.time || ''].filter(Boolean).join(' '), 'ex');
+  return out;
+}
+const oneLineText = (p, d, opt) => oneLineParts(p, d, opt).map(x => x.t).join(' · ');
+
+// ---------- 床邊快速記 order: "CXR, STAT CBC, 改 NPO, remove Foley, DC TPN, 會診腎臟科" ----------
+const QO_LABS = /\b(CBC(?:\/DC)?|DC|CRP|BCS|BUN|Crea|Cr|Na|K|lytes?|electrolytes?|LFT|AST|ALT|Bil|PT|INR|aPTT|ABG|lactate|Alb|Mg|Ca|P|B\/C|U\/C|PCT|troponin|amylase|lipase)\b/ig;
+function parseQuickOrders(text, p){
+  const st = (p && p.status) || {};
+  return String(text || '').split(/[,，、;；\n]+/).map(x => x.trim()).filter(Boolean).map(s => {
+    let m;
+    if(/\bNPO\b|禁食/i.test(s)) return {kind:'diet', data:{v:'NPO'}, show:'Diet → NPO'};
+    if((m = s.match(/\b(sip water|clear(?: liquid)?|full liquid|soft|full)\b/i))){
+      const v = DIETS.find(x => x.toLowerCase().startsWith(m[1].toLowerCase())) || m[1];
+      return {kind:'diet', data:{v}, show:`Diet → ${v}`};
+    }
+    if((m = s.match(/(?:remove|拔(?:除)?)\s*([A-Za-z][\w\-()]*)/i)) || (m = s.match(/([A-Za-z][\w\-()]*)\s*(?:remove|拔(?:除)?)/i))){
+      const want = m[1].toLowerCase(), tube = (st.tubes || []).find(t => t.name.toLowerCase().startsWith(want));
+      const name = tube ? tube.name : m[1].replace(/^foley$/i, 'Foley');
+      return {kind:'tubeOut', data:{name}, show:`Remove ${name}`};
+    }
+    if((m = s.match(/^\s*(?:DC|停)\s*(.+)$/i))){
+      const what = m[1].trim(), base = ivfPlanned(st), line = ivfLines(base).map(ivfParse).find(l => l.type.toLowerCase().startsWith(what.toLowerCase()));
+      if(/^(IVF|點滴)$/i.test(what)) return {kind:'ivf', data:{v:'DC'}, show:'DC IVF'};
+      if(line) return {kind:'ivf', data:{v:ivfEdit(base, {dc:line.type}) || 'DC'}, show:`DC ${line.type}`};
+      return {kind:'drugDC', data:{name:what}, show:`DC ${what}`};
+    }
+    if((m = s.match(/(?:會診|consult)\s*(.+)/i))) return {kind:'consult', data:{dept:m[1].trim()}, show:`Consult ${m[1].trim()}`};
+    if(/\b(CXR|KUB|x-?ray|chest film)\b|胸片/i.test(s)){
+      const text = /KUB/i.test(s) ? 'KUB' : 'CXR';
+      return {kind:'exam', data:{text, date:null}, due:'today', show:`${text}（今天）`};
+    }
+    if((m = s.match(/\b(CT|MRI|echo|sono|DVU|IVP|RGP|VCUG|bone scan)\b.*/i))) return {kind:'exam', data:{text:m[0].trim(), date:null}, show:m[0].trim()};
+    const labs = s.match(QO_LABS);
+    if(labs){
+      const CANON = ['CBC/DC','CBC','DC','CRP','BCS','BUN','Crea','Na','K','LFT','AST','ALT','Bil','PT','INR','aPTT','ABG','Lactate','Alb','Mg','Ca','P','B/C','U/C','PCT','Troponin','Amylase','Lipase'];
+      const canon = x => /^cr$/i.test(x) ? 'Crea' : /^lytes?$|^electrolytes?$/i.test(x) ? 'Na/K' : CANON.find(c => c.toLowerCase() === x.toLowerCase()) || x;
+      const stat = /\bSTAT\b|急/i.test(s), set = [...new Set(labs.map(canon))].join(', ');
+      return {kind:'lab', data:{set, label:stat ? 'Stat' : 'CM'}, lab:stat ? 'stat' : 'cm', show:stat ? `STAT ${set}` : `${set} on CM`};
+    }
+    return {kind:'text', data:{text:s}, show:s};
+  });
+}
+
 function dischargeMeds(p){ return (p.meds || []).filter(m => !m.own); }
 function antiList(p){
   const list = [...(p.anti || [])];
   for(const a of findAnti([p.dx, p.hx].filter(Boolean).join('\n'))) if(!list.some(x => x.drug === a.drug)) list.push(a);
-  for(const a of findAnti((p.meds || []).map(m => m.n).join('\n'))) if(!list.some(x => x.drug === a.drug)) list.push({...a, onMed:true});
-  return list.map(a => {
+  const onMeds = findAnti((p.meds || []).map(m => m.n).join('\n'));
+  for(const a of onMeds) if(!list.some(x => x.drug === a.drug)) list.push(a);
+  return list.map(a => ({...a, onMed:onMeds.some(x => x.drug === a.drug)})).map(a => {
     const days = a.holdDays ?? (ANTI.find(x => x[0] === a.drug) || [])[2] ?? null;
     return {...a, days, ref:a.holdDays == null, stop: p.opDate && days ? addDays(p.opDate, -days) : null};
   });
@@ -1015,15 +1130,20 @@ function syncAuto(p, t){
   const find = k => p.todos.find(x => x.auto === k);
   const add = (k, text, due) => { p.todos.push({id:uid(), t:text, d:t, kind:'anti', due, done:false, auto:k, op}); changed = true; };
   const finish = (x, note) => { x.done = true; x.doneOn = t; x.autoDone = note; changed = true; };
-  if(op){
+  // the drug was on this stay's med list at some point (so 術後加回 makes sense)
+  for(const a of antiList(p)) if(a.onMed){ p.antiSeen = p.antiSeen || {}; if(!p.antiSeen[a.drug]){ p.antiSeen[a.drug] = t; changed = true; } }
+  if(op && opThisStay(p) && !p.autoOff.anti){
     const list = antiList(p);
-    const drugs = new Set([...list.map(a => a.drug), ...p.todos.filter(x => x.kind === 'anti' && x.op === op).map(x => x.auto.split(':')[1])]);
+    // 加回 only for a drug the patient was really on: seen on the med list this stay, or one whose 停藥 reminder came up for this surgery
+    const listed = a => (p.anti || []).some(x => x.drug === a.drug);   // named in the record / surgery booking, not just a word in the Hx
+    const drugs = new Set([...list.filter(a => a.onMed || listed(a) || (p.antiSeen || {})[a.drug]).map(a => a.drug), ...p.todos.filter(x => x.kind === 'anti' && x.op === op && x.auto.startsWith('antiStop')).map(x => x.auto.split(':')[1])]);
     for(const a of list){
       const k = `antiStop:${a.drug}:${op}`;
       if(!a.days || find(k) || p.autoOff[k] || t > op) continue;
       const due = addDays(op, -a.days);
       if(t < due) continue;
       if(medsAfter(due) && !medsHas(p, a.drug)) continue;   // already off
+      if(!a.onMed && !listed(a)) { add(k, `確認是否有在吃 ${a.drug}（病史提到；OP ${md(op)}）`, due); continue; }
       add(k, t > due ? `確認已停 ${a.drug}（應於 ${md(due)} 停，OP ${md(op)}）` : `停 ${a.drug}（OP ${md(op)}，術前 ${a.days} 天，參考）`, due);
     }
     for(const drug of drugs){
@@ -1039,6 +1159,11 @@ function syncAuto(p, t){
     if(rule === 'antiStop' && t > x.op) finish(x, '已開刀');
     else if(rule === 'antiStop' && medsAfter(x.due) && !medsHas(p, drug)) finish(x, '用藥已沒有');
     else if(rule === 'antiResume' && medsAfter(x.due) && medsHas(p, drug)) finish(x, '用藥已出現');
+  }
+  for(const f of p.follow || []){
+    if(f.done || f.kind !== 'exam') continue;
+    const b = p.board.find(x => x.ex && x.t && (x.ex === f.ex || x.ex.startsWith(f.ex) || f.ex.startsWith(x.ex)));
+    if(b){ f.done = true; f.doneOn = t; changed = true; }
   }
   for(const e of (p.status && p.status.exams) || []){
     const k = 'ex:' + e.text, b = p.board.find(x => x.ex === e.text);
