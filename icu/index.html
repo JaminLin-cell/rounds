@@ -641,7 +641,7 @@ async function readMonitor(file){
   const cell = (r, k, txt) => `<span class="${r.flags && r.flags[k] ? 'vflag' : ''}" ${r.flags && r.flags[k] ? `title="${esc(r.flags[k])}"` : ''}>${esc(txt)}</span>`;
   const notes = [...new Set(rows.flatMap(r => Object.values(r.flags || {})))];
   sheet(`<h3>監視器 ${at}<span class="sp"></span><button class="ib" data-close>取消</button></h3>
-    <div class="small muted">打勾的床會存入；黃色是要你看一下的數值${notes.length ? `（${notes.map(esc).join('、')}）` : ''}。</div>
+    <div class="small muted">正常的床已經勾好；黃色或病歷號不符的床先不勾，確認沒問題再自己勾${notes.length ? `（${notes.map(esc).join('、')}）` : ''}。</div>
     <div class="vtab">${rows.map((r, i) => r.missing ? `<div class="vrow off"><span class="vb">${r.bed}</span><span class="faint">照片裡沒有這床</span></div>` :
       `<label class="vrow ${r.use ? '' : 'off'}"><input type="checkbox" ${r.use ? 'checked' : ''} data-vi="${i}"><span class="vb">${r.bed}</span>
        <span class="vv">${[r.hr ? cell(r, 'hr', 'HR ' + r.hr) : '', r.rr ? cell(r, 'rr', 'RR ' + r.rr) : '', r.spo2 ? cell(r, 'spo2', 'SpO2 ' + r.spo2) : '', r.bp ? cell(r, 'bp', `${r.bpKind || 'BP'} ${r.bp}${r.bpTime ? ' ' + r.bpTime : ''}`) : '', r.rhythm ? `<span class="faint">${esc(r.rhythm)}</span>` : ''].filter(Boolean).join(' ')}
@@ -757,6 +757,7 @@ function viewSheet(){
       <div class="bh"><b>[${bed}]</b> ${esc(sexAge(p))} ${esc(p.name)}${p.headline ? ` <span class="hl">${esc(p.headline)}</span>` : ''}${isNewPatient(p, d) ? ' <span class="mk">新</span>' : ''}</div>
       ${badges(p) ? `<div class="bds">${badges(p)}</div>` : ''}
       ${historyHtml(p, true)}
+      ${(() => { const vs = vsLine(p, d); return vs && !vs.old ? `<div class="ln"><span class="k">V/S</span><span class="lv">${esc(vs.text)} <span class="since">${esc(vs.at)}</span></span></div>` : ''; })()}
       ${ICU_FIELDS.map(([f, l]) => fieldHtml(p, f, l, true)).join('')}
       ${m.key ? `<div class="ln km"><span class="k">重點</span><span>${esc(keyWithRates(p))}</span></div>` : ''}
       ${m.temp ? `<div class="ln km"><span class="k">臨時</span><span>${esc(m.temp)}</span></div>` : ''}
@@ -817,7 +818,10 @@ function viewBed(mrn){
     <form class="addline" data-form="item"><input name="t" placeholder="新增 problem" autocomplete="off"><button class="btn sm sec">加入</button></form>
   </div>`;
   // bedside
-  html += `<div class="card"><h2>Bedside<span class="sp"></span><span class="small faint">點一下修改</span></h2>${ICU_FIELDS.map(([f, l]) => fieldHtml(p, f, l, false)).join('')}</div>`;
+  const vs = vsLine(p, d);
+  html += `<div class="card"><h2>Bedside<span class="sp"></span><span class="small faint">點一下修改</span></h2>
+    <div class="fr" data-vs><span class="fl">V/S</span><div class="fv ${vs && vs.old ? 'faint' : ''}">${vs ? `${esc(vs.text)} <span class="since">${vs.old ? md(vs.d) + ' ' : ''}${esc(vs.at)}</span>` : '<span class="faint">—　交班單「拍監視器」帶入，T 點這裡輸入</span>'}</div></div>
+    ${ICU_FIELDS.map(([f, l]) => fieldHtml(p, f, l, false)).join('')}</div>`;
   // pump drips: rate at the bedside
   const drips = pumpDrips(p.meds);
   if(drips.length) html += `<div class="card"><h2>滴注（幫浦）<span class="sp"></span><span class="small faint">點一下記錄現在的滴速</span></h2>
@@ -826,11 +830,6 @@ function viewBed(mrn){
         ${today.length > 1 ? `<div class="small faint">${today.map(x => `${x.at} ${x.v}`).join(' → ')}</div>` : ''}</div>
         <div class="rv ${r && r.d !== d ? 'old' : ''}">${r ? `<b>${esc(r.v)}</b> ml/hr<div class="small faint">${r.d !== d ? md(r.d) + ' ' : ''}${esc(r.at)}</div>` : '<span class="blank">__ ml/hr</span>'}</div></div>`; }).join('')}
   </div>`;
-  // vital signs (this shift)
-  const vs = vitalsOf(p, d).slice().reverse();
-  html += `<div class="card"><h2>生命徵象 ${md(d)}<span class="sp"></span><span class="small faint">交班單「拍監視器」帶入</span></h2>
-    ${vs.length ? vs.map(e => `<div class="pb vline"><b class="tm">${esc(e.at)}</b><span class="grow">${esc(vitalsText(e))}</span><button class="xb" data-vdel="${e.id}" aria-label="刪除">×</button></div>`).join('') : '<div class="small faint">還沒有記錄</div>'}
-    <form class="addline" data-form="temp"><input name="t" placeholder="T °C（例：38.2）" inputmode="decimal" autocomplete="off"><button class="btn sm sec">記錄 T</button></form></div>`;
   // handoff for TeamPro
   html += `<div class="card"><h2>交班事項 ${md(d)}</h2>
     <div class="fr" data-ho><div class="fv pw">${ho ? esc(ho) : `<span class="faint">${esc(handoffLine(p, d))}（沒寫的話）</span>`}</div></div>
@@ -876,19 +875,31 @@ function viewBed(mrn){
       act('已加入', () => { if(x.sec === 'hx') p.hx = [p.hx, x.t].filter(Boolean).join(', '); else if(x.sub && p.items.length) { const last = p.items[p.items.length - 1]; last.t += '\n  - ' + x.t; } else icuItemAdd(p, x.t); p.curated = true; markRawSeen(p, [x.t]); }, {toast:false}); return; }
     if(t.closest('[data-ho]')){ editHandoff(p, d); return; }
     const rt = t.closest('[data-rate]'); if(rt){ editRate(p, rt.dataset.rate, d); return; }
-    const vd = t.closest('[data-vdel]'); if(vd){ act('已刪除一筆生命徵象', () => removeVitals(p, vd.dataset.vdel)); return; }
+    if(t.closest('[data-vs]')){ editVitals(p, d); return; }
   };
   $('#app').onsubmit = e => {
     const f = e.target.closest('form'); if(!f) return; e.preventDefault();
     const v = f.t.value.trim(); if(!v) return;
     if(f.dataset.form === 'item') act('已加入 problem', () => { icuItemAdd(p, v); p.curated = true; }, {toast:false});
-    if(f.dataset.form === 'temp'){
-      const tv = v.replace(/[^\d.]/g, '');
-      if(!(+tv > 30 && +tv < 45)){ toast('體溫看起來不對，請輸入像 38.2 這樣的數字'); return; }
-      const now = new Date(); act(`${p.bed} T ${tv}°C`, () => addVitals(p, d, `${pad(now.getHours())}:${pad(now.getMinutes())}`, {t:tv, src:'hand'}), {toast:false}); return;
-    }
     if(f.dataset.form === 'ho') act('已加入交班事項', () => { const cur = (p.handoff || {})[d]; p.handoff = {...p.handoff, [d]:[cur, v].filter(Boolean).join('. ')}; }, {toast:false});
   };
+}
+function editVitals(p, d){
+  const list = vitalsOf(p, d).slice().reverse();
+  sheet(`<h3>${esc(p.bed)} V/S ${md(d)}<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+    <div class="inl2"><input class="t" data-tv inputmode="decimal" placeholder="T °C（例：38.2）" autocomplete="off"><button class="btn sm" data-tok>記錄 T</button></div>
+    <div class="slbl">這班的紀錄</div>
+    ${list.length ? list.map(e => `<div class="pb vline"><b class="tm">${esc(e.at)}</b><span class="grow">${esc(vitalsText(e))}</span><button class="xb" data-vdel="${e.id}" aria-label="刪除">×</button></div>`).join('') : '<div class="small faint">還沒有記錄。交班單按「拍監視器」可以一次帶入整班。</div>'}`, (el, close) => {
+      const inp = el.querySelector('[data-tv]'); inp.focus();
+      const saveT = () => {
+        const tv = inp.value.replace(/[^\d.]/g, '');
+        if(!(+tv > 30 && +tv < 45)){ toast('體溫看起來不對，請輸入像 38.2 這樣的數字'); return; }
+        const now = new Date(); close(); act(`${p.bed} T ${tv}°C`, () => addVitals(p, d, `${pad(now.getHours())}:${pad(now.getMinutes())}`, {t:tv, src:'hand'}), {toast:false});
+      };
+      el.querySelector('[data-tok]').onclick = saveT;
+      inp.onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); saveT(); } };
+      el.querySelectorAll('[data-vdel]').forEach(b => b.onclick = () => { close(); act('已刪除一筆生命徵象', () => removeVitals(p, b.dataset.vdel)); });
+    });
 }
 function editRate(p, key, d){
   const r = rateNow(p, key), list = ratesOn(p, key, d);
