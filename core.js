@@ -1044,7 +1044,7 @@ function oneLineParts(p, d, opt){
   if(pod && p.opDate > d) pod = head.includes(md(p.opDate)) ? '' : `${md(p.opDate)} OP`;
   add([head, pod].filter(Boolean).join(' ') || '（未填主診斷）', 'h');
   // I/O: the day before (rounds look at yesterday's three shifts)
-  const iod = p.noIO ? null : Object.keys(p.io || {}).filter(x => x < d).sort().pop();   // 無 I/O: diet only
+  const iod = p.noIO || opt.io === false ? null : Object.keys(p.io || {}).filter(x => x < d).sort().pop();   // 無 I/O: diet only; opt.io false: the caller draws I/O itself
   const diet = st.diet && st.diet.v;
   if(iod){
     const items = p.io[iod].items || [], it = n => items.find(x => x.name === n || ioBaseOf(x.name) === n);
@@ -1058,7 +1058,7 @@ function oneLineParts(p, d, opt){
       add(`${x.name} ${fmt(x)}${has(pv) ? `（前 ${pv}）` : ''}`);
     }
     const b = p.io[iod].bal; if(has(b)) add('I/O ' + balText(b), balCls(b));
-  } else add(diet);
+  } else if(opt.io !== false) add(diet);
   // Lab: abnormal values of the latest draw, with ↑↓ against the draw before.
   // opt.cmp (報告模式): the value of the draw before is written out — 「Lab 12/10→12/12：Hb 8.2→7.5」
   const ld = opt.lab === false ? null : Object.keys(p.labs || {}).filter(x => x <= d).sort().pop();   // opt.lab false: the caller draws labs itself
@@ -1071,6 +1071,7 @@ function oneLineParts(p, d, opt){
     const when = opt.cmp && pdraw && ab.some(x => x.includes('→')) ? `Lab ${md(pdraw)}→${md(ld)}：` : ld >= addDays(d, -1) ? '' : `Lab ${md(ld)}：`;
     if(ab.length) add(when + ab.join(' '), 'bad'); else add(when ? when + '正常' : 'Lab 正常');
   }
+  const nVit = out.length;
   if(opt.vit !== false){
     const e = vitWindow(p, d).sort((a, b) => b.at.localeCompare(a.at)).find(e => vitBad('T', e.T) || vitBad('HR', e.HR) || vitBad('SpO2', e.SpO2) || (has(e.SBP) && +e.SBP < 90) || e.levo);
     const at = x => (x.at.slice(0, 10) === d ? '' : md(x.at.slice(0, 10)) + ' ') + x.at.slice(11, 16);
@@ -1078,9 +1079,10 @@ function oneLineParts(p, d, opt){
     // a fever in the last three days is always reported, with how many days it has been afebrile
     const lf = lastFever(p, d);
     if(lf && lf.day <= 3 && !(e && has(e.T) && e.at === lf.at)) add(`Fever ${lf.T}（${at(lf)}）${lf.day ? `· 退燒第 ${lf.day} 天` : ''}`, 'bad');
+    if(opt.stable && out.length === nVit) add('Vital stable', 'ok');   // 報告模式: nothing abnormal recorded reads as stable
   }
   if(opt.abx !== false) for(const a of abxList(p)) add(`${a.name} D${dayDiff(a.start, d) + 1}`);
-  for(const e of visibleExams(p, d)){
+  if(opt.ex !== false) for(const e of visibleExams(p, d)){
     if(e.date && e.date === p.opDate && head.includes(e.text)) continue;   // the surgery itself, already in the head
     add([e.text, e.date ? md(e.date) : '', e.time || ''].filter(Boolean).join(' '), 'ex');
   }
