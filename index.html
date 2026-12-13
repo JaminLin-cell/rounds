@@ -346,6 +346,9 @@ table.io tr.sum td.t{color:var(--text)}
 .olc{background:var(--accent-soft);border-radius:14px;padding:10px 14px;margin-bottom:10px;font-size:15px;line-height:1.5;cursor:pointer}.olc small{display:block;font-size:12px;color:var(--muted);margin-bottom:1px}
 .ol-h{font-weight:700}.ol-bad{color:var(--red);font-weight:600}.ol-ex{color:inherit}.ol-pos{color:var(--red)}.ol-neg{color:var(--green)}
 .olr .ol-bad{font-weight:500}
+.rfl{position:sticky;top:44px;z-index:4;display:flex;gap:6px;overflow-x:auto;background:var(--bg);padding:4px 0 8px;margin:0 -2px;scrollbar-width:none}.rfl::-webkit-scrollbar{display:none}
+.rfl button{flex:none;border:0;background:var(--accent);color:#fff;border-radius:10px;padding:8px 14px;font:700 16px ui-monospace,SFMono-Regular,Menlo,monospace;cursor:pointer;min-height:40px}.rfl button span{font:500 12px -apple-system,sans-serif;opacity:.8;margin-left:5px}
+.rfh{font:700 14px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);margin:14px 4px 6px;border-bottom:1px solid var(--line);padding-bottom:3px}
 .ropt{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.ropt label{display:flex;align-items:center;gap:6px;background:var(--card);border-radius:999px;padding:6px 12px;font-size:14px;min-height:36px}
 .rp{background:var(--card);border-radius:14px;padding:10px 14px 12px;margin-bottom:10px}
 .rph{display:flex;gap:10px;align-items:baseline;width:100%;border:0;background:none;padding:0;cursor:pointer;color:var(--text);text-align:left}.rph b{font:700 22px ui-monospace,SFMono-Regular,Menlo,monospace}.rph span{color:var(--muted);font-size:15px}.rph .sp{flex:1}
@@ -874,7 +877,14 @@ function viewReport(){
   const list = bedOrder();
   let html = `<div class="top"><h1>報告模式</h1><span class="sp"></span><span class="small muted">${list.length} 位</span></div><div class="wrap">
     <div class="ropt">${[['uo','U/O'],['vit','Vital 異常'],['abx','Abx 天數']].map(([k, l]) => `<label><input type="checkbox" data-olopt="${k}" ${o[k] !== false ? 'checked' : ''}>${l}</label>`).join('')}</div>`;
+  // floors (8F, 8G, 10F…, ICU last): rounds may start on any floor — one tap jumps there
+  const floorOf = p => isICU(p) ? 'ICU' : ((bedShort(p.bed) || '').match(/^\d+[A-Z]/i) || ['未分床'])[0].toUpperCase();
+  const floors = [...new Set(list.map(floorOf))];
+  if(floors.length > 1) html += `<div class="rfl">${floors.map(f => `<button data-rfl="${esc(f)}">${esc(f)}<span>${list.filter(p => floorOf(p) === f).length}</span></button>`).join('')}</div>`;
+  let lastFl = null;
   for(const p of list){
+    const fl = floorOf(p);
+    if(floors.length > 1 && fl !== lastFl){ html += `<div class="rfh" id="fl-${esc(fl)}">${esc(fl)}</div>`; lastFl = fl; }
     const todos = (p.todos || []).filter(x => openTodos(p).includes(x) || (x.done && x.doneOn === t)), fol = followDue(p, t);
     html += `<div class="rp" data-go="${p.mrn}" data-to="orders"><button class="rph"><b>${esc(bedShort(p.bed) || '—')}</b><span>${esc(p.name || '')}</span><span class="sp"></span><span class="ar">›</span></button>
       <div class="rpt">${oneLineHtml(p, t, false, {cmp:true})}</div>
@@ -883,6 +893,9 @@ function viewReport(){
   if(!list.length) html += '<div class="empty-state">今天沒有住院中的病人</div>';
   $('#app').innerHTML = html + '<div class="small faint" style="text-align:center;line-height:1.6">□ 還沒在 HIS 開 · ✓ 已在 HIS 開好 · 追＝今天要追的結果<br>點病人會直接到他的 Order，可以記下 VS 床邊說的</div></div>';
   $('#app').onchange = e => { const k = e.target.dataset.olopt; if(!k) return; o[k] = e.target.checked; save(); render(); };
+  $('#app').onclick = e => { const b = e.target.closest('[data-rfl]'); if(!b) return;
+    const h = document.getElementById('fl-' + b.dataset.rfl), bar = document.querySelector('.rfl');
+    if(h) window.scrollTo({top:h.getBoundingClientRect().top + window.scrollY - (bar ? bar.getBoundingClientRect().bottom : 100) - 4, behavior:'smooth'}); };
 }
 
 // ================= 晨間查房: one bed per page — Vital → I/O (yesterday) → Lab (today) → Kardex =================
