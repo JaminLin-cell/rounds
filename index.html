@@ -849,7 +849,7 @@ function todoLine(p, x, attr){
 }
 function followLine(p, f, withBed){
   return `<div class="fu"><span class="fw ${/stat/i.test(f.t) ? 'stat' : ''}">${f.kind === 'lab' ? (/stat/i.test(f.t) ? 'STAT' : 'Lab') : 'Image'}</span><span class="ft">${withBed ? `<b>${esc(bedShort(p.bed))}</b> ` : ''}${esc(f.t)}${f.due < today() ? ` <span class="small faint">${md(f.due)}</span>` : ''}</span>
-    ${f.kind === 'lab' ? `<button class="fb lab" data-flab="${p.mrn}">輸入 Lab</button>` : `<button class="fb lab" data-fexam="${p.mrn}">寫結果</button>`}<button class="fb" data-fok="${p.mrn}|${f.id}">已追</button></div>`;
+    ${f.kind === 'lab' ? `<button class="fb lab" data-flab="${p.mrn}">輸入 Lab</button>` : `<button class="fb lab" data-fexam="${p.mrn}|${f.id}">寫結果</button>`}<button class="fb" data-fok="${p.mrn}|${f.id}">已追</button></div>`;
 }
 function viewTodo(){
   const t = today(), rows = admittedOpenOrders();
@@ -886,6 +886,19 @@ function reportLabs(p, t){
   if(!items.length) return `<div class="rlh">Lab ${when} 正常</div>`;
   return `<div class="rlh">Lab ${when}${pd ? `<span>小字＝前次 ${md(pd)}</span>` : ''}</div><div class="labs rlabs">${items.map(([k, l]) => { const v = p.labs[ld][k], fl = labFlagOf(p, ld, k), pv = pd ? p.labs[pd][k] : null;
     return `<div class="lab"><div class="k">${l}</div><div class="v ${fl}">${fmtNum(+v)}<span class="fl">${fl}</span></div>${has(pv) ? `<div class="p">前 ${fmtNum(+pv)}</div>` : ''}</div>`; }).join('')}</div>`;
+}
+// One 留言板 entry: an exam result (「CT Chest +C：No lung mets」) or a note. Writing an exam result closes its 待追.
+function boardEditSheet(p, x){
+  sheet(`<h3>${x.ex ? `檢查結果：${esc(x.ex)}` : '修改留言'}<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}<textarea class="t" rows="${x.ex ? 3 : 6}" data-bt placeholder="${x.ex ? '例如：No lesion、Nil、R/O metastasis' : ''}">${esc(x.t)}</textarea><div class="row2"><button class="btn" data-ok>儲存</button></div>`, (el, close) => {
+    const ta = el.querySelector('[data-bt]'); if(x.ex) ta.focus();
+    el.querySelector('[data-ok]').onclick = () => { const t = ta.value.trim(); close(); if((t || x.ex) && t !== x.t) act(x.ex ? `已記錄 ${x.ex} 結果` : '已修改留言', () => { x.t = t; if(!x.ex) x.edited = true; if(!p.board.includes(x)) p.board.push(x); }, {toast:false}); };
+  });
+}
+// 待追結果 → 寫結果: the result box for that exam opens right here
+function examResultSheet(p, f){
+  const ex = f.ex || f.t, x = (p.board || []).find(b => b.ex && (b.ex === ex || b.ex.startsWith(ex) || ex.startsWith(b.ex)));
+  p.board = p.board || [];
+  boardEditSheet(p, x || {id:uid(), ex, exDate:f.due || today(), t:'', at:new Date().toISOString()});
 }
 function viewReport(){
   const t = today(), o = S.settings.oneLine || (S.settings.oneLine = {uo:true, vit:true, abx:true});
@@ -1849,10 +1862,7 @@ function detailClick(e, p){
   if(bd){
     const x = (p.board || []).find(y => y.id === (bd.dataset.bdel || bd.dataset.bedit)); if(!x) return;
     if(bd.dataset.bdel){ act('已刪除留言', () => { if(x.ex){ p.autoOff = p.autoOff || {}; p.autoOff['ex:' + x.ex] = true; } p.board = p.board.filter(y => y !== x); }); return; }
-    sheet(`<h3>${x.ex ? `檢查結果：${esc(x.ex)}` : '修改留言'}<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}<textarea class="t" rows="${x.ex ? 3 : 6}" data-bt placeholder="${x.ex ? '例如：No lesion、Nil、R/O metastasis' : ''}">${esc(x.t)}</textarea><div class="row2"><button class="btn" data-ok>儲存</button></div>`, (el, close) => {
-      const ta = el.querySelector('[data-bt]'); if(x.ex) ta.focus();
-      el.querySelector('[data-ok]').onclick = () => { const t = ta.value.trim(); close(); if((t || x.ex) && t !== x.t) act(x.ex ? `已記錄 ${x.ex} 結果` : '已修改留言', () => { x.t = t; if(!x.ex) x.edited = true; }, {toast:false}); };
-    });
+    boardEditSheet(p, x);
     return;
   }
   const el = e.target.closest('[data-act],[data-ocat],[data-o],[data-ivft],[data-labset],[data-imgcat],[data-imgitem],[data-imgcon],[data-imgflag],[data-tubemode],[data-rtcday],[data-drugself],[data-dcmeds],[data-sex],[data-delexam],[data-chk],[data-iodate],[data-labedit],[data-delflag]');
@@ -3046,9 +3056,10 @@ document.addEventListener('click', e => {
   if(fb){
     if(fb.dataset.fok){ const [mrn, id] = fb.dataset.fok.split('|'), p = S.patients[mrn], f = p && (p.follow || []).find(y => y.id === id);
       if(f) act(`${bedShort(p.bed)}：已追 ${f.t}`, () => { f.done = true; f.doneOn = today(); }); return; }
-    const p = S.patients[fb.dataset.flab || fb.dataset.fexam]; if(!p) return;
-    if(fb.dataset.flab) return labForm(p, today());
-    location.hash = '#/p/' + encodeURIComponent(p.mrn); return;
+    if(fb.dataset.fexam){ const [mrn, id] = fb.dataset.fexam.split('|'), p = S.patients[mrn], f = p && (p.follow || []).find(y => y.id === id);
+      if(f) examResultSheet(p, f); return; }
+    const p = S.patients[fb.dataset.flab]; if(!p) return;
+    return labForm(p, today());
   }
   const del = e.target.closest('[data-deltodo]');
   if(del){ const p = curPatient(); if(p) act('已刪除 order', () => { const x = p.todos.find(y => y.id === del.dataset.deltodo); if(x && x.auto){ p.autoOff = p.autoOff || {}; p.autoOff[x.auto] = true; } p.todos = p.todos.filter(y => y !== x); }); }
