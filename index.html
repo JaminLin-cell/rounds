@@ -348,6 +348,8 @@ table.io tr.sum td.t{color:var(--text)}
 .olr .ol-bad{font-weight:500}
 .rfl{position:sticky;top:44px;z-index:4;display:flex;gap:6px;overflow-x:auto;background:var(--bg);padding:4px 0 8px;margin:0 -2px;scrollbar-width:none}.rfl::-webkit-scrollbar{display:none}
 .rfl button{flex:none;border:0;background:var(--accent);color:#fff;border-radius:10px;padding:8px 14px;font:700 16px ui-monospace,SFMono-Regular,Menlo,monospace;cursor:pointer;min-height:40px}.rfl button span{font:500 12px -apple-system,sans-serif;opacity:.8;margin-left:5px}
+.rlh{font-size:12px;color:var(--muted);margin-top:8px}.rlh span{margin-left:8px;color:var(--faint)}.rlh .old{color:var(--amber);margin:0}
+.rlabs{margin-top:4px;gap:6px 4px}.rlabs .lab{cursor:inherit}.rlabs .lab .k{font-size:12px}.rlabs .lab .v{font-size:19px}.rlabs .lab .p{font-size:12px}
 .rfh{font:700 14px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);margin:14px 4px 6px;border-bottom:1px solid var(--line);padding-bottom:3px}
 .ropt{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.ropt label{display:flex;align-items:center;gap:6px;background:var(--card);border-radius:999px;padding:6px 12px;font-size:14px;min-height:36px}
 .rp{background:var(--card);border-radius:14px;padding:10px 14px 12px;margin-bottom:10px}
@@ -872,6 +874,16 @@ function viewTodo(){
 }
 
 // ================= 報告模式: one line per bed + today's orders, to read to the attending =================
+// 報告模式 Lab: the abnormal values of the latest draw laid out like the patient page's Lab card, with the draw before under each
+function reportLabs(p, t){
+  const ld = Object.keys(p.labs || {}).filter(x => x <= t).sort().pop(); if(!ld) return '';
+  const pd = Object.keys(p.labs).filter(x => x < ld).sort().pop();
+  const ago = dayDiff(ld, t), when = ago <= 1 ? md(ld) : `<span class="old">${md(ld)}（${ago} 天前）</span>`;
+  const items = LAB_KEYS.filter(([k]) => labFlagOf(p, ld, k));
+  if(!items.length) return `<div class="rlh">Lab ${when} 正常</div>`;
+  return `<div class="rlh">Lab ${when}${pd ? `<span>小字＝前次 ${md(pd)}</span>` : ''}</div><div class="labs rlabs">${items.map(([k, l]) => { const v = p.labs[ld][k], fl = labFlagOf(p, ld, k), pv = pd ? p.labs[pd][k] : null;
+    return `<div class="lab"><div class="k">${l}</div><div class="v ${fl}">${fmtNum(+v)}<span class="fl">${fl}</span></div>${has(pv) ? `<div class="p">前 ${fmtNum(+pv)}</div>` : ''}</div>`; }).join('')}</div>`;
+}
 function viewReport(){
   const t = today(), o = S.settings.oneLine || (S.settings.oneLine = {uo:true, vit:true, abx:true});
   const list = bedOrder();
@@ -887,7 +899,7 @@ function viewReport(){
     if(floors.length > 1 && fl !== lastFl){ html += `<div class="rfh" id="fl-${esc(fl)}">${esc(fl)}</div>`; lastFl = fl; }
     const todos = (p.todos || []).filter(x => openTodos(p).includes(x) || (x.done && x.doneOn === t)), fol = followDue(p, t);
     html += `<div class="rp" data-go="${p.mrn}" data-to="orders"><button class="rph"><b>${esc(bedShort(p.bed) || '—')}</b><span>${esc(p.name || '')}</span><span class="sp"></span><span class="ar">›</span></button>
-      <div class="rpt">${oneLineHtml(p, t, false, {cmp:true})}</div>
+      <div class="rpt">${oneLineHtml(p, t, false, {lab:false})}</div>${reportLabs(p, t)}
       ${todos.length || fol.length ? `<div class="rpo"><div class="rpl">今天的 order</div>${todos.map(x => `<div>${x.done ? '<span class="ck">✓</span>' : '□'} ${esc(todoText(x, t))}</div>`).join('')}${fol.map(f => `<div class="fuq">追 ${esc(f.t)}</div>`).join('')}</div>` : ''}</div>`;
   }
   if(!list.length) html += '<div class="empty-state">今天沒有住院中的病人</div>';

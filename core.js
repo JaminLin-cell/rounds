@@ -1061,7 +1061,7 @@ function oneLineParts(p, d, opt){
   } else add(diet);
   // Lab: abnormal values of the latest draw, with ↑↓ against the draw before.
   // opt.cmp (報告模式): the value of the draw before is written out — 「Lab 12/10→12/12：Hb 8.2→7.5」
-  const ld = Object.keys(p.labs || {}).filter(x => x <= d).sort().pop();
+  const ld = opt.lab === false ? null : Object.keys(p.labs || {}).filter(x => x <= d).sort().pop();   // opt.lab false: the caller draws labs itself
   if(ld){
     const prevOf = k => { const pd = Object.keys(p.labs).filter(x => x < ld && has(p.labs[x][k])).sort().pop(); return pd ? p.labs[pd][k] : null; };
     const pdraw = opt.cmp ? Object.keys(p.labs).filter(x => x < ld).sort().pop() : null;
