@@ -1059,12 +1059,16 @@ function oneLineParts(p, d, opt){
     }
     const b = p.io[iod].bal; if(has(b)) add('I/O ' + balText(b), balCls(b));
   } else add(diet);
-  // Lab: abnormal values of the latest draw, with ↑↓ against the draw before
+  // Lab: abnormal values of the latest draw, with ↑↓ against the draw before.
+  // opt.cmp (報告模式): the value of the draw before is written out — 「Lab 12/10→12/12：Hb 8.2→7.5」
   const ld = Object.keys(p.labs || {}).filter(x => x <= d).sort().pop();
   if(ld){
     const prevOf = k => { const pd = Object.keys(p.labs).filter(x => x < ld && has(p.labs[x][k])).sort().pop(); return pd ? p.labs[pd][k] : null; };
-    const ab = LAB_KEYS.filter(([k]) => labFlagOf(p, ld, k)).map(([k, l]) => { const v = p.labs[ld][k], pv = prevOf(k); return `${l} ${+v}${!has(pv) ? '' : v > pv ? '↑' : v < pv ? '↓' : ''}`; });
-    const when = ld >= addDays(d, -1) ? '' : `Lab ${md(ld)}：`;
+    const pdraw = opt.cmp ? Object.keys(p.labs).filter(x => x < ld).sort().pop() : null;
+    const ab = LAB_KEYS.filter(([k]) => labFlagOf(p, ld, k)).map(([k, l]) => { const v = p.labs[ld][k];
+      if(opt.cmp){ const pv = pdraw ? p.labs[pdraw][k] : null, n = l.replace(/-/g, '\u2011'); return has(pv) ? `${n}\u00a0${+pv}→${+v}` : `${n}\u00a0${+v}`; }   // no line break inside one item
+      const pv = prevOf(k); return `${l} ${+v}${!has(pv) ? '' : v > pv ? '↑' : v < pv ? '↓' : ''}`; });
+    const when = opt.cmp && pdraw && ab.some(x => x.includes('→')) ? `Lab ${md(pdraw)}→${md(ld)}：` : ld >= addDays(d, -1) ? '' : `Lab ${md(ld)}：`;
     if(ab.length) add(when + ab.join(' '), 'bad'); else add(when ? when + '正常' : 'Lab 正常');
   }
   if(opt.vit !== false){

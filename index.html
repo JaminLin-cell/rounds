@@ -877,7 +877,7 @@ function viewReport(){
   for(const p of list){
     const todos = (p.todos || []).filter(x => openTodos(p).includes(x) || (x.done && x.doneOn === t)), fol = followDue(p, t);
     html += `<div class="rp" data-go="${p.mrn}" data-to="orders"><button class="rph"><b>${esc(bedShort(p.bed) || '—')}</b><span>${esc(p.name || '')}</span><span class="sp"></span><span class="ar">›</span></button>
-      <div class="rpt">${oneLineHtml(p, t)}</div>
+      <div class="rpt">${oneLineHtml(p, t, false, {cmp:true})}</div>
       ${todos.length || fol.length ? `<div class="rpo"><div class="rpl">今天的 order</div>${todos.map(x => `<div>${x.done ? '<span class="ck">✓</span>' : '□'} ${esc(todoText(x, t))}</div>`).join('')}${fol.map(f => `<div class="fuq">追 ${esc(f.t)}</div>`).join('')}</div>` : ''}</div>`;
   }
   if(!list.length) html += '<div class="empty-state">今天沒有住院中的病人</div>';
@@ -1089,8 +1089,8 @@ function viewList(){
   maybeAskMonth();
 }
 // 報告一句話 as HTML: abnormal in red, balance red (+) / green (−)
-function oneLineHtml(p, d, noHead){
-  return oneLineParts(p, d).filter(x => !noHead || x.c !== 'h').map(x => x.c ? `<span class="ol-${x.c}">${esc(x.t)}</span>` : esc(x.t)).join(' · ');
+function oneLineHtml(p, d, noHead, extra){
+  return oneLineParts(p, d, extra ? {...(S.settings.oneLine || {}), ...extra} : null).filter(x => !noHead || x.c !== 'h').map(x => x.c ? `<span class="ol-${x.c}">${esc(x.t)}</span>` : esc(x.t)).join(' · ');
 }
 // One patient on the list: bed + red count, name, follow-up marks (I/O, Lab, 燒…); 「待辦 n」 while orders are open.
 function listRow(p, d, t){
