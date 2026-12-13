@@ -38,6 +38,8 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6;stro
 .lhead{gap:2px;padding-left:6px}.lhead h1{flex:1;text-align:center}.lhead .dpick{position:relative}.lhead .dpick input{position:absolute;inset:0;opacity:0;width:100%}
 .lhead .ib.q{font-weight:700;font-size:15px;width:30px;height:30px;justify-content:center;border:1.5px solid var(--accent);border-radius:50%;padding:0;margin:0 4px}
 .lhead .ib.today{font-size:13px}
+.lhead .dtog{border:0;background:none;font:inherit;color:inherit;padding:4px 2px;cursor:pointer}.lhead .dtog .car{font-size:11px;color:var(--muted);margin-left:3px}
+.lhead + .cal{position:static;margin-bottom:4px}.calnote{font-size:11px;color:var(--faint);text-align:center;padding-top:2px}
 .legend{font-size:14px;line-height:1.5}.legend .lr{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line)}.legend .lr:first-of-type{border-top:0}.legend .lsw{flex:0 0 92px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .menu a,.menu button{display:flex;align-items:center;gap:12px;width:100%;padding:14px 6px;border:0;border-top:1px solid var(--line);background:none;color:var(--text);font-size:16px;text-decoration:none;cursor:pointer}.menu a:first-child{border-top:0}.menu .i{color:var(--accent)}
 .wrap{padding:4px 12px 24px}
@@ -994,6 +996,24 @@ function roundSaveIO(p){
 }
 
 // ================= patient list =================
+function weekStrip(sel, dotFn){
+  const s = new Date(sel+'T00:00');
+  const start = new Date(s); start.setDate(s.getDate() - s.getDay() - 7*26);
+  let html = '<div class="weeks" id="weeks">';
+  for(let w = 0; w < 53; w++){
+    html += '<div class="week">';
+    for(let i = 0; i < 7; i++){
+      const d = new Date(start); d.setDate(start.getDate() + w*7 + i);
+      const k = ymd(d);
+      html += `<button class="day ${k===sel?'sel':''} ${k===today()?'today':''}" data-date="${k}"><span class="w">${WD[i]}</span><span class="n">${d.getDate()}</span><span class="dot ${dotFn(k)}"></span></button>`;
+    }
+    html += '</div>';
+  }
+  return html + '</div>';
+}
+function listDot(d){
+  return Object.values(S.patients).some(p => (p.plannedAdm === d && isPending(p)) || (p.todos||[]).some(x => x.due === d && !x.done)) ? 'on' : '';
+}
 function attendingsForMonth(m){
   const conf = S.months[m];
   const list = conf ? conf.attendings.map(a => a.code) : [];
@@ -1029,11 +1049,12 @@ function viewList(){
   const f = S.settings.filter || '';
   const pts = patientsOn(d, f);
   const atts = S.attendings;
-  const sd = new Date(d+'T00:00');
+  const sd = new Date(d+'T00:00'), calOpen = !!S.settings.calOpen;
   let html = `<div class="top lhead"><button class="ib" data-date="${addDays(d, -1)}" aria-label="前一天">${ICON.back}</button>
-    <h1><label class="dpick">${md(d)}（${wd(d)}）<input type="date" id="jump" value="${d}"></label><span class="sub">${pts.length} 位${d===t?'':d<t?' · 過去':' · 未來'}</span></h1>
+    <h1><button class="dtog" data-calt aria-expanded="${calOpen}">${md(d)}（${wd(d)}）<span class="car">${calOpen ? '▴' : '▾'}</span></button><span class="sub">${pts.length} 位${d===t?'':d<t?' · 過去':' · 未來'}</span></h1>
     <button class="ib" data-date="${addDays(d, 1)}" aria-label="後一天">${ICON.fwd}</button>${d!==t?`<button class="ib today" data-date="${t}">今天</button>`:''}
     <button class="ib q" data-legend aria-label="顏色說明">?</button><button class="ib" data-add aria-label="新增病人">${ICON.plus}</button><button class="ib" data-more aria-label="更多">${ICON.more}</button></div>
+    ${calOpen ? `<div class="cal"><div class="calhead"><span class="m">${sd.getFullYear()} 年 ${sd.getMonth()+1} 月（點這裡選日期）<input type="date" id="jump" value="${d}"></span></div>${weekStrip(d, listDot)}<div class="calnote">圓點＝那天有到期的 order 或預約入院</div></div>` : ''}
     ${d === t ? `<div class="modes"><a href="#/report">報告模式（每床一句 + 今天的 order）</a></div>` : ''}`;
   if(atts.length > 1) html += `<div class="seg">${['', ...atts].map(a => `<button data-filter="${esc(a)}" class="${a===f?'on':''}">${a?esc(a):'全部'}</button>`).join('')}</div>`;
   html += '<div class="wrap">';
@@ -1059,7 +1080,8 @@ function viewList(){
   }
   html += '</div>';
   $('#app').innerHTML = html;
-  $('#jump').onchange = e => { if(e.target.value){ selDate = e.target.value; render(); } };
+  if(calOpen){ const weeks = $('#weeks'); weeks.scrollLeft = weeks.clientWidth * 26;
+    $('#jump').onchange = e => { if(e.target.value){ selDate = e.target.value; render(); } }; }
   maybeAskMonth();
 }
 // 報告一句話 as HTML: abnormal in red, balance red (+) / green (−)
@@ -2944,6 +2966,7 @@ function restorePos(route, cameFrom){
 }
 const curPatient = () => S.patients[decodeURIComponent(location.hash.split('/')[2] || '')];
 document.addEventListener('click', e => {
+  if(e.target.closest('[data-calt]')){ S.settings.calOpen = !S.settings.calOpen; save(); render(); return; }
   if(e.target.closest('[data-legend]')) return legendSheet();
   if(e.target.closest('[data-more]')) return moreSheet();
   const go = e.target.closest('[data-go]');
