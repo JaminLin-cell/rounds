@@ -909,6 +909,9 @@ function viewRound(){
     <div class="rnav"><button data-rstep="-1" ${roundUI.i ? '' : 'disabled'}>‹ 上一床</button><button class="go" data-rstep="1">${roundUI.i === list.length - 1 ? '完成，看報告 ›' : '下一床 ›'}</button></div>
     <div class="small faint" style="text-align:center;margin-top:8px">數字一輸入就存好。I/O 三班或全天依主治（設定 → 三班報告的主治）。</div></div>`;
   window.scrollTo(0, 0);
+  // keep the current bed in view on the bed strip
+  const strip = $('.rbeds'), onb = strip && strip.querySelector('.on');
+  if(onb) strip.scrollLeft = Math.max(0, onb.offsetLeft - (strip.clientWidth - onb.offsetWidth) / 2);
   const app = $('#app');
   app.onchange = e => {
     const el = e.target;

@@ -1024,8 +1024,11 @@ function oneLineParts(p, d, opt){
   opt = opt || S.settings.oneLine || {};
   const out = [], add = (t, c) => { if(t) out.push({t, c:c || ''}); };
   const st = p.status || {};
-  const pod = opThisStay(p) ? podLabel(p.opDate, d) : '';
-  add([p.short || p.dx || '', pod].filter(Boolean).join(' ') || '（未填主診斷）', 'h');
+  // dates written in the diagnosis read as 12/14; a coming surgery reads 「12/14 OP」 unless the text already says the date
+  const head = String(p.short || p.dx || '').replace(/(\d{4})-(\d{2})-(\d{2})/g, (m, y, mo, da) => `${+mo}/${+da}`);
+  let pod = opThisStay(p) ? podLabel(p.opDate, d) : '';
+  if(pod && p.opDate > d) pod = head.includes(md(p.opDate)) ? '' : `${md(p.opDate)} OP`;
+  add([head, pod].filter(Boolean).join(' ') || '（未填主診斷）', 'h');
   // I/O: the day before (rounds look at yesterday's three shifts)
   const iod = p.noIO ? null : Object.keys(p.io || {}).filter(x => x < d).sort().pop();   // 無 I/O: diet only
   const diet = st.diet && st.diet.v;
@@ -1055,7 +1058,10 @@ function oneLineParts(p, d, opt){
     if(e) add([has(e.T) ? 'T ' + e.T : '', has(e.HR) ? 'HR ' + e.HR : '', has(e.SpO2) ? 'SpO₂ ' + e.SpO2 : '', has(e.SBP) ? `BP ${e.SBP}/${e.DBP ?? ''}` : '', e.levo ? 'Levophed' : ''].filter(Boolean).join(' ') + `（${e.at.slice(11, 16)}）`, 'bad');
   }
   if(opt.abx !== false) for(const a of abxList(p)) add(`${a.name} D${dayDiff(a.start, d) + 1}`);
-  for(const e of visibleExams(p, d)) add([e.text, e.date ? md(e.date) : '', e.time || ''].filter(Boolean).join(' '), 'ex');
+  for(const e of visibleExams(p, d)){
+    if(e.date && e.date === p.opDate && head.includes(e.text)) continue;   // the surgery itself, already in the head
+    add([e.text, e.date ? md(e.date) : '', e.time || ''].filter(Boolean).join(' '), 'ex');
+  }
   return out;
 }
 const oneLineText = (p, d, opt) => oneLineParts(p, d, opt).map(x => x.t).join(' · ');
