@@ -459,6 +459,8 @@ function bedNote(p, opts){
   if(cc.length) L.push(`CC: ${cc.map(x => x.t).join('\n')}`);
   for(const x of pr) L.push(`#. ${x.t}`);
   const m = icuMeds(p.meds);
+  const vs = opts && opts.d ? vsLine(p, opts.d) : null;
+  if(vs && !vs.old) L.push(`V/S: ${vs.text} (${vs.at})`);
   for(const [f, label] of ICU_FIELDS){
     const v = fieldOut(p, f).v;
     if(f === 'bp' && !v) continue;
@@ -472,7 +474,7 @@ function bedNote(p, opts){
 }
 function fullNote(d){
   const r = icuRoster(d) || [];
-  return `<${d.replace(/-/g, '')} Update>\n\n` + r.map(x => x.p ? bedNote(x.p, {blanks:true}) : `[${x.bed}] 空床`).join('\n\n') + '\n';
+  return `<${d.replace(/-/g, '')} Update>\n\n` + r.map(x => x.p ? bedNote(x.p, {blanks:true, d}) : `[${x.bed}] 空床`).join('\n\n') + '\n';
 }
 // The TeamPro handoff: one entry per occupied bed; untouched beds say Stationary condition.
 // New = not on the list at the previous shift of the same beds (on the very first import nobody counts as new).
@@ -639,7 +641,7 @@ function monitorPlan(res, d){
     const row = {bed, mrn:p.mrn, hr:b.hr || '', rr:b.rr || '', spo2:b.spo2 || '', bp:b.bp || '', bpKind:b.bp_kind || '', bpTime:b.bp_time || '', rhythm:b.rhythm || '', mrnOk};
     row.flags = vitalFlags(row);
     row.empty = !row.hr && !row.rr && !row.spo2 && !row.bp;
-    row.use = mrnOk && !row.empty;
+    row.use = mrnOk && !row.empty && !Object.keys(row.flags).length;
     return row;
   });
 }
@@ -660,6 +662,22 @@ function vitalsText(e){
   if(e.t) parts.push(`T ${e.t}°C`);
   if(e.rhythm) parts.push(e.rhythm);
   return parts.join(' · ');
+}
+
+// The V/S line: the latest monitor reading of the shift plus the latest T. old = from an earlier shift.
+function vsLine(p, d){
+  const all = p.vitals || [];
+  const pick = list => [...list].reverse().find(e => e.hr || e.rr || e.spo2 || e.bp);
+  const pickT = list => [...list].reverse().find(e => e.t);
+  let shift = all.filter(e => e.d === d), old = false;
+  if(!shift.length && all.length){ const last = all[all.length - 1].d; shift = all.filter(e => e.d === last); old = true; }
+  const m = pick(shift), t = pickT(shift);
+  if(!m && !t) return null;
+  const parts = [];
+  if(m){ const {t:_, ...rest} = m; parts.push(vitalsText(rest)); }
+  if(t) parts.push(`T ${t.t}°C`);
+  const at = m ? m.at : t.at;
+  return {text:parts.join(' · '), at, d:(m || t).d, old};
 }
 
 // ---------- iCloud sync (same scheme as the 查房 app: per item, last change wins) ----------
