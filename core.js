@@ -1057,7 +1057,7 @@ function oneLineParts(p, d, opt){
       const pv = ioPrevVal(p, iod, x.name);
       add(`${x.name} ${fmt(x)}${has(pv) ? `（前 ${pv}）` : ''}`);
     }
-    const b = p.io[iod].bal; if(has(b)) add('Bal ' + balText(b), balCls(b));
+    const b = p.io[iod].bal; if(has(b)) add('I/O ' + balText(b), balCls(b));
   } else add(diet);
   // Lab: abnormal values of the latest draw, with ↑↓ against the draw before
   const ld = Object.keys(p.labs || {}).filter(x => x <= d).sort().pop();
