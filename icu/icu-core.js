@@ -25,7 +25,7 @@ function emptyIcuState(){ return {version:3, patients:{}, shifts:{}, abbr:{...AB
 function newIcuPatient(mrn){
   return {mrn, name:'', age:null, sex:'', bed:'', fullBed:'', prevBed:'', bedChangedOn:null, since:'', out:null, lastSeen:'', adm:'',
     headline:'', dnr:'', hx:'', items:[], curated:false, raw:[], rawSeen:[], rawNew:[],
-    fields:{}, handoff:{}, meds:[], medsPrev:null, medsDate:null};
+    fields:{}, handoff:{}, meds:[], medsPrev:null, medsDate:null, vitals:[]};
 }
 // v1 -> v2: problems/cc/hand/events become items/fields/handoff; duties are gone (the shift comes from the beds).
 function migrateIcu(s){
@@ -37,6 +37,7 @@ function migrateIcu(s){
   s.settings = {...base.settings, ...(s.settings || {})};
   for(const [k, p0] of Object.entries(s.patients)){
     const p = {...newIcuPatient(k), ...p0};
+    p.vitals = p.vitals || [];
     if(p0.problems && !p0.items){
       p.items = [...(p0.cc ? [{id:uid(), t:p0.cc, cc:true}] : []), ...p0.problems.map(x => ({id:x.id || uid(), t:x.t, cc:false}))];
       p.curated = p.items.length > 0 || !!p.hx;
@@ -556,6 +557,63 @@ function hxPrompt(p, today){
   const ex = HX_EXAMPLES.map((e, i) => `Example ${i + 1} HIS text:\n${e.raw}\nExample ${i + 1} output:\n${JSON.stringify(e.out)}`).join('\n\n');
   const raw = (p.raw || []).map(x => (x.sec === 'hx' ? '[Underlying] ' : '') + (x.sub ? '  - ' : '. ') + x.t).join('\n');
   return `${ex}\n\nToday is ${today}. Admission date ${p.adm || 'unknown'}. Patient ${sexAge(p)}.\nHIS text:\n${raw}`;
+}
+
+// ---------- vital signs: read from a photo of the central monitor; T typed by hand ----------
+// Each entry: {id, d (shift), at 'HH:MM', hr, rr, spo2, bp, bpKind, bpTime, rhythm, t, src}. Values are text as the monitor
+// shows them, a trailing "?" kept (the monitor's own "unreliable" mark).
+const VITALS_KEEP = 40;
+const MON_SCHEMA = {type:'object', additionalProperties:false, required:['beds'], properties:{beds:{type:'array', items:{type:'object', additionalProperties:false,
+  required:['bed','mrn','hr','rr','spo2','bp','bp_kind','bp_time','rhythm'],
+  properties:{bed:{type:'string'}, mrn:{type:'string'}, hr:{type:'string'}, rr:{type:'string'}, spo2:{type:'string'}, bp:{type:'string'},
+    bp_kind:{type:'string', enum:['NBP','ABP','']}, bp_time:{type:'string'}, rhythm:{type:'string'}}}}}};
+const MON_SYSTEM = `You read a photo of an ICU central monitor that shows several beds. For every bed panel you can see, return:
+- bed: the 4-digit bed number at the top-left of the panel (e.g. "2559"); mrn: the number under it, digits only ("" if unreadable)
+- hr, rr, spo2: the big numbers exactly as shown, keeping a trailing "?" if the monitor shows one ("97?"); "" if not shown
+- bp: blood pressure as shown "sys/dia (mean)", e.g. "122/38 (63)"; keep "?" marks; "" if the panel only says 手動 / no numbers
+- bp_kind: "ABP" for arterial line, "NBP" for cuff, "" if no BP; bp_time: the time shown next to an NBP (e.g. "13:00"), else ""
+- rhythm: the rhythm label on the ECG (e.g. "Sinus Rhythm", "SV Rhythm", "Afib", "Sinus Tach", "SB", "Multiform PVCs"), "" if none
+Read carefully; reflections and glare are common. Never guess a digit you cannot see: use "" instead. Skip panels that only say 待機 (standby).`;
+const bpParts = s => { const m = String(s || '').match(/(\d{2,3})\s*\/\s*(\d{2,3})/); return m ? {sys:+m[1], dia:+m[2]} : null; };
+// Why a value needs a look before it is saved.
+function vitalFlags(x){
+  const f = {};
+  for(const k of ['hr','rr','spo2','bp']) if(/\?/.test(x[k] || '')) f[k] = '監視器標了「?」';
+  const b = bpParts(x.bp); if(b && b.sys - b.dia < 15) f.bp = '脈壓過窄，可能是 A-line 波形變鈍';
+  return f;
+}
+// The photo result against the shift's beds: one row per occupied bed (missing ones too).
+function monitorPlan(res, d){
+  const roster = icuRoster(d) || [], by = {};
+  for(const b of (res && res.beds) || []){ const k = icuBed(b.bed); if(k) by[k] = b; }
+  return roster.filter(x => x.p).map(({bed, p}) => {
+    const b = by[bed];
+    if(!b) return {bed, mrn:p.mrn, missing:true};
+    const mrnOk = !b.mrn || b.mrn.replace(/\D/g, '') === p.mrn;
+    const row = {bed, mrn:p.mrn, hr:b.hr || '', rr:b.rr || '', spo2:b.spo2 || '', bp:b.bp || '', bpKind:b.bp_kind || '', bpTime:b.bp_time || '', rhythm:b.rhythm || '', mrnOk};
+    row.flags = vitalFlags(row);
+    row.empty = !row.hr && !row.rr && !row.spo2 && !row.bp;
+    row.use = mrnOk && !row.empty;
+    return row;
+  });
+}
+function addVitals(p, d, at, v){
+  const e = {id:uid(), d, at, src:v.src || 'photo'};
+  for(const k of ['hr','rr','spo2','bp','bpKind','bpTime','rhythm','t']) if(v[k]) e[k] = String(v[k]).trim();
+  p.vitals = [...(p.vitals || []), e].slice(-VITALS_KEEP);
+  return e;
+}
+function removeVitals(p, id){ p.vitals = (p.vitals || []).filter(x => x.id !== id); }
+const vitalsOf = (p, d) => (p.vitals || []).filter(x => !d || x.d === d);
+function vitalsText(e){
+  const parts = [];
+  if(e.hr) parts.push(`HR ${e.hr}`);
+  if(e.rr) parts.push(`RR ${e.rr}`);
+  if(e.spo2) parts.push(`SpO2 ${e.spo2}%`.replace('?%', '%?'));
+  if(e.bp) parts.push(`${e.bpKind || 'BP'} ${e.bp}${e.bpTime && e.bpTime !== e.at ? ` (${e.bpTime})` : ''}`);
+  if(e.t) parts.push(`T ${e.t}°C`);
+  if(e.rhythm) parts.push(e.rhythm);
+  return parts.join(' · ');
 }
 
 // ---------- iCloud sync (same scheme as the 查房 app: per item, last change wins) ----------
