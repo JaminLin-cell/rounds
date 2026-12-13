@@ -457,6 +457,34 @@ pre.raw{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,M
 .inl3 .sel{flex:1;height:36px;padding:0 6px}
 .bld{max-height:46vh;overflow:auto}
 .chgb,.since,.bd{white-space:nowrap}
+.seg1{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
+.seg1 button{border:0;background:none;padding:4px 10px;font-size:13px;color:var(--muted);cursor:pointer}
+.seg1 button.on{background:var(--text);color:var(--bg)}
+.bedbar{position:sticky;top:44px;z-index:4;background:var(--bg);display:flex;gap:5px;overflow-x:auto;padding:4px 12px 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.bedbar::-webkit-scrollbar{display:none}
+.bedbar button,.bedbar span{flex:none;font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer}
+.bedbar span.e{background:none;border-style:dashed;color:var(--faint);cursor:default}
+.clist{background:var(--card);border-radius:12px;overflow:hidden;margin-bottom:12px}
+.crow{display:flex;gap:10px;padding:9px 12px;border-top:1px solid var(--line);cursor:pointer;align-items:flex-start}
+.crow:first-child{border-top:0}
+.crow.empty{cursor:default;padding:4px 12px;font-size:12px}
+.cb{flex:none;width:40px;font:600 14px ui-monospace,SFMono-Regular,Menlo,monospace;padding-top:1px}
+.crow.empty .cb{color:var(--faint);font-size:12px}
+.cm{flex:1;min-width:0}
+.c1{display:flex;gap:6px;align-items:baseline;min-width:0}
+.cn{font-weight:600;font-size:15px;flex:none}
+.ca{font-size:12px;color:var(--muted);flex:none}
+.ct{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tgs{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.tg{font-size:11.5px;padding:1px 7px;border-radius:6px;background:var(--line);color:var(--muted);white-space:nowrap}
+.tg.bp{background:var(--todo);color:var(--amber);font-weight:600}
+.tg.dnr{background:#fde2e2;color:#b42318;font-weight:600}
+.bgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+.bc{border:1px solid var(--line);border-radius:10px;padding:8px 4px;background:var(--card);text-align:center;cursor:pointer;color:var(--text)}
+.bc b{display:block;font:600 14px ui-monospace,SFMono-Regular,Menlo,monospace}
+.bc span{display:block;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bc.e{border-style:dashed;background:none;color:var(--faint);cursor:default}
+.bc.cur{border:2px solid var(--text)}
 .blk .ln .lv{flex:1;min-width:0}
 .prev{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-decoration:none!important}
 </style>
@@ -619,6 +647,29 @@ function changesHtml(d){
   if(!L.length) return '';
   return `<div class="card chg"><div class="chgh">跟 ${md(c.since)}（${wd(c.since)}）那班比</div>${L.map(l => `<div>${l}</div>`).join('')}</div>`;
 }
+// Compact row tags: pressors (from the meds), O2 mode (from what was written), antibiotics, DNR.
+function o2Mode(p){
+  const v = icuField(p, 'o2').v; if(!v) return '';
+  const m = v.match(/(trach\w*\s+)?(MV|BiPAP|HFNC|Venturi|Ventri|NC\s*\d*(\.\d)?\s*L?|RA|NIV)/i);
+  return m ? ((m[1] ? 'Trach ' : '') + m[2].replace(/\s+/g, '')) : v.split(/[,(（]/)[0].trim().slice(0, 14);
+}
+function rowTags(p){
+  const m = icuMeds(p.meds), t = [];
+  if(p.dnr) t.push(`<span class="tg dnr">${esc(p.dnr)}</span>`);
+  if(m.pressors.length) t.push(`<span class="tg bp">${esc(m.pressors.map(x => x.name).join(' + '))}</span>`);
+  const o2 = o2Mode(p); if(o2) t.push(`<span class="tg">${esc(o2)}</span>`);
+  for(const a of [...new Set(m.abxList)]) t.push(`<span class="tg">${esc(a)}</span>`);
+  return t.join('');
+}
+function rowTitle(p){
+  if(p.headline) return p.headline;
+  const it = p.items.find(x => x.cc) || p.items[0];
+  return it ? it.t.split('\n')[0] : '';
+}
+const viewMode = () => localStorage.getItem('icu.view') === 'full' ? 'full' : 'compact';
+function bedBar(roster){
+  return `<div class="bedbar">${roster.map(x => x.p ? `<button data-go="${x.p.mrn}">${x.bed}</button>` : `<span class="e">${x.bed}</span>`).join('')}</div>`;
+}
 function viewSheet(){
   const d = curShift();
   if(!d){
@@ -630,12 +681,21 @@ function viewSheet(){
   const occ = roster.filter(x => x.p), empty = roster.filter(x => !x.p).map(x => x.bed);
   const todo = occ.filter(x => !x.p.curated && (x.p.raw || []).length && !BUSY.has(x.p.mrn)).map(x => x.p.mrn);
   let html = `<div class="top"><h1>${md(d)}（${wd(d)}）${icuTypeName(snap.type)}<span class="sub">${occ.length} 床有人</span></h1>
+      <div class="seg1"><button data-view="compact" class="${viewMode() === 'compact' ? 'on' : ''}">精簡</button><button data-view="full" class="${viewMode() === 'full' ? 'on' : ''}">完整</button></div>
       <div class="navs">${i > 0 ? `<button class="ib" data-shift="${ds[i-1]}" aria-label="上一班">‹</button>` : ''}${i < ds.length - 1 ? `<button class="ib" data-shift="${ds[i+1]}" aria-label="下一班">›</button>` : ''}</div></div>
+    ${bedBar(roster)}
     <div class="wrap">
     <div class="acts"><button class="btn sec" data-out="teampro">交班（TeamPro）</button><button class="btn sec" data-out="full">複製完整版</button></div>`;
   if(d !== shiftDate() && !I.shifts[shiftDate()]) html += `<div class="card small">這是 ${md(d)} 的名單。今天（${md(shiftDate())}）還沒貼名單。<a href="#/import" class="lnk">貼上</a></div>`;
   if(todo.length) html += `<div class="card small">${todo.length} 床的病史還沒整理。${I.settings.apiKey ? `<button class="btn sm" data-draftall>用 Claude 整理這 ${todo.length} 床</button>` : '到「設定」填入 Claude API key 就能自動整理；也可以點進每床，從病歷原文點選。'}</div>`;
   html += changesHtml(d);
+  if(viewMode() === 'compact'){
+    html += '<div class="clist">' + roster.map(({bed, p}) => !p ? `<div class="crow empty"><span class="cb">${bed}</span><span class="faint">空床</span></div>` :
+      `<div class="crow" data-go="${p.mrn}"><span class="cb">${bed}</span><div class="cm"><div class="c1"><span class="cn">${esc(p.name)}</span><span class="ca">${esc(sexAge(p))}</span>${rowTitle(p) ? `<span class="ct">${esc(rowTitle(p))}</span>` : ''}</div>${rowTags(p) ? `<div class="tgs">${rowTags(p)}</div>` : ''}</div></div>`).join('') + '</div>';
+    html += '</div>';
+    $('#app').innerHTML = html;
+    return;
+  }
   for(const {bed, p} of occ){
     const m = icuMeds(p.meds), ho = (p.handoff || {})[d];
     html += `<div class="card blk" data-go="${p.mrn}">
@@ -682,7 +742,7 @@ function viewBed(mrn){
   const m = icuMeds(p.meds), ch = medChanges(p);
   const warn = [...new Set([...(p.warnings || []), ...futureDates((p.raw || []).map(x => x.t).join('\n'), today()).map(x => `原文的日期 ${x} 在今天之後，可能寫錯`)])];
   const ho = (p.handoff || {})[d];
-  let html = `<div class="top ptop"><button class="ib" data-back aria-label="返回">${ICON.back}</button><h1>${esc(p.bed)} ${esc(p.name)}<span class="sub" style="color:var(--hdr-sub)">${md(d)} ${esc(icuTypeName((I.shifts[d] || {}).type))}</span></h1></div>
+  let html = `<div class="top ptop"><button class="ib" data-back aria-label="返回">${ICON.back}</button><h1 data-picker style="cursor:pointer">${esc(p.bed)} ${esc(p.name)} ▾<span class="sub" style="color:var(--hdr-sub)">${md(d)} ${esc(icuTypeName((I.shifts[d] || {}).type))}</span></h1></div>
     ${i >= 0 ? `<div class="pnav">${prevP ? `<button data-go="${prevP.mrn}"><span class="ar">‹</span><b>${prevP.bed}</b> ${esc(prevP.name)}</button>` : '<span class="end">第一床</span>'}
       ${nextP ? `<button data-go="${nextP.mrn}" class="nx">${esc(nextP.name)} <b>${nextP.bed}</b><span class="ar">›</span></button>` : '<span class="end">最後一床</span>'}</div>` : ''}
     <div class="wrap">
@@ -727,9 +787,11 @@ function viewBed(mrn){
   }
   html += '</div>';
   $('#app').innerHTML = html;
+  swipeBeds(prevP, nextP);
 
   $('#app').onclick = e => {
     const t = e.target;
+    if(t.closest('[data-picker]')){ bedPicker(roster, mrn); return; }
     const keep = t.closest('[data-keep]'); if(keep){ const f = keep.dataset.keep, v = icuField(p, f); act(`${p.bed} ${fieldLabel(f)} 用之前的`, () => icuSetField(p, f, d, v.prev), {toast:false}); return; }
     const fr = t.closest('[data-field]'); if(fr){ openField(p, fr.dataset.field, d); return; }
     const sx = t.closest('[data-sex]'); if(sx){ act(`${p.bed} 性別`, () => { p.sex = p.sex === sx.dataset.sex ? '' : sx.dataset.sex; }, {toast:false}); return; }
@@ -751,6 +813,25 @@ function viewBed(mrn){
     const v = f.t.value.trim(); if(!v) return;
     if(f.dataset.form === 'item') act('已加入 problem', () => { icuItemAdd(p, v); p.curated = true; }, {toast:false});
     if(f.dataset.form === 'ho') act('已加入交班事項', () => { const cur = (p.handoff || {})[d]; p.handoff = {...p.handoff, [d]:[cur, v].filter(Boolean).join('. ')}; }, {toast:false});
+  };
+}
+function bedPicker(roster, cur){
+  sheet(`<h3>跳到哪一床<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+    <div class="bgrid">${roster.map(x => x.p ? `<button class="bc ${x.p.mrn === cur ? 'cur' : ''}" data-pick="${x.p.mrn}"><b>${x.bed}</b><span>${esc(x.p.name)}</span></button>` : `<div class="bc e"><b>${x.bed}</b><span>空床</span></div>`).join('')}</div>`, (el, close) => {
+      el.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { close(); location.hash = '#/p/' + b.dataset.pick; window.scrollTo(0, 0); });
+    });
+}
+// Swipe left / right on the bed page = next / previous bed (a mostly horizontal swipe, not inside a text box).
+let _swipe = null;
+function swipeBeds(prevP, nextP){
+  const el = $('#app');
+  el.ontouchstart = e => { if(e.touches.length !== 1 || e.target.closest('input,textarea,select,.bld')) { _swipe = null; return; } _swipe = {x:e.touches[0].clientX, y:e.touches[0].clientY, t:Date.now()}; };
+  el.ontouchend = e => {
+    if(!_swipe) return;
+    const dx = e.changedTouches[0].clientX - _swipe.x, dy = e.changedTouches[0].clientY - _swipe.y, dt = Date.now() - _swipe.t; _swipe = null;
+    if(Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6 || dt > 700) return;
+    const to = dx < 0 ? nextP : prevP;
+    if(to){ location.hash = '#/p/' + to.mrn; window.scrollTo(0, 0); } else toast(dx < 0 ? '已經是最後一床' : '已經是第一床');
   };
 }
 function editHead(p){
@@ -1021,7 +1102,7 @@ function viewSettings(){
 function render(){
   const h = location.hash.replace(/^#\/?/, '');
   const [route, arg] = h.split('/');
-  $('#app').onclick = null; $('#app').onsubmit = null;
+  $('#app').onclick = null; $('#app').onsubmit = null; $('#app').ontouchstart = null; $('#app').ontouchend = null;
   if(route === 'p') viewBed(decodeURIComponent(arg || ''));
   else if(route === 'import') viewImport();
   else if(route === 'settings') viewSettings();
@@ -1032,6 +1113,7 @@ document.addEventListener('click', e => {
   const go = e.target.closest('[data-go]'); if(go){ location.hash = '#/p/' + go.dataset.go; window.scrollTo(0, 0); return; }
   if(e.target.closest('[data-back]')){ location.hash = '#/'; return; }
   const sh = e.target.closest('[data-shift]'); if(sh){ viewDate = sh.dataset.shift; render(); return; }
+  const vw = e.target.closest('[data-view]'); if(vw){ try{ localStorage.setItem('icu.view', vw.dataset.view); }catch(err){} render(); return; }
   const out = e.target.closest('[data-out]'); if(out && out.tagName === 'BUTTON'){ outputSheet(out.dataset.out); return; }
   if(e.target.closest('[data-draftall]')){ const d = curShift(); draftHistory((icuRoster(d) || []).filter(x => x.p && !x.p.curated && (x.p.raw || []).length).map(x => x.p.mrn)); return; }
   if(e.target.closest('[data-backup]')){ backup(); return; }
