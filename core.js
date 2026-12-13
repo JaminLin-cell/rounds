@@ -766,7 +766,7 @@ function labFromAI(res){
 }
 // ---------- Vital sign: only abnormal readings are recorded ----------
 // p.vit = [{id, at:'YYYY-MM-DDTHH:MM', T, HR, SpO2, O2, SBP, DBP, levo, levoDose, note}]
-const VIT_BAD = {T:v => v >= 38, HR:v => v > 100 || v < 50, SpO2:v => v < 92, SBP:v => v < 90 || v > 180};
+const VIT_BAD = {T:v => v > 37, HR:v => v > 100 || v < 50, SpO2:v => v < 92, SBP:v => v < 90 || v > 180};
 const vitBad = (k, v) => has(v) && !!VIT_BAD[k] && VIT_BAD[k](+v);
 function tprToVit(rows){
   const out = [];

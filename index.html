@@ -1037,7 +1037,7 @@ function legendSheet(){
   const r = (sw, txt) => `<div class="lr"><div class="lsw">${sw}</div><div>${txt}</div></div>`;
   sheet(`<h3>顏色與標記<span class="sp"></span><button class="ib" data-close>關閉</button></h3><div class="legend">
     ${r('<span class="who"><span class="b" style="position:relative">3F21<span class="badge">2</span></span></span>', '<b>紅色數字</b>：這床今天要處理的項目數（下面的紅色標記）')}
-    ${r('<span class="tg red">Lab</span>', '<b>紅底</b>：今天要處理。I/O＝還沒看昨天的 I/O；Lab＝今天要抽或要追結果；影＝今天檢查或追結果；病理＝術後 3 天以上還沒看病理；燒、VS＝有發燒或 vital sign 異常')}
+    ${r('<span class="tg red">Lab</span>', '<b>紅底</b>：今天要處理。I/O＝還沒看昨天的 I/O；Lab＝今天要抽或要追結果；影＝今天檢查或追結果；病理＝術後 3 天以上還沒看病理；燒＝體溫 > 37°C；VS＝其他 vital sign 異常')}
     ${r('<span class="tg">Lab</span>', '<b>灰框</b>：有在追，但今天不用處理')}
     ${r('<span class="todoN">待辦 2</span>', '<b>待辦 n</b>：還有 n 個 order 沒在 HIS 開')}
     ${r('<span class="ol-bad">WBC 16.2</span>', '<b>紅字數值</b>：Lab 異常（H／L）')}
@@ -1570,7 +1570,7 @@ function trackSheet(p, k){
   if(k.startsWith('c:')) acts.push(['已完成（刪除）', () => { p.track.custom = p.track.custom.filter(c => 'c:' + c.id !== k); }]);
   else if(f) acts.push(['不追蹤這項', () => { p.track = p.track || {}; p.track[k] = f.auto ? 'off' : undefined; if(!p.track[k]) delete p.track[k]; }]);
   else acts.push(['追蹤這項', () => { p.track = p.track || {}; p.track[k] = 'on'; }]);
-  const why = {io:'有管路或在記 I/O 時自動出現；今天還沒看 I/O 時是紅色', lab:'有抽血 order 時出現；抽血當天是紅色', fever:'TPR 從前一天 07:00 起有 ≥ 38°C 時出現', img:'有檢查時出現；檢查當天是紅色', path:'開刀後出現；POD3 起是紅色，直到報告出來', consult:'有會診 order 時出現，回覆後消失'}[k] || '';
+  const why = {io:'有管路或在記 I/O 時自動出現；今天還沒看 I/O 時是紅色', lab:'有抽血 order 時出現；抽血當天是紅色', fever:'TPR 從前一天 07:00 起有 > 37°C 時出現', img:'有檢查時出現；檢查當天是紅色', path:'開刀後出現；POD3 起是紅色，直到報告出來', consult:'有會診 order 時出現，回覆後消失'}[k] || '';
   sheet(`<h3>${esc(label || '')}<span class="sp"></span><button class="ib" data-close>關閉</button></h3>${ptBar(p)}
     ${why ? `<div class="small muted" style="margin-bottom:10px">${why}</div>` : ''}
     ${acts.map((a, i) => `<button class="btn ${i ? 'sec' : ''}" style="width:100%;margin-top:8px" data-a="${i}">${esc(a[0])}</button>`).join('')}`, (el, close) => {
