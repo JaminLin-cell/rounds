@@ -460,6 +460,9 @@ pre.raw{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,M
 .seg1{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
 .seg1 button{border:0;background:none;padding:4px 10px;font-size:13px;color:var(--muted);cursor:pointer}
 .seg1 button.on{background:var(--text);color:var(--bg)}
+.hopick .hor{display:flex;align-items:center;gap:8px;padding:7px 2px;border-top:1px solid var(--line)}
+.hopick .hor:first-child{border-top:0}
+.hopick .hor .n{flex:1;min-width:0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bedbar{position:sticky;top:44px;z-index:4;background:var(--bg);display:grid;gap:4px;padding:4px 10px 8px}
 .bedbar button,.bedbar span{min-width:0;font:600 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;padding:6px 0;text-align:center;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer}
 .bedbar span.e{background:none;border-style:dashed;color:var(--faint);cursor:default}
@@ -777,15 +780,31 @@ function outputSheet(kind){
       <div class="row2"><button class="btn" data-copy>再複製一次</button></div>`, el => { el.querySelector('[data-copy]').onclick = () => copyText(t).then(ok => toast(ok ? '已複製' : '請長按選取')); });
     return;
   }
-  const t = teamProText(d);
+  const r = (icuRoster(d) || []).filter(x => x.p);
+  const pick = () => sheet(`<h3>${md(d)} 交班：哪幾床交完整版<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+    <div class="small muted" style="margin-bottom:6px">New patient 已先選「完整」。完整的床會在交班那行下面接著這床的完整筆記。</div>
+    <div class="hopick">${r.map(x => { const f = handoffFull(x.p, d);
+      return `<div class="hor"><b>${x.bed}</b><span class="n">${esc(x.p.name)} ${esc(sexAge(x.p))}${isNewPatient(x.p, d) ? ' <span class="mk">新</span>' : ''}</span><span class="seg1"><button data-hof="${x.p.mrn}" data-on="0" class="${f ? '' : 'on'}">簡短</button><button data-hof="${x.p.mrn}" data-on="1" class="${f ? 'on' : ''}">完整</button></span></div>`; }).join('')}</div>
+    <div class="row2"><button class="btn sec" data-allshort>全部簡短</button><button class="btn" data-next>下一步：預覽</button></div>`, (el, close) => {
+      const mark = (mrn, on) => el.querySelectorAll(`[data-hof="${mrn}"]`).forEach(b => b.classList.toggle('on', (b.dataset.on === '1') === on));
+      el.querySelector('.hopick').onclick = e => { const b = e.target.closest('[data-hof]'); if(!b) return;
+        const on = b.dataset.on === '1'; setHandoffFull(I.patients[b.dataset.hof], d, on); save(); mark(b.dataset.hof, on); };
+      el.querySelector('[data-allshort]').onclick = () => { for(const x of r){ setHandoffFull(x.p, d, false); mark(x.p.mrn, false); } save(); };
+      el.querySelector('[data-next]').onclick = () => { close(); preview(); };
+    });
+  const preview = () => { const t = teamProText(d);
   sheet(`<h3>${md(d)} 交班（TeamPro）<span class="sp"></span><button class="ib" data-close>取消</button></h3>
-    <div class="small muted" style="margin-bottom:6px">直接在這裡改，按「複製」會一起存回每一床。沒記事情的床寫 Stationary condition。</div>
+    <div class="small muted" style="margin-bottom:6px">直接在這裡改，按「複製」會把每床交班那行存回去（完整筆記的部分只用在這次複製）。沒記事情的床寫 Stationary condition。</div>
     <textarea class="t mono" rows="14" data-v>${esc(t)}</textarea>
-    <div class="row2"><button class="btn sec" data-save>只存回</button><button class="btn" data-copy>複製</button></div>`, (el, close) => {
-      const ta = el.querySelector('[data-v]');
+    <div class="small faint" style="margin:4px 0 0" data-count></div>
+    <div class="row2"><button class="btn sec" data-repick>‹ 改選床</button><button class="btn sec" data-save>只存回</button><button class="btn" data-copy>複製</button></div>`, (el, close) => {
+      const ta = el.querySelector('[data-v]'), cnt = el.querySelector('[data-count]');
+      const count = () => { cnt.textContent = `共 ${ta.value.length} 字`; }; count(); ta.oninput = count;
+      el.querySelector('[data-repick]').onclick = () => { close(); saveTeamProText(d, ta.value); save(); pick(); };
       el.querySelector('[data-save]').onclick = () => { close(); act('交班已存回各床', () => saveTeamProText(d, ta.value)); };
       el.querySelector('[data-copy]').onclick = async () => { const ok = await copyText(ta.value); close(); act(ok ? '已複製交班，可以貼到 TeamPro' : '已存回（無法自動複製，請長按選取）', () => saveTeamProText(d, ta.value), {toast:false}); toast(ok ? '已複製交班，可以貼到 TeamPro' : '請長按選取複製'); };
-    });
+    }); };
+  pick();
 }
 
 // ================= bed page =================
