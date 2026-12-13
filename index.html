@@ -893,7 +893,7 @@ function viewRound(){
   if(roundUI.mrn){ const j = list.findIndex(x => x.mrn === roundUI.mrn); if(j >= 0) roundUI.i = j; }
   roundUI.i = Math.max(0, Math.min(roundUI.i, list.length - 1));
   const p = list[roundUI.i], st = p.status || {};
-  roundUI.mrn = p.mrn; roundUI.back = null;
+  roundUI.mrn = p.mrn; roundUI.back = null; focusMrn = p.mrn;
   if(statusUI.mrn !== p.mrn) statusUI = {mrn:p.mrn, open:null, ivfType:null};
   const mode = roundUI.mode = p.ioMode || (shiftAtt(p) ? 'shift' : 'total'), sh = mode === 'shift';
   const rows = roundUI.rows = ioLayout(p, (p.io[yd] || {}).items || [], yd);
@@ -1167,6 +1167,7 @@ const fmtNum = v => Number.isInteger(v) ? String(v) : String(+v.toFixed(2));
 function viewDetail(mrn){
   const p = S.patients[mrn];
   if(!p){ location.hash = '#/'; return; }
+  focusMrn = mrn;
   if(orderUI.mrn !== mrn) orderUI = {mrn, cat:null};
   if(statusUI.mrn !== mrn) statusUI = {mrn, open:null, ivfType:null};
   const d = selDate;
@@ -2942,21 +2943,35 @@ function render(){
   $('#app').onclick = null; $('#app').onchange = null; $('#app').oninput = null; $('#app').ontouchstart = null; $('#app').ontouchend = null; $('#app').onkeydown = null;
   if(swipeOff) swipeOff();
   const cameFrom = lastHash; lastHash = h;
+  const tabSwitch = cameFrom.split('/')[0] !== (route || '');   // arrived from another tab: open at the patient last looked at
   if(route === 'p'){ viewDetail(decodeURIComponent(arg||''));
     if(goTo){ const id = goTo; goTo = null; requestAnimationFrame(() => { const c = document.getElementById('c-' + id), st = document.querySelector('.pstick');
       if(c) window.scrollTo(0, c.getBoundingClientRect().top + window.scrollY - (st ? st.getBoundingClientRect().bottom : 90) - 6); }); } }
   else if(route === 'or') viewOR();
-  else if(route === 'report'){ viewReport(); if(cameFrom.startsWith('p/')) restorePos('report', cameFrom); }
-  else if(route === 'round') viewRound();
-  else if(route === 'todo'){ viewTodo(); if(cameFrom.startsWith('p/')) restorePos('todo', cameFrom); }
+  else if(route === 'report'){ viewReport(); if(cameFrom.startsWith('p/')) restorePos('report', cameFrom); else if(tabSwitch) focusRow(focusMrn); }
+  else if(route === 'round'){ if(tabSwitch && focusMrn) roundUI.mrn = focusMrn; viewRound(); }
+  else if(route === 'todo'){ viewTodo(); if(cameFrom.startsWith('p/')) restorePos('todo', cameFrom); else if(tabSwitch) focusRow(focusMrn); }
   else if(route === 'import') viewImport();
   else if(route === 'settings') viewSettings();
-  else { viewList(); if(cameFrom.startsWith('p/')) restorePos('', cameFrom); }
+  else { viewList(); if(cameFrom.startsWith('p/')) restorePos('', cameFrom); else if(tabSwitch && route === '') focusRow(focusMrn); }
   tabbar(route || '');
 }
 // ---- coming back from a patient: same scroll position, and that patient's row in view and flashed ----
 if('scrollRestoration' in history) history.scrollRestoration = 'manual';
 let goTo = null;   // card to open the patient page at (報告模式 → Order)
+// 晨間查房、病人、報告、Order follow one another: the patient last opened in any of them is where the others open
+let focusMrn = null;
+function focusRow(mrn){
+  if(!mrn) return;
+  window.scrollTo(0, 0);
+  requestAnimationFrame(() => {
+    const row = [...document.querySelectorAll('[data-go]')].find(x => x.dataset.go === mrn && (x.classList.contains('row') || x.classList.contains('obh') || x.classList.contains('rp')));
+    if(!row) return;
+    row.scrollIntoView({block:'center'});
+    const box = row.closest('.ob') || row;
+    box.classList.add('flash'); setTimeout(() => box.classList.remove('flash'), 1200);
+  });
+}
 let viewY = {}, backTo = '#/', lastHash = location.hash.replace(/^#\/?/, '');
 function restorePos(route, cameFrom){
   const mrn = decodeURIComponent(cameFrom.split('/')[1] || '');
