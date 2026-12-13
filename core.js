@@ -1086,12 +1086,17 @@ const oneLineText = (p, d, opt) => oneLineParts(p, d, opt).map(x => x.t).join(' 
 
 // ---------- 床邊快速記 order: "CXR, STAT CBC, 改 NPO, remove Foley, DC TPN, 會診腎臟科" ----------
 const QO_LABS = /\b(CBC(?:\/DC)?|DC|CRP|BCS|BUN|Crea|Cr|Na|K|lytes?|electrolytes?|LFT|AST|ALT|Bil|PT|INR|aPTT|ABG|lactate|Alb|Mg|Ca|P|B\/C|U\/C|PCT|troponin|amylase|lipase)\b/ig;
+// A line becomes a structured order only when every word in it is understood; anything else
+// (「Pending B/C」「追 CT 結果」「full work up」) is kept exactly as typed.
+const QO_FILL = /\bx\s*\d\b|\b(on|CM|STAT|AM|today|tomorrow|f\/u|recheck|check|try|start|advance|diet|to|and|then|please)\b|急|今天|明天|明早|今晚|抽血|抽|照|再|改|進|吃|開|，|。|\+|&|\/|·|→/gi;
+const qoLeft = (s, ...res) => { let r = s; for(const re of res) r = r.replace(re, ' '); return r.replace(QO_FILL, ' ').replace(/[\s:：()（）.-]+/g, ''); };
 function parseQuickOrders(text, p){
   const st = (p && p.status) || {};
+  let statOn = false;   // 「STAT CBC, K」: K is STAT too
   return String(text || '').split(/[,，、;；\n]+/).map(x => x.trim()).filter(Boolean).map(s => {
     let m;
-    if(/\bNPO\b|禁食/i.test(s)) return {kind:'diet', data:{v:'NPO'}, show:'Diet → NPO'};
-    if((m = s.match(/\b(sip water|clear(?: liquid)?|full liquid|soft|full)\b/i))){
+    if(/\bNPO\b|禁食/i.test(s) && !qoLeft(s, /\bNPO\b|禁食/gi)) return {kind:'diet', data:{v:'NPO'}, show:'Diet → NPO'};
+    if((m = s.match(/\b(sip water|clear(?: liquid)?|full liquid|soft|full)\b/i)) && !qoLeft(s, /\b(sip water|clear(?: liquid)?|full liquid|soft|full)\b/gi)){
       const v = DIETS.find(x => x.toLowerCase().startsWith(m[1].toLowerCase())) || m[1];
       return {kind:'diet', data:{v}, show:`Diet → ${v}`};
     }
@@ -1106,17 +1111,18 @@ function parseQuickOrders(text, p){
       if(line) return {kind:'ivf', data:{v:ivfEdit(base, {dc:line.type}) || 'DC'}, show:`DC ${line.type}`};
       return {kind:'drugDC', data:{name:what}, show:`DC ${what}`};
     }
-    if((m = s.match(/(?:會診|consult)\s*(.+)/i))) return {kind:'consult', data:{dept:m[1].trim()}, show:`Consult ${m[1].trim()}`};
-    if(/\b(CXR|KUB|x-?ray|chest film)\b|胸片/i.test(s)){
+    if((m = s.match(/^\s*(?:會診|consult)\s*(.+)/i))) return {kind:'consult', data:{dept:m[1].trim()}, show:`Consult ${m[1].trim()}`};
+    if(/\b(CXR|KUB|x-?ray|chest film)\b|胸片/i.test(s) && !qoLeft(s, /\b(CXR|KUB|x-?ray|chest film)\b|胸片/gi)){
       const text = /KUB/i.test(s) ? 'KUB' : 'CXR';
       return {kind:'exam', data:{text, date:null}, due:'today', show:`${text}（今天）`};
     }
-    if((m = s.match(/\b(CT|MRI|echo|sono|DVU|IVP|RGP|VCUG|bone scan)\b.*/i))) return {kind:'exam', data:{text:m[0].trim(), date:null}, show:m[0].trim()};
+    if((m = s.match(/^\s*(?:f\/u|arrange|安排|排)?\s*\b(CT|MRI|echo|sono|DVU|IVP|RGP|VCUG|bone scan)\b.*/i))) return {kind:'exam', data:{text:m[0].trim(), date:null}, show:m[0].trim()};
     const labs = s.match(QO_LABS);
-    if(labs){
+    if(labs && !qoLeft(s, QO_LABS)){
       const CANON = ['CBC/DC','CBC','DC','CRP','BCS','BUN','Crea','Na','K','LFT','AST','ALT','Bil','PT','INR','aPTT','ABG','Lactate','Alb','Mg','Ca','P','B/C','U/C','PCT','Troponin','Amylase','Lipase'];
       const canon = x => /^cr$/i.test(x) ? 'Crea' : /^lytes?$|^electrolytes?$/i.test(x) ? 'Na/K' : CANON.find(c => c.toLowerCase() === x.toLowerCase()) || x;
-      const stat = /\bSTAT\b|急/i.test(s), set = [...new Set(labs.map(canon))].join(', ');
+      const stat = /\bSTAT\b|急/i.test(s) || (statOn && !/\bCM\b|明早/i.test(s)); statOn = stat;
+      const set = [...new Set(labs.map(canon))].join(', ');
       return {kind:'lab', data:{set, label:stat ? 'Stat' : 'CM'}, lab:stat ? 'stat' : 'cm', show:stat ? `STAT ${set}` : `${set} on CM`};
     }
     return {kind:'text', data:{text:s}, show:s};

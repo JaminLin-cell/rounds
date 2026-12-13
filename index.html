@@ -387,7 +387,7 @@ table.io tr.sum td.t{color:var(--text)}
 .fuw{font-size:11px;color:var(--amber);white-space:nowrap;text-decoration:none!important;display:inline-block}.fuw.ok{color:var(--green)}
 .oi .fuw{margin-left:auto;align-self:center}
 .oi.done span.fuw,.todos li.done .fuw{color:var(--amber);text-decoration:none}.oi.done span.fuw.ok,.todos li.done .fuw.ok{color:var(--green)}
-.qpv{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 2px}.qpv:empty{display:none}.qpv span{font-size:12px;border-radius:7px;padding:3px 8px;background:var(--accent-soft);color:var(--accent)}.qpv span.tx{color:var(--muted);background:var(--chip)}
+.qpv{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 2px}.qpv:empty{display:none}.qpv span{font-size:12px;border-radius:7px;padding:3px 8px;background:var(--accent-soft);color:var(--accent)}.qpv span.tx{color:var(--muted);background:var(--chip)}.qpv em{font-style:normal;font-size:12px;color:var(--muted);align-self:center}
 textarea.paste{width:100%;min-height:180px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);font:13px/1.4 ui-monospace,Menlo,monospace}
 label.f{display:block;font-size:12px;color:var(--muted);margin:10px 0 3px}
 input.t,select.t,textarea.t{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg)}
@@ -3072,7 +3072,7 @@ document.addEventListener('input', e => {
   const inp = e.target.closest('[data-form="todo"] input'); if(!inp) return;
   const p = curPatient(), box = document.querySelector('[data-qpv]'); if(!p || !box) return;
   const q = inp.value.trim() ? parseQuickOrders(inp.value, p) : [];
-  box.innerHTML = q.map(o => `<span class="${o.kind === 'text' ? 'tx' : ''}">${esc(o.show)}</span>`).join('');
+  box.innerHTML = q.length ? '<em>會記成</em>' + q.map(o => `<span class="${o.kind === 'text' ? 'tx' : ''}">${esc(o.show)}${o.kind === 'text' ? '' : o.kind === 'lab' ? (o.lab === 'stat' ? '（今天追）' : '（明早抽）') : ''}</span>`).join('') : '';
 });
 window.addEventListener('hashchange', render);
 let lastDay = today();
