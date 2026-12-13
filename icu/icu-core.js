@@ -25,7 +25,7 @@ function emptyIcuState(){ return {version:3, patients:{}, shifts:{}, abbr:{...AB
 function newIcuPatient(mrn){
   return {mrn, name:'', age:null, sex:'', bed:'', fullBed:'', prevBed:'', bedChangedOn:null, since:'', out:null, lastSeen:'', adm:'',
     headline:'', dnr:'', hx:'', items:[], curated:false, raw:[], rawSeen:[], rawNew:[],
-    fields:{}, handoff:{}, meds:[], medsPrev:null, medsDate:null, vitals:[]};
+    fields:{}, handoff:{}, meds:[], medsPrev:null, medsDate:null, vitals:[], rates:{}};
 }
 // v1 -> v2: problems/cc/hand/events become items/fields/handoff; duties are gone (the shift comes from the beds).
 function migrateIcu(s){
@@ -37,7 +37,7 @@ function migrateIcu(s){
   s.settings = {...base.settings, ...(s.settings || {})};
   for(const [k, p0] of Object.entries(s.patients)){
     const p = {...newIcuPatient(k), ...p0};
-    p.vitals = p.vitals || [];
+    p.vitals = p.vitals || []; p.rates = p.rates || {};
     if(p0.problems && !p0.items){
       p.items = [...(p0.cc ? [{id:uid(), t:p0.cc, cc:true}] : []), ...p0.problems.map(x => ({id:x.id || uid(), t:x.t, cc:false}))];
       p.curated = p.items.length > 0 || !!p.hx;
@@ -460,12 +460,12 @@ function bedNote(p, opts){
   for(const x of pr) L.push(`#. ${x.t}`);
   const m = icuMeds(p.meds);
   for(const [f, label] of ICU_FIELDS){
-    const v = icuField(p, f).v;
+    const v = fieldOut(p, f).v;
     if(f === 'bp' && !v) continue;
     if(f === 'other'){ if(v) L.push(v); continue; }
     if(v || (opts && opts.blanks)) L.push(`${label}: ${v}`);
   }
-  if(m.key) L.push(`重點藥物: ${m.key}`);
+  const key = keyWithRates(p); if(key) L.push(`重點藥物: ${key}`);
   if(m.eye) L.push(`眼藥: ${m.eye}`);
   if(m.temp) L.push(`今日臨時: ${m.temp}`);
   return L.join('\n');
@@ -557,6 +557,52 @@ function hxPrompt(p, today){
   const ex = HX_EXAMPLES.map((e, i) => `Example ${i + 1} HIS text:\n${e.raw}\nExample ${i + 1} output:\n${JSON.stringify(e.out)}`).join('\n\n');
   const raw = (p.raw || []).map(x => (x.sec === 'hx' ? '[Underlying] ' : '') + (x.sub ? '  - ' : '. ') + x.t).join('\n');
   return `${ex}\n\nToday is ${today}. Admission date ${p.adm || 'unknown'}. Patient ${sexAge(p)}.\nHIS text:\n${raw}`;
+}
+
+// ---------- pump drips: the rate (ml/hr) read off the IVAC at the bedside ----------
+// Orders usually say "run as order"; the rate on the pump is typed here. p.rates = {<drug name>: [{v, at, d}, ...]}
+const DRIP_RE = /norepinephrine|levophed|vasopressin|dopamine|dobutamine|epinephrine|nicardipine|nitroglycerin|labetalol|esmolol|milrinone|fentanyl|midazolam|propofol|dexmedetomidine|ketamine|morphine|insulin|heparin|somatostatin|octreotide|terlipressin|prazole|amiodarone|furosemide|bumetanide|mannitol/i;
+const RATES_KEEP = 20;
+function pumpDrips(meds){
+  const seen = new Set();
+  return icuMeds(meds).active.filter(m => {
+    if(!['IRRE','CONT'].includes(m.f) || !DRIP_RE.test(m.n) || m.abx || /lantus|glargine/i.test(m.n)) return false;
+    if(/prazole|furosemide|bumetanide/i.test(m.n) && !/\brun\b|\bin\s+(N\.?\/?S|D5W|D5S)|ml\/hr/i.test(drugRecipe(m))) return false;
+    const k = medName(m); if(seen.has(k)) return false; seen.add(k); return true;
+  });
+}
+const rateKey = m => medName(m);
+const rateNow = (p, key) => { const a = ((p.rates || {})[key] || []); return a[a.length - 1] || null; };
+const ratesOn = (p, key, d) => ((p.rates || {})[key] || []).filter(x => x.d === d);
+function setRate(p, key, d, at, v){
+  v = String(v || '').replace(/[^\d.]/g, ''); if(!v) return;
+  const a = [...((p.rates || {})[key] || []), {v, at, d}].slice(-RATES_KEEP);
+  p.rates = {...p.rates, [key]:a};
+}
+function removeRate(p, key, i){ const a = ((p.rates || {})[key] || []).filter((x, j) => j !== i); p.rates = {...p.rates, [key]:a}; if(!a.length) delete p.rates[key]; }
+// A recipe with the pump rate in it: "4PC in D5W 500ml run as order" + 8 -> "4PC in D5W 500ml run 8ml/hr"
+function withRate(recipe, v){
+  if(!v) return recipe || '';
+  const r = recipe || '';
+  if(/run\s+as\s+order|\bas order\b/i.test(r)) return r.replace(/(run\s+)?as order/i, `run ${v}ml/hr`);
+  if(/run\s*[\d.]+\s*ml\/hr/i.test(r)) return r.replace(/run\s*[\d.]+\s*ml\/hr/i, `run ${v}ml/hr`);
+  return [r, `run ${v}ml/hr`].filter(Boolean).join(' ');
+}
+// BP from the meds, with the latest pump rates.
+function bpWithRates(p){
+  const m = icuMeds(p.meds), drips = new Set(pumpDrips(p.meds).map(rateKey));
+  const bp = (m.groups.bp || []).filter(x => !/nicardipine|nitroglycerin/.test(pressorOf(x)) || ['IRRE','CONT'].includes(x.f));
+  return bp.map(x => { const k = rateKey(x), r = drips.has(k) ? rateNow(p, k) : null; return [medName(x), withRate(drugRecipe(x), r && r.v)].filter(Boolean).join(' '); }).join(' + ');
+}
+// What a field shows / copies: BP that still comes from the meds gets the pump rates.
+function fieldOut(p, f){
+  const v = icuField(p, f);
+  return f === 'bp' && (v.state === 'auto' || v.state === 'changed') ? {...v, v:bpWithRates(p)} : v;
+}
+// 重點藥物 with the latest pump rate after each drip.
+function keyWithRates(p){
+  const m = icuMeds(p.meds), drips = new Set(pumpDrips(p.meds).map(rateKey));
+  return MED_GROUPS.filter(g => g[3] === 'key').flatMap(g => m.groups[g[0]] || []).map(x => { const r = drips.has(rateKey(x)) ? rateNow(p, rateKey(x)) : null; return medLabel(x) + (r ? ` [${r.v}ml/hr]` : ''); }).join(', ');
 }
 
 // ---------- vital signs: read from a photo of the central monitor; T typed by hand ----------
