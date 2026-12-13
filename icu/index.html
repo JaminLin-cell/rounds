@@ -494,6 +494,14 @@ pre.raw{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,M
 .vv{flex:1;display:flex;flex-wrap:wrap;gap:4px 8px}
 .vflag{background:var(--todo);color:var(--amber);border-radius:5px;padding:0 5px;font-weight:600}
 .vline .tm{flex:none;width:44px}
+.rv{flex:none;text-align:right;min-width:72px;font-size:13px}
+.rv b{font-size:18px}
+.rv.old b{color:var(--faint)}
+.rv .blank{color:var(--faint);border:1px dashed var(--line);border-radius:8px;padding:4px 8px;display:inline-block}
+.rate-in{display:flex;gap:6px;align-items:center;margin-top:6px}
+.rate-in .t{flex:1;text-align:center;font-size:20px;font-weight:600;min-width:0}
+.rate-in .btn{padding:8px 8px;min-width:0}
+.rate-in .u{font-size:12px;color:var(--muted)}
 .blk .ln .lv{flex:1;min-width:0}
 .prev{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-decoration:none!important}
 </style>
@@ -649,7 +657,7 @@ async function readMonitor(file){
 
 // ================= the shift sheet (main view) =================
 function fieldHtml(p, f, label, compact){
-  const v = icuField(p, f);
+  const v = fieldOut(p, f);
   if(f === 'bp' && !v.v && v.state !== 'changed') return compact ? '' : `<div class="fr" data-field="bp"><span class="fl">BP</span><div class="fv faint">—</div></div>`;
   let body;
   if(v.state === 'changed') body = `<span class="pw">${v.v ? esc(v.v) : '（現在沒有）'}</span> <span class="chgb">用藥有變</span>${v.prev ? `<div class="prev">之前：${esc(v.prev.replace(/\n/g, '；'))}</div>` : ''}`;
@@ -703,7 +711,7 @@ function o2Mode(p){
 function rowTags(p){
   const m = icuMeds(p.meds), t = [];
   if(p.dnr) t.push(`<span class="tg dnr">${esc(p.dnr)}</span>`);
-  if(m.pressors.length) t.push(`<span class="tg bp">${esc(m.pressors.map(x => x.name).join(' + '))}</span>`);
+  if(m.pressors.length) t.push(`<span class="tg bp">${esc(m.pressors.map(x => { const r = rateNow(p, x.name); return r ? `${x.name} ${r.v}` : x.name; }).join(' + '))}</span>`);
   const o2 = o2Mode(p); if(o2) t.push(`<span class="tg">${esc(o2)}</span>`);
   for(const a of [...new Set(m.abxList)]) t.push(`<span class="tg">${esc(a)}</span>`);
   return t.join('');
@@ -750,7 +758,7 @@ function viewSheet(){
       ${badges(p) ? `<div class="bds">${badges(p)}</div>` : ''}
       ${historyHtml(p, true)}
       ${ICU_FIELDS.map(([f, l]) => fieldHtml(p, f, l, true)).join('')}
-      ${m.key ? `<div class="ln km"><span class="k">重點</span><span>${esc(m.key)}</span></div>` : ''}
+      ${m.key ? `<div class="ln km"><span class="k">重點</span><span>${esc(keyWithRates(p))}</span></div>` : ''}
       ${m.temp ? `<div class="ln km"><span class="k">臨時</span><span>${esc(m.temp)}</span></div>` : ''}
       ${ho ? `<div class="ln hoL"><span class="k">交班</span><span class="pw">${esc(ho)}</span></div>` : ''}
     </div>`;
@@ -810,6 +818,14 @@ function viewBed(mrn){
   </div>`;
   // bedside
   html += `<div class="card"><h2>Bedside<span class="sp"></span><span class="small faint">點一下修改</span></h2>${ICU_FIELDS.map(([f, l]) => fieldHtml(p, f, l, false)).join('')}</div>`;
+  // pump drips: rate at the bedside
+  const drips = pumpDrips(p.meds);
+  if(drips.length) html += `<div class="card"><h2>滴注（幫浦）<span class="sp"></span><span class="small faint">點一下記錄現在的滴速</span></h2>
+    ${drips.map(m => { const k = rateKey(m), r = rateNow(p, k), today = ratesOn(p, k, d);
+      return `<div class="fr" data-rate="${esc(k)}"><div class="fv"><b>${esc(medName(m))}</b> <span class="small muted">${esc(drugRecipe(m).replace(/\s*(run\s*[\d.]+\s*ml\/hr|run as order|as order)\b.*$/i, '').replace(/--ivf\s*[\d.]+\s*ml\/hr/i, ''))}</span>
+        ${today.length > 1 ? `<div class="small faint">${today.map(x => `${x.at} ${x.v}`).join(' → ')}</div>` : ''}</div>
+        <div class="rv ${r && r.d !== d ? 'old' : ''}">${r ? `<b>${esc(r.v)}</b> ml/hr<div class="small faint">${r.d !== d ? md(r.d) + ' ' : ''}${esc(r.at)}</div>` : '<span class="blank">__ ml/hr</span>'}</div></div>`; }).join('')}
+  </div>`;
   // vital signs (this shift)
   const vs = vitalsOf(p, d).slice().reverse();
   html += `<div class="card"><h2>生命徵象 ${md(d)}<span class="sp"></span><span class="small faint">交班單「拍監視器」帶入</span></h2>
@@ -859,6 +875,7 @@ function viewBed(mrn){
       if(rp.classList.contains('on')){ toast('這行已經在病史裡了'); return; }
       act('已加入', () => { if(x.sec === 'hx') p.hx = [p.hx, x.t].filter(Boolean).join(', '); else if(x.sub && p.items.length) { const last = p.items[p.items.length - 1]; last.t += '\n  - ' + x.t; } else icuItemAdd(p, x.t); p.curated = true; markRawSeen(p, [x.t]); }, {toast:false}); return; }
     if(t.closest('[data-ho]')){ editHandoff(p, d); return; }
+    const rt = t.closest('[data-rate]'); if(rt){ editRate(p, rt.dataset.rate, d); return; }
     const vd = t.closest('[data-vdel]'); if(vd){ act('已刪除一筆生命徵象', () => removeVitals(p, vd.dataset.vdel)); return; }
   };
   $('#app').onsubmit = e => {
@@ -872,6 +889,24 @@ function viewBed(mrn){
     }
     if(f.dataset.form === 'ho') act('已加入交班事項', () => { const cur = (p.handoff || {})[d]; p.handoff = {...p.handoff, [d]:[cur, v].filter(Boolean).join('. ')}; }, {toast:false});
   };
+}
+function editRate(p, key, d){
+  const r = rateNow(p, key), list = ratesOn(p, key, d);
+  sheet(`<h3>${esc(p.bed)} ${esc(key)} 滴速<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+    <div class="rate-in"><button class="btn sec" data-st="-1">−1</button><button class="btn sec" data-st="-0.5">−0.5</button>
+      <input class="t" data-rv inputmode="decimal" value="${esc(r ? r.v : '')}" placeholder="ml/hr"><span class="u">ml/hr</span>
+      <button class="btn sec" data-st="0.5">+0.5</button><button class="btn sec" data-st="1">+1</button></div>
+    ${r ? `<div class="small muted" style="margin-top:6px">上次：${esc(r.v)} ml/hr（${r.d !== d ? md(r.d) + ' ' : ''}${esc(r.at)}）</div>` : ''}
+    ${list.length ? `<div class="slbl">這班的紀錄</div>${list.map(x => `<div class="pb"><span class="grow"><b class="tm">${esc(x.at)}</b> ${esc(x.v)} ml/hr</span><button class="xb" data-rdel="${(p.rates[key] || []).indexOf(x)}" aria-label="刪除">×</button></div>`).join('')}` : ''}
+    <div class="row2"><button class="btn" data-ok>記錄</button></div>`, (el, close) => {
+      const inp = el.querySelector('[data-rv]'); inp.focus(); inp.select();
+      el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const v = Math.max(0, Math.round(((+inp.value || 0) + +b.dataset.st) * 10) / 10); inp.value = v; });
+      el.querySelectorAll('[data-rdel]').forEach(b => b.onclick = () => { close(); act(`已刪除一筆 ${key} 滴速`, () => removeRate(p, key, +b.dataset.rdel)); });
+      el.querySelector('[data-ok]').onclick = () => {
+        const v = inp.value.trim(); if(!/^\d+(\.\d+)?$/.test(v)){ toast('請輸入數字，例如 8 或 4.5'); return; }
+        const now = new Date(); close(); act(`${p.bed} ${key} ${v} ml/hr`, () => setRate(p, key, d, `${pad(now.getHours())}:${pad(now.getMinutes())}`, v), {toast:false});
+      };
+    });
 }
 function bedPicker(roster, cur){
   sheet(`<h3>跳到哪一床<span class="sp"></span><button class="ib" data-close>取消</button></h3>
