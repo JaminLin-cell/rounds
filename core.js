@@ -845,6 +845,8 @@ function ioPrevVal(p, d, name){
   const b = ioBaseOf(name), it = (p.io[pd].items || []).find(x => x.name === name || (b && ioBaseOf(x.name) === b));
   return it ? ioTotal(it) : null;
 }
+// colored only when the balance is large: over +500 red, under −500 green
+const balCls = v => !has(v) ? '' : v > 500 ? 'pos' : v < -500 ? 'neg' : '';
 const balText = v => !has(v) ? '' : v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0';   // shown red (+) / green (−)
 const tubeCat = n => /Foley|PCN|cystostomy|nephrostomy/i.test(n) ? 'urine' : /VB|JP|drain|pigtail|hemovac|引流|T.?tube|PTCD|PTGBD|ENBD|chest tube|penrose/i.test(n) ? 'vb' : 'other';
 // drains offered by 「＋ 其他項目」 on the I/O sheet
@@ -914,6 +916,18 @@ const openTodos = p => (p.todos || []).filter(x => !x.done && !(x.rep && x.due >
 // 加護病房: bed number 25xx on any floor (e.g. 5F2503)
 const isICU = p => /^\d+[A-Z]25\d\d/i.test(bedShort(p.bed));
 // Discharge: 今出 / 明出 / 後出 / next Sat / next Sun
+// An MBD order is written on one day and read on the next: 「MBD 12/14（明出）」 written 12/13 reads 「（今出）」 on 12/14.
+// The stored text is kept; only what is shown follows the day it is read.
+function todoText(x, d){
+  if(x.kind !== 'mbd') return x.t;
+  const m = /^MBD (\d{1,2})\/(\d{1,2})(（[^）]*）)?/.exec(x.t || ''); if(!m) return x.t;
+  const from = x.d || d, y = +from.slice(0, 4);
+  let date = `${y}-${String(m[1]).padStart(2, '0')}-${String(m[2]).padStart(2, '0')}`;
+  if(dayDiff(from, date) < -180) date = `${y + 1}${date.slice(4)}`;
+  const n = dayDiff(d, date), old = m[3] || '';
+  const lbl = n === 0 ? '今出' : n === 1 ? (/今辦/.test(old) && x.d === d ? '今辦明出' : '明出') : n === 2 ? '後出' : n > 2 ? `週${wd(date)}出` : '已過出院日';
+  return `MBD ${m[1]}/${m[2]}（${lbl}）` + x.t.slice(m[0].length);
+}
 function mbdOptions(t){ return [['今出', t], ['明出', addDays(t, 1)], ['後出', addDays(t, 2)], ['W6', nextWeekday(t, 6)], ['W7', nextWeekday(t, 7)]]; }
 // RTC: Monday–Friday of next week
 function nextWeekDays(t){
@@ -1043,7 +1057,7 @@ function oneLineParts(p, d, opt){
       const pv = ioPrevVal(p, iod, x.name);
       add(`${x.name} ${fmt(x)}${has(pv) ? `（前 ${pv}）` : ''}`);
     }
-    const b = p.io[iod].bal; if(has(b)) add('Bal ' + balText(b), b > 0 ? 'pos' : b < 0 ? 'neg' : '');
+    const b = p.io[iod].bal; if(has(b)) add('Bal ' + balText(b), balCls(b));
   } else add(diet);
   // Lab: abnormal values of the latest draw, with ↑↓ against the draw before
   const ld = Object.keys(p.labs || {}).filter(x => x <= d).sort().pop();

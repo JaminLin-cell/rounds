@@ -96,7 +96,6 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6;stro
 .who .b{font:600 14px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:-.02em}
 .who .nm{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .who .nm.lab{color:var(--muted)}
-.who .b.moved{color:var(--amber)}
 .who .b{position:relative;display:inline-block;padding-right:2px}
 .badge{position:absolute;top:-7px;right:-14px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--red);color:#fff;font:700 11px/17px -apple-system,sans-serif;text-align:center;box-shadow:0 0 0 2px var(--card)}
 .st .k.on,.st .v.on{color:var(--accent)}
@@ -409,7 +408,6 @@ table.io tr.sum td.t.pos{color:var(--red)}table.io tr.sum td.t.neg{color:var(--g
 .iobal .pn{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
 .iobal .pn button{border:0;background:none;padding:5px 14px;font-size:17px;font-weight:700;color:var(--muted);cursor:pointer}
 .iobal .pn button.p.on{background:var(--red);color:#fff}.iobal .pn button.n.on{background:var(--green);color:#fff}
-.iobal.pos input{color:var(--red)}.iobal.neg input{color:var(--green)}
 .iobal input{width:100%;height:34px;border:1px solid var(--line);border-radius:7px;text-align:center;font:500 15px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);color:var(--text)}
 .iog .nm small.pv,.iobal .nm small.pv{color:var(--faint)}
 .iotop{display:flex;flex-direction:column;gap:4px;margin-bottom:4px}
@@ -838,7 +836,7 @@ function admittedOpenOrders(){
 function todoLine(p, x, attr){
   const f = (p.follow || []).find(y => y.src === x.id && y.due >= (x.doneOn || ''));
   const fu = x.done && f ? ` <span class="fuw ${f.done ? 'ok' : ''}">${f.done ? '已追' : f.due > today() ? `${md(f.due)} 追` : '今天追'}</span>` : '';
-  return `<label class="oi ${x.done ? 'done' : ''}"><input type="checkbox" ${attr}="${attr === 'data-otodo' ? p.mrn + '|' : ''}${x.id}" ${x.done ? 'checked' : ''}><span>${x.auto ? '<span class="mk auto">自動</span>' : ''}${esc(x.t)}</span>${fu}</label>`;
+  return `<label class="oi ${x.done ? 'done' : ''}"><input type="checkbox" ${attr}="${attr === 'data-otodo' ? p.mrn + '|' : ''}${x.id}" ${x.done ? 'checked' : ''}><span>${x.auto ? '<span class="mk auto">自動</span>' : ''}${esc(todoText(x, today()))}</span>${fu}</label>`;
 }
 function followLine(p, f, withBed){
   return `<div class="fu"><span class="fw ${/stat/i.test(f.t) ? 'stat' : ''}">${f.kind === 'lab' ? (/stat/i.test(f.t) ? 'STAT' : 'Lab') : 'Image'}</span><span class="ft">${withBed ? `<b>${esc(bedShort(p.bed))}</b> ` : ''}${esc(f.t)}${f.due < today() ? ` <span class="small faint">${md(f.due)}</span>` : ''}</span>
@@ -879,7 +877,7 @@ function viewReport(){
     const todos = (p.todos || []).filter(x => openTodos(p).includes(x) || (x.done && x.doneOn === t)), fol = followDue(p, t);
     html += `<div class="rp"><button class="rph" data-go="${p.mrn}"><b>${esc(bedShort(p.bed) || '—')}</b><span>${esc(p.name || '')}</span><span class="sp"></span><span class="ar">›</span></button>
       <div class="rpt">${oneLineHtml(p, t)}</div>
-      ${todos.length || fol.length ? `<div class="rpo">${todos.map(x => `<div class="${x.done ? 'done' : ''}">${x.done ? '✓' : '□'} ${esc(x.t)}</div>`).join('')}${fol.map(f => `<div class="fuq">追 ${esc(f.t)}</div>`).join('')}</div>` : ''}</div>`;
+      ${todos.length || fol.length ? `<div class="rpo">${todos.map(x => `<div class="${x.done ? 'done' : ''}">${x.done ? '✓' : '□'} ${esc(todoText(x, t))}</div>`).join('')}${fol.map(f => `<div class="fuq">追 ${esc(f.t)}</div>`).join('')}</div>` : ''}</div>`;
   }
   if(!list.length) html += '<div class="empty-state">今天沒有住院中的病人</div>';
   $('#app').innerHTML = html + '<div class="small faint" style="text-align:center">□ 還沒開 · ✓ 今天已開 · 追 = 今天要追的結果</div></div>';
@@ -1042,11 +1040,10 @@ function legendSheet(){
     ${r('<span class="tg">Lab</span>', '<b>灰框</b>：有在追，但今天不用處理')}
     ${r('<span class="todoN">待辦 2</span>', '<b>待辦 n</b>：還有 n 個 order 沒在 HIS 開')}
     ${r('<span class="ol-bad">WBC 16.2</span>', '<b>紅字數值</b>：Lab 異常（H／L）')}
-    ${r('<span class="ol-pos">+520</span> <span class="ol-neg">−300</span>', '<b>Balance</b>：紅＝正平衡，綠＝負平衡')}
+    ${r('<span class="ol-pos">+520</span> <span class="ol-neg">−300</span>', '<b>Balance</b>：超過 +500 紅色、低於 −500 綠色，其他不標顏色')}
     ${r('<span style="background:var(--abx);color:var(--abx-text);border-radius:5px;padding:1px 6px">Abx</span>', '<b>綠底藥物</b>：抗生素（後面是第幾天）')}
     ${r('<span class="pod">POD3</span>', '術後第幾天（未來的手術顯示日期）')}
     ${r('<span class="mk">新</span> <span class="mk">藥</span>', '新＝昨天或今天入院；藥＝今天用藥有變動；MBD＝今天出院；預約＝預約入院')}
-    ${r('<span class="who"><span class="b moved">3F21</span></span>', '<b>橘色床號</b>：今天換床')}
     ${r('<span style="color:var(--accent)">藍字</span>', '可以點的按鈕或連結')}
   </div>`);
 }
@@ -1232,7 +1229,7 @@ const CARD_RENDER = {
           + (open || !rest.length ? noteHtml : '')
           + (hide ? `<button class="hxmore" data-hxt>${open ? '收起' : `還有 ${hide} 項 ▾`}</button>` : '');
       })()}
-      <div class="kv small muted" style="margin-top:8px">${isPending(p) ? `預約入院 ${md(p.plannedAdm)}` : (p.adm ? `入院 ${md(p.adm)}（HD${hd}）` : '')}${p.bedChangedOn===today()&&p.prevBed?` · <span style="color:var(--amber)">原床 ${esc(bedShort(p.prevBed))}</span>`:''}${p.mbd?` · MBD ${md(p.mbd)}`:''}${p.rtc?` · RTC ${md(p.rtc)}`:''}${p.dischargedOn ? ` · 出院 ${md(p.dischargedOn)}` : ''}</div>
+      <div class="kv small muted" style="margin-top:8px">${isPending(p) ? `預約入院 ${md(p.plannedAdm)}` : (p.adm ? `入院 ${md(p.adm)}（HD${hd}）` : '')}${p.bedChangedOn===today()&&p.prevBed?` · 原床 ${esc(bedShort(p.prevBed))}`:''}${p.mbd?` · MBD ${md(p.mbd)}`:''}${p.rtc?` · RTC ${md(p.rtc)}`:''}${p.dischargedOn ? ` · 出院 ${md(p.dischargedOn)}` : ''}</div>
       ${(p.history||[]).length ? `<div class="kv small muted">${p.history.map(h => `前次住院 ${md(h.adm)}${h.dischargedOn?`–${md(h.dischargedOn)}`:''}${h.dx?`：${esc(h.dx)}`:''}`).join('<br>')}</div>` : ''}
     </div>`;
   },
@@ -1316,7 +1313,7 @@ const CARD_RENDER = {
     let foot = '';
     if(has(rec.bal)){
       const pb = pd && p.io[pd].bal;
-      foot = `<tr class="sum first"><td colspan="${cols - 1}">Balance</td><td class="t ${rec.bal > 0 ? 'pos' : rec.bal < 0 ? 'neg' : ''}">${balText(rec.bal)}${has(pb) ? `<span class="pv">前 ${balText(pb)}</span>` : ''}</td></tr>`;
+      foot = `<tr class="sum first"><td colspan="${cols - 1}">Balance</td><td class="t ${balCls(rec.bal)}">${balText(rec.bal)}${has(pb) ? `<span class="pv">前 ${balText(pb)}</span>` : ''}</td></tr>`;
     } else if(items.some(it => it.cat === 'intake') && items.some(it => it.cat !== 'intake')){
       // older days entered with 注射 (and photo imports): the computed balance as before
       const tot = ioTotals(p, cur), b = tot.bal.total;
@@ -1352,7 +1349,7 @@ const CARD_RENDER = {
       <form class="addline" data-form="todo"><input name="t" placeholder="快速記：CXR、STAT CBC、改 NPO、remove Foley" autocomplete="off" enterkeyhint="done"><button class="btn sm">記下</button></form>
       <div class="qpv" data-qpv></div>
       ${fol.length ? `<div class="fol">${fol.map(f => followLine(p, f, false)).join('')}</div>` : ''}
-      ${todos.length ? `<ul class="todos">${todos.map(x => `<li class="${x.done?'done':''}"><input type="checkbox" data-todo="${x.id}" ${x.done?'checked':''}><span class="t">${x.auto ? '<span class="mk auto">自動</span>' : ''}${esc(x.t)}${x.autoDone ? ` <span class="faint small">（${esc(x.autoDone)}）</span>` : ''}${(() => { const f = x.done && (p.follow || []).find(y => y.src === x.id && y.due >= (x.doneOn || '')); return f ? ` <span class="fuw ${f.done ? 'ok' : ''}">${f.done ? '已追' : f.due > d ? `${md(f.due)} 追` : '今天追'}</span>` : ''; })()}${x.d!==d&&!x.due?` <span class="faint small">${md(x.d)}</span>`:''}</span><button class="due ${x.due?'':'none'}" data-due="${x.id}">${x.rep && !x.done ? `下次 ${md(x.due)}（${wd(x.due)}）` : x.due?`提醒 ${md(x.due)}`:'設提醒'}</button><button class="xbtn" data-deltodo="${x.id}" aria-label="刪除這筆 order">×</button></li>`).join('')}</ul>` : ''}
+      ${todos.length ? `<ul class="todos">${todos.map(x => `<li class="${x.done?'done':''}"><input type="checkbox" data-todo="${x.id}" ${x.done?'checked':''}><span class="t">${x.auto ? '<span class="mk auto">自動</span>' : ''}${esc(todoText(x, d))}${x.autoDone ? ` <span class="faint small">（${esc(x.autoDone)}）</span>` : ''}${(() => { const f = x.done && (p.follow || []).find(y => y.src === x.id && y.due >= (x.doneOn || '')); return f ? ` <span class="fuw ${f.done ? 'ok' : ''}">${f.done ? '已追' : f.due > d ? `${md(f.due)} 追` : '今天追'}</span>` : ''; })()}${x.d!==d&&!x.due?` <span class="faint small">${md(x.d)}</span>`:''}</span><button class="due ${x.due?'':'none'}" data-due="${x.id}">${x.rep && !x.done ? `下次 ${md(x.due)}（${wd(x.due)}）` : x.due?`提醒 ${md(x.due)}`:'設提醒'}</button><button class="xbtn" data-deltodo="${x.id}" aria-label="刪除這筆 order">×</button></li>`).join('')}</ul>` : ''}
     </div>`;
   },
   meds(p){
