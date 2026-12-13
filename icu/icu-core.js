@@ -575,6 +575,7 @@ function pumpDrips(meds){
 }
 const rateKey = m => medName(m);
 const rateNow = (p, key) => { const a = ((p.rates || {})[key] || []); return a[a.length - 1] || null; };
+const dripOff = (p, key) => { const r = rateNow(p, key); return !!r && +r.v === 0; };   // turned down to 0 on the pump
 const ratesOn = (p, key, d) => ((p.rates || {})[key] || []).filter(x => x.d === d);
 function setRate(p, key, d, at, v){
   v = String(v || '').replace(/[^\d.]/g, ''); if(!v) return;
@@ -594,7 +595,8 @@ function withRate(recipe, v){
 function bpWithRates(p){
   const m = icuMeds(p.meds), drips = new Set(pumpDrips(p.meds).map(rateKey));
   const bp = (m.groups.bp || []).filter(x => !/nicardipine|nitroglycerin/.test(pressorOf(x)) || ['IRRE','CONT'].includes(x.f));
-  return bp.map(x => { const k = rateKey(x), r = drips.has(k) ? rateNow(p, k) : null; return [medName(x), withRate(drugRecipe(x), r && r.v)].filter(Boolean).join(' '); }).join(' + ');
+  return bp.filter(x => !(drips.has(rateKey(x)) && dripOff(p, rateKey(x))))
+    .map(x => { const k = rateKey(x), r = drips.has(k) ? rateNow(p, k) : null; return [medName(x), withRate(drugRecipe(x), r && r.v)].filter(Boolean).join(' '); }).join(' + ');
 }
 // What a field shows / copies: BP that still comes from the meds gets the pump rates.
 function fieldOut(p, f){
@@ -604,8 +606,11 @@ function fieldOut(p, f){
 // 重點藥物 with the latest pump rate after each drip.
 function keyWithRates(p){
   const m = icuMeds(p.meds), drips = new Set(pumpDrips(p.meds).map(rateKey));
-  return MED_GROUPS.filter(g => g[3] === 'key').flatMap(g => m.groups[g[0]] || []).map(x => { const r = drips.has(rateKey(x)) ? rateNow(p, rateKey(x)) : null; return medLabel(x) + (r ? ` [${r.v}ml/hr]` : ''); }).join(', ');
+  return MED_GROUPS.filter(g => g[3] === 'key').flatMap(g => m.groups[g[0]] || []).filter(x => !(drips.has(rateKey(x)) && dripOff(p, rateKey(x)))).map(x => { const r = drips.has(rateKey(x)) ? rateNow(p, rateKey(x)) : null; return medLabel(x) + (r ? ` [${r.v}ml/hr]` : ''); }).join(', ');
 }
+
+// O2 shown on the list only when the demand is high.
+const HIGH_O2 = /\b(MV|BiPAP|NIV|HFNC)\b/i;
 
 // ---------- vital signs: read from a photo of the central monitor; T typed by hand ----------
 // Each entry: {id, d (shift), at 'HH:MM', hr, rr, spo2, bp, bpKind, bpTime, rhythm, t, src}. Values are text as the monitor

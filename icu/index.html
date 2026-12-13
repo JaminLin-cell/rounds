@@ -460,9 +460,8 @@ pre.raw{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,M
 .seg1{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
 .seg1 button{border:0;background:none;padding:4px 10px;font-size:13px;color:var(--muted);cursor:pointer}
 .seg1 button.on{background:var(--text);color:var(--bg)}
-.bedbar{position:sticky;top:44px;z-index:4;background:var(--bg);display:flex;gap:5px;overflow-x:auto;padding:4px 12px 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
-.bedbar::-webkit-scrollbar{display:none}
-.bedbar button,.bedbar span{flex:none;font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer}
+.bedbar{position:sticky;top:44px;z-index:4;background:var(--bg);display:grid;gap:4px;padding:4px 10px 8px}
+.bedbar button,.bedbar span{min-width:0;font:600 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;padding:6px 0;text-align:center;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer}
 .bedbar span.e{background:none;border-style:dashed;color:var(--faint);cursor:default}
 .clist{background:var(--card);border-radius:12px;overflow:hidden;margin-bottom:12px}
 .crow{display:flex;gap:10px;padding:9px 12px;border-top:1px solid var(--line);cursor:pointer;align-items:flex-start}
@@ -711,8 +710,9 @@ function o2Mode(p){
 function rowTags(p){
   const m = icuMeds(p.meds), t = [];
   if(p.dnr) t.push(`<span class="tg dnr">${esc(p.dnr)}</span>`);
-  if(m.pressors.length) t.push(`<span class="tg bp">${esc(m.pressors.map(x => { const r = rateNow(p, x.name); return r ? `${x.name} ${r.v}` : x.name; }).join(' + '))}</span>`);
-  const o2 = o2Mode(p); if(o2) t.push(`<span class="tg">${esc(o2)}</span>`);
+  const on = m.pressors.filter(x => !dripOff(p, x.name));
+  if(on.length) t.push(`<span class="tg bp">${esc(on.map(x => { const r = rateNow(p, x.name); return r ? `${x.name} ${r.v}` : x.name; }).join(' + '))}</span>`);
+  const o2 = o2Mode(p); if(o2 && HIGH_O2.test(o2)) t.push(`<span class="tg">${esc(o2)}</span>`);
   for(const a of [...new Set(m.abxList)]) t.push(`<span class="tg">${esc(a)}</span>`);
   return t.join('');
 }
@@ -723,7 +723,7 @@ function rowTitle(p){
 }
 const viewMode = () => localStorage.getItem('icu.view') === 'full' ? 'full' : 'compact';
 function bedBar(roster){
-  return `<div class="bedbar">${roster.map(x => x.p ? `<button data-go="${x.p.mrn}">${x.bed}</button>` : `<span class="e">${x.bed}</span>`).join('')}</div>`;
+  return `<div class="bedbar" style="grid-template-columns:repeat(${Math.ceil(roster.length / 2)},1fr)">${roster.map(x => x.p ? `<button data-go="${x.p.mrn}">${x.bed}</button>` : `<span class="e">${x.bed}</span>`).join('')}</div>`;
 }
 function viewSheet(){
   const d = curShift();
