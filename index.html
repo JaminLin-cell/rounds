@@ -35,6 +35,11 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6;stro
 .top .sub{font-size:13px;color:var(--muted);font-weight:400;margin-left:4px}
 .ib{border:0;background:none;padding:6px;color:var(--accent);cursor:pointer;display:flex;align-items:center;font-size:15px}
 .ib:disabled{opacity:.25}
+.lhead{gap:2px;padding-left:6px}.lhead h1{flex:1;text-align:center}.lhead .dpick{position:relative}.lhead .dpick input{position:absolute;inset:0;opacity:0;width:100%}
+.lhead .ib.q{font-weight:700;font-size:15px;width:30px;height:30px;justify-content:center;border:1.5px solid var(--accent);border-radius:50%;padding:0;margin:0 4px}
+.lhead .ib.today{font-size:13px}
+.legend{font-size:14px;line-height:1.5}.legend .lr{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line)}.legend .lr:first-of-type{border-top:0}.legend .lsw{flex:0 0 92px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.menu a,.menu button{display:flex;align-items:center;gap:12px;width:100%;padding:14px 6px;border:0;border-top:1px solid var(--line);background:none;color:var(--text);font-size:16px;text-decoration:none;cursor:pointer}.menu a:first-child{border-top:0}.menu .i{color:var(--accent)}
 .wrap{padding:4px 12px 24px}
 .pnav{position:sticky;top:44px;z-index:4;background:var(--bg);display:flex;justify-content:space-between;align-items:center;padding:6px 10px 6px;gap:8px}
 .pnav button{border:0;background:var(--card);border-radius:999px;padding:6px 12px 6px 8px;font-size:13px;color:var(--muted);cursor:pointer;max-width:48%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px}
@@ -214,12 +219,11 @@ table.io .sub{display:block;font-size:11px;color:var(--muted);font-family:-apple
 .top.ptop{background:var(--hdr);color:#fff}
 .top.ptop .ib{color:#fff}
 .top.ptop h1{color:#fff}
-/* list: follow-up marks, yellow rows with open orders, ICU group */
+/* list: follow-up marks, 待辦 n for open orders, ICU group */
 .tk{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;align-items:center}
 .tg{font-size:11px;line-height:16px;padding:0 5px;border-radius:5px;border:1px solid var(--faint);color:var(--muted);background:none}
 .tg.red{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
-.todoN{font-size:11px;color:var(--amber);font-weight:600;margin-left:2px}
-.row.todo{background:var(--todo);box-shadow:inset 3px 0 0 var(--todo-line)}
+.todoN{font-size:12px;color:var(--amber);font-weight:700;margin-left:2px}
 .group.icu{color:var(--text);font-weight:600;border-top:1px dashed var(--faint);margin-top:12px;padding-top:12px}
 /* 追蹤 bar on the patient page */
 .trackbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 2px}
@@ -338,7 +342,7 @@ table.io tr.sum td.t{color:var(--text)}
 .modes{display:flex;gap:8px;padding:8px 12px 0}.modes a{flex:1;text-align:center;text-decoration:none;background:var(--card);color:var(--accent);border-radius:12px;padding:10px 0;font-weight:600;font-size:15px}
 .olr{font-size:12px;color:var(--muted);line-height:1.35;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .olc{background:var(--accent-soft);border-radius:14px;padding:10px 14px;margin-bottom:10px;font-size:15px;line-height:1.5;cursor:pointer}.olc small{display:block;font-size:12px;color:var(--muted);margin-bottom:1px}
-.ol-h{font-weight:700}.ol-bad{color:var(--red);font-weight:600}.ol-ex{color:var(--accent)}.ol-pos{color:var(--red)}.ol-neg{color:var(--green)}
+.ol-h{font-weight:700}.ol-bad{color:var(--red);font-weight:600}.ol-ex{color:inherit}.ol-pos{color:var(--red)}.ol-neg{color:var(--green)}
 .olr .ol-bad{font-weight:500}
 .ropt{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.ropt label{display:flex;align-items:center;gap:6px;background:var(--card);border-radius:999px;padding:6px 12px;font-size:14px;min-height:36px}
 .rp{background:var(--card);border-radius:14px;padding:10px 14px 12px;margin-bottom:10px}
@@ -347,7 +351,7 @@ table.io tr.sum td.t{color:var(--text)}
 .rpo{margin-top:8px;padding-top:6px;border-top:1px dashed var(--line);font-size:16px;line-height:1.6}.rpo .done{color:var(--faint);text-decoration:line-through}.rpo .fuq{color:var(--amber)}
 .rhn{display:flex;align-items:center;gap:2px;font-size:14px;color:var(--muted)}.rhn button{border:0;background:var(--card);color:var(--accent);width:40px;height:36px;border-radius:10px;font-size:22px;line-height:1;cursor:pointer}.rhn button:disabled{opacity:.3}.rhn span{min-width:52px;text-align:center}
 .rvit{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px}.rvit .n{width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;display:inline-grid;place-items:center}
-.rvit>button{border:1px solid var(--line);background:none;border-radius:9px;padding:7px 12px;font-size:14px;color:var(--text);cursor:pointer;min-height:38px}.rvit>button.on{background:var(--green);border-color:var(--green);color:#fff}.rvit>button.bad{color:var(--red)}
+.rvit>button{border:1px solid var(--line);background:none;border-radius:9px;padding:7px 12px;font-size:14px;color:var(--text);cursor:pointer;min-height:38px}.rvit>button.on{background:var(--green);border-color:var(--green);color:#fff}.rvit>button.bad{color:var(--accent)}
 .rvit .vl{flex-basis:100%;font-size:13px;color:var(--red)}
 .rcam{display:inline-flex;align-items:center;gap:4px;color:#fff;background:var(--accent);border-radius:8px;padding:4px 10px;font-size:13px;cursor:pointer}.rcam .i{width:16px;height:16px}
 .rlab{display:flex;gap:10px;align-items:flex-start}.rlab .d{font-size:12px;color:var(--muted);white-space:nowrap;padding-top:2px}
@@ -799,13 +803,14 @@ const ICON = {
   up:'<svg class="i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
   cam:'<svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   down:'<svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
-  round:'<svg class="i" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M10 8.5l5 3.5-5 3.5z"/></svg>'
+  round:'<svg class="i" viewBox="0 0 24 24"><path d="M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0M12 5v2.5M4.6 9.6l1.8 1.3M19.4 9.6l-1.8 1.3M8 21h8"/></svg>',
+  more:'<svg class="i" viewBox="0 0 24 24" style="fill:currentColor"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>'
 };
 
 // ---------- tab bar ----------
 function tabbar(route){
   const n = admittedOpenOrders().reduce((a, x) => a + x.items.length + x.follow.length, 0);
-  const tabs = [['#/round',ICON.round,'晨間查房',['round']],['#/',ICON.list,'病人',['','p']],['#/todo',ICON.todo,`Order${n ? `<span class="tbn">${n}</span>` : ''}`,['todo']],['#/or',ICON.cal,'手術',['or']],['#/import',ICON.import,'匯入',['import']],['#/settings',ICON.gear,'設定',['settings']]];
+  const tabs = [['#/round',ICON.round,'晨間查房',['round']],['#/',ICON.list,'病人',['','p','report']],['#/todo',ICON.todo,`Order${n ? `<span class="tbn">${n}</span>` : ''}`,['todo']]];
   $('#tabbar').innerHTML = tabs.map(([h,i,l,rs]) => `<a href="${h}" class="${rs.includes(route)?'on':''}">${i}${l}</a>`).join('');
 }
 
@@ -989,29 +994,35 @@ function roundSaveIO(p){
 }
 
 // ================= patient list =================
-function weekStrip(sel, dotFn){
-  const s = new Date(sel+'T00:00');
-  const start = new Date(s); start.setDate(s.getDate() - s.getDay() - 7*26);
-  let html = '<div class="weeks" id="weeks">';
-  for(let w = 0; w < 53; w++){
-    html += '<div class="week">';
-    for(let i = 0; i < 7; i++){
-      const d = new Date(start); d.setDate(start.getDate() + w*7 + i);
-      const k = ymd(d);
-      html += `<button class="day ${k===sel?'sel':''} ${k===today()?'today':''}" data-date="${k}"><span class="w">${WD[i]}</span><span class="n">${d.getDate()}</span><span class="dot ${dotFn(k)}"></span></button>`;
-    }
-    html += '</div>';
-  }
-  return html + '</div>';
-}
-function listDot(d){
-  return Object.values(S.patients).some(p => (p.plannedAdm === d && isPending(p)) || (p.todos||[]).some(x => x.due === d && !x.done)) ? 'on' : '';
-}
 function attendingsForMonth(m){
   const conf = S.months[m];
   const list = conf ? conf.attendings.map(a => a.code) : [];
   for(const a of S.attendings) if(!list.includes(a)) list.push(a);
   return list;
+}
+// ⋯ on the patient list: the pages used once a day or less
+function moreSheet(){
+  sheet(`<h3>更多<span class="sp"></span><button class="ib" data-close>關閉</button></h3>
+    <div class="menu"><a href="#/import">${ICON.import}匯入 TeamPro</a><a href="#/or">${ICON.cal}手術排程</a><a href="#/settings">${ICON.gear}設定</a></div>`, (el, close) => {
+    el.querySelectorAll('.menu a').forEach(a => a.onclick = () => close());
+  });
+}
+// ? on the patient list: what every color and mark means
+function legendSheet(){
+  const r = (sw, txt) => `<div class="lr"><div class="lsw">${sw}</div><div>${txt}</div></div>`;
+  sheet(`<h3>顏色與標記<span class="sp"></span><button class="ib" data-close>關閉</button></h3><div class="legend">
+    ${r('<span class="who"><span class="b" style="position:relative">3F21<span class="badge">2</span></span></span>', '<b>紅色數字</b>：這床今天要處理的項目數（下面的紅色標記）')}
+    ${r('<span class="tg red">Lab</span>', '<b>紅底</b>：今天要處理。I/O＝還沒看昨天的 I/O；Lab＝今天要抽或要追結果；影＝今天檢查或追結果；病理＝術後 3 天以上還沒看病理；燒、VS＝有發燒或 vital sign 異常')}
+    ${r('<span class="tg">Lab</span>', '<b>灰框</b>：有在追，但今天不用處理')}
+    ${r('<span class="todoN">待辦 2</span>', '<b>待辦 n</b>：還有 n 個 order 沒在 HIS 開')}
+    ${r('<span class="ol-bad">WBC 16.2</span>', '<b>紅字數值</b>：Lab 異常（H／L）')}
+    ${r('<span class="ol-pos">+520</span> <span class="ol-neg">−300</span>', '<b>Balance</b>：紅＝正平衡，綠＝負平衡')}
+    ${r('<span style="background:var(--abx);color:var(--abx-text);border-radius:5px;padding:1px 6px">Abx</span>', '<b>綠底藥物</b>：抗生素（後面是第幾天）')}
+    ${r('<span class="pod">POD3</span>', '術後第幾天（未來的手術顯示日期）')}
+    ${r('<span class="mk">新</span> <span class="mk">藥</span>', '新＝昨天或今天入院；藥＝今天用藥有變動；MBD＝今天出院；預約＝預約入院')}
+    ${r('<span class="who"><span class="b moved">3F21</span></span>', '<b>橘色床號</b>：今天換床')}
+    ${r('<span style="color:var(--accent)">藍字</span>', '可以點的按鈕或連結')}
+  </div>`);
 }
 function viewList(){
   const d = selDate, t = today();
@@ -1019,10 +1030,11 @@ function viewList(){
   const pts = patientsOn(d, f);
   const atts = S.attendings;
   const sd = new Date(d+'T00:00');
-  let html = `<div class="top"><h1>${md(d)}（${wd(d)}）<span class="sub">${pts.length} 位${d===t?'':d<t?' · 過去':' · 未來'}</span></h1>
-    <button class="ib" data-add aria-label="新增病人">${ICON.plus}</button></div>
-    ${d === t ? `<div class="modes"><a href="#/report">報告模式（每床一句 + 今天的 order）</a></div>` : ''}
-    <div class="cal"><div class="calhead"><span class="m">${sd.getFullYear()} 年 ${sd.getMonth()+1} 月<input type="date" id="jump" value="${d}"></span>${d!==t?`<button data-date="${t}">回到今天</button>`:''}</div>${weekStrip(d, listDot)}</div>`;
+  let html = `<div class="top lhead"><button class="ib" data-date="${addDays(d, -1)}" aria-label="前一天">${ICON.back}</button>
+    <h1><label class="dpick">${md(d)}（${wd(d)}）<input type="date" id="jump" value="${d}"></label><span class="sub">${pts.length} 位${d===t?'':d<t?' · 過去':' · 未來'}</span></h1>
+    <button class="ib" data-date="${addDays(d, 1)}" aria-label="後一天">${ICON.fwd}</button>${d!==t?`<button class="ib today" data-date="${t}">今天</button>`:''}
+    <button class="ib q" data-legend aria-label="顏色說明">?</button><button class="ib" data-add aria-label="新增病人">${ICON.plus}</button><button class="ib" data-more aria-label="更多">${ICON.more}</button></div>
+    ${d === t ? `<div class="modes"><a href="#/report">報告模式（每床一句 + 今天的 order）</a></div>` : ''}`;
   if(atts.length > 1) html += `<div class="seg">${['', ...atts].map(a => `<button data-filter="${esc(a)}" class="${a===f?'on':''}">${a?esc(a):'全部'}</button>`).join('')}</div>`;
   html += '<div class="wrap">';
   html += remindersHtml(d);
@@ -1044,20 +1056,17 @@ function viewList(){
       for(const p of icu.sort((a, b) => String(a.bed).localeCompare(String(b.bed)))) html += listRow(p, d, t);
     }
     if(open) html += '</div>';
-    html += '<div class="small faint" style="text-align:center;margin-top:10px">左滑可移除</div>';
   }
   html += '</div>';
   $('#app').innerHTML = html;
-  const weeks = $('#weeks'); weeks.scrollLeft = weeks.clientWidth * 26;
   $('#jump').onchange = e => { if(e.target.value){ selDate = e.target.value; render(); } };
-  bindSwipe();
   maybeAskMonth();
 }
-// 報告一句話 as HTML: abnormal in red, exams in blue, balance red (+) / green (−)
+// 報告一句話 as HTML: abnormal in red, balance red (+) / green (−)
 function oneLineHtml(p, d, noHead){
   return oneLineParts(p, d).filter(x => !noHead || x.c !== 'h').map(x => x.c ? `<span class="ol-${x.c}">${esc(x.t)}</span>` : esc(x.t)).join(' · ');
 }
-// One patient on the list: bed + red count, name, follow-up marks (I/O, Lab, 燒…); yellow while orders are open.
+// One patient on the list: bed + red count, name, follow-up marks (I/O, Lab, 燒…); 「待辦 n」 while orders are open.
 function listRow(p, d, t){
   const st = stayOn(p, d);
   const dx = st.current ? displayShort(p, d) : st.dx;
@@ -1071,8 +1080,8 @@ function listRow(p, d, t){
   else if(st.current && p.adm && dayDiff(p.adm, d) >= 0 && dayDiff(p.adm, d) <= 1) marks.push('<span class="mk">新</span>');
   if(st.current && p.mbd === d) marks.push('<span class="mk">MBD</span>');
   if(st.current && d === t && medDiffCount(p)) marks.push('<span class="mk">藥</span>');
-  return `<div class="srow"><div class="act"><button data-remove="${p.mrn}">移除</button></div>
-    <div class="row ${open ? 'todo' : ''}" data-go="${p.mrn}">
+  return `<div class="srow">
+    <div class="row" data-go="${p.mrn}">
     <div class="who"><div class="b ${moved?'moved':''}">${esc(bedShort(p.bed) || '—')}${reds ? `<span class="badge" aria-label="${reds} 項今天要處理">${reds}</span>` : ''}</div><div class="nm">${esc(p.name || '#' + p.mrn)}</div></div>
     <div class="mid"><div class="dx ${dx?'':'empty'}">${dx ? esc(dx) : '點此填主診斷'}</div>
       ${st.current && !isPending(p) ? `<div class="olr">${oneLineHtml(p, d, true)}</div>` : ''}
@@ -1115,34 +1124,6 @@ function removeFromList(p, d){
     }
   });
 }
-let openRow = null;
-function closeRow(row){ row.style.transform = ''; setTimeout(() => { if(!row.style.transform) row.parentElement.classList.remove('sw'); }, 200); }
-function bindSwipe(){
-  document.querySelectorAll('.srow .row').forEach(row => {
-    let x0 = 0, y0 = 0, dx = 0, mode = null;
-    row.addEventListener('touchstart', e => {
-      if(openRow && openRow !== row){ closeRow(openRow); openRow = null; }
-      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; mode = null;
-    }, {passive:true});
-    row.addEventListener('touchmove', e => {
-      const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
-      if(!mode) mode = Math.abs(mx) > 8 && Math.abs(mx) > Math.abs(my) ? 'h' : (Math.abs(my) > 8 ? 'v' : null);
-      if(mode !== 'h') return;
-      e.preventDefault();
-      const base = openRow === row ? -84 : 0;
-      dx = Math.min(0, Math.max(-120, base + mx));
-      row.parentElement.classList.add('sw'); row.classList.add('drag'); row.style.transform = `translateX(${dx}px)`;
-    }, {passive:false});
-    row.addEventListener('touchend', () => {
-      row.classList.remove('drag');
-      if(mode !== 'h') return;
-      row.dataset.swiped = '1'; setTimeout(() => delete row.dataset.swiped, 300);
-      if(dx < -42){ row.style.transform = 'translateX(-84px)'; openRow = row; }
-      else { closeRow(row); if(openRow === row) openRow = null; }
-    });
-  });
-}
-
 // ================= patient page =================
 function latestLab(p, key){
   const dates = Object.keys(p.labs||{}).sort().reverse();
@@ -1182,7 +1163,7 @@ function viewDetail(mrn){
   if(roundUI.back === p.mrn) html += `<button class="rback" data-rback>‹ 回晨間查房</button>`;
   html += `<div class="olc"><small>報告一句話</small>${oneLineHtml(p, d)}</div>`;
   for(const [id, h] of cards) html += `<section id="c-${id}">${h}</section>`;
-  html += `<div class="row2"><button class="btn sec sm" data-act="layout">編輯版面</button></div><div class="dangerzone"><button data-act="purge">永久刪除這位病人的所有資料</button></div></div>`;
+  html += `<div class="row2"><button class="btn sec sm" data-act="layout">編輯版面</button></div><div class="row2"><button class="btn sec sm" data-act="rmlist">從 ${md(d)} 起移出清單（出院）</button></div><div class="dangerzone"><button data-act="purge">永久刪除這位病人的所有資料</button></div></div>`;
   $('#app').innerHTML = html;
   $('#app').onclick = e => detailClick(e, p);
   initWheels();
@@ -1844,6 +1825,7 @@ function detailClick(e, p){
     if(a === 'ioedit') ioForm(p, ds.date);
     if(a === 'culture') cultureSheet(p);
     if(a === 'layout') layoutSheet();
+    if(a === 'rmlist'){ removeFromList(p, selDate); location.hash = '#/'; return; }
     if(a === 'meds'){ S.settings.medsOpen = !S.settings.medsOpen; save(); render(); }
     if(a === 'purge' && confirm(`永久刪除 ${p.name || p.mrn} 的所有資料（包含過去住院紀錄）？`)) act(`已刪除 ${p.name || p.mrn}`, () => { delete S.patients[p.mrn]; location.hash = '#/'; });
     return;
@@ -2498,7 +2480,7 @@ function viewOR(){
   const first = new Date(y, m-1, 1), startOff = first.getDay();
   const start = new Date(y, m-1, 1 - startOff);
   const tmr = addDays(today(), 1);
-  let html = `<div class="top"><h1>手術</h1><button class="ib" data-orpaste>貼上</button><button class="ib" data-oradd aria-label="新增手術">${ICON.plus}</button></div>`;
+  let html = `<div class="top"><a class="ib" href="#/" aria-label="回病人">${ICON.back}</a><h1>手術</h1><button class="ib" data-orpaste>貼上</button><button class="ib" data-oradd aria-label="新增手術">${ICON.plus}</button></div>`;
   if(atts.length) html += `<div class="seg">${['', ...atts].map(a => `<button data-orf="${esc(a)}" class="${a===att?'on':''}">${a?esc(a):'全部'}</button>`).join('')}</div>`;
   html += `<div class="mhead"><button class="ib" data-mon="-1">${ICON.back}</button><b>${y} 年 ${m} 月</b><button class="ib" data-mon="1">${ICON.fwd}</button></div><div class="mgrid">${[...WD].map(w => `<div class="wh">${w}</div>`).join('')}`;
   for(let i = 0; i < 42; i++){
@@ -2673,7 +2655,7 @@ function monthSetup(m){
 let pendingImport = null;
 function viewImport(){
   const mode = S.settings.importMode || 'teampro';
-  $('#app').innerHTML = `<div class="top"><h1>匯入</h1></div>
+  $('#app').innerHTML = `<div class="top"><a class="ib" href="#/" aria-label="回病人">${ICON.back}</a><h1>匯入</h1></div>
     <div class="seg"><button data-imode="teampro" class="${mode==='teampro'?'on':''}">TeamPro 匯入</button><button data-imode="supp" class="${mode==='supp'?'on':''}">補充資料</button></div>
     <div class="wrap">${mode === 'teampro' ? `
     <label class="f">貼上 TeamPro 傳來的文字。每位主治前放一行代號（例如 MA1234）；每一段都視為該主治的<b>完整名單</b>。</label>
@@ -2857,7 +2839,7 @@ function viewSettings(){
   const archived = Object.values(S.patients).filter(p => !isPending(p) && !admittedNow(p)).sort((a,b) => (b.dischargedOn||'').localeCompare(a.dischargedOn||''));
   const m = today().slice(0,7), conf = S.months[m];
   const st = S.settings;
-  $('#app').innerHTML = `<div class="top"><h1>設定</h1></div><div class="wrap">
+  $('#app').innerHTML = `<div class="top"><a class="ib" href="#/" aria-label="回病人">${ICON.back}</a><h1>設定</h1></div><div class="wrap">
     <div class="card"><h2>本月主治與門診日<span class="sp"></span><button data-month>設定</button></h2>
       ${conf && conf.attendings.length ? conf.attendings.map(a => `<div class="lrow"><span class="grow">${esc(a.code)}</span><span class="muted small">${a.days.length ? '門診 ' + a.days.map(w => '週' + WD[w]).join('、') : '未設定門診日'}</span></div>`).join('') : '<div class="faint small">尚未設定</div>'}</div>
     <div class="card"><h2>I/O 三班報告的主治</h2>
@@ -2933,7 +2915,6 @@ function render(){
   const [route, arg] = h.split('/');
   $('#app').onclick = null; $('#app').onchange = null; $('#app').oninput = null; $('#app').ontouchstart = null; $('#app').ontouchend = null; $('#app').onkeydown = null;
   if(swipeOff) swipeOff();
-  openRow = null;
   const cameFrom = lastHash; lastHash = h;
   if(route === 'p') viewDetail(decodeURIComponent(arg||''));
   else if(route === 'or') viewOR();
@@ -2963,12 +2944,10 @@ function restorePos(route, cameFrom){
 }
 const curPatient = () => S.patients[decodeURIComponent(location.hash.split('/')[2] || '')];
 document.addEventListener('click', e => {
-  const rm = e.target.closest('[data-remove]'); if(rm){ const p = S.patients[rm.dataset.remove]; if(p) removeFromList(p, selDate); return; }
+  if(e.target.closest('[data-legend]')) return legendSheet();
+  if(e.target.closest('[data-more]')) return moreSheet();
   const go = e.target.closest('[data-go]');
   if(go){
-    const row = go.closest('.row');
-    if(row && row.dataset.swiped) return;
-    if(row && openRow){ closeRow(openRow); openRow = null; return; }
     const from = location.hash.replace(/^#\/?/, '').split('/')[0];
     if(from !== 'p'){ backTo = '#/' + from; viewY[from] = window.scrollY; }   // back returns here, at this scroll position
     location.hash = '#/p/' + go.dataset.go; window.scrollTo(0,0); return;
