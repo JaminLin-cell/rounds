@@ -545,7 +545,7 @@ function archiveStay(p){
   p.history.unshift({adm:p.adm, dischargedOn:p.dischargedOn || '', dx:p.short || p.dx || '', opDate:p.opDate || ''});
   Object.assign(p, {adm:'', dischargedOn:null, dx:'', short:'', opDate:'', cycle:null, todos:[], io:{}, abx:{}, abxManual:{}, meds:[], medsPrev:null,
     medDiff:null, medsDate:null, bed:'', prevBed:'', anti:null, mbd:null, surgId:null, status:emptyStatus(),
-    course:[], plan:[], flags:[], pending:[], locked:[], preEval:'', inferred:false, noteHash:null, follow:[], antiSeen:{}, autoOff:{}});
+    course:[], plan:[], flags:[], pending:[], locked:[], preEval:'', inferred:false, noteHash:null, follow:[], antiSeen:{}, autoOff:{}, noIO:false});
 }
 function planImport(parsed){
   const mrns = new Set(parsed.pts.map(p => p.mrn));
@@ -892,7 +892,7 @@ function trackFlags(p, d){
   const t = today(), tr = p.track || {}, st = p.status || {};
   const undone = kind => (p.todos || []).filter(x => x.kind === kind && !x.done);
   const auto = {
-    io: [(st.tubes || []).some(tb => TUBE_IO_RE.test(tb.name)) || !!(p.io || {})[addDays(d, -1)], d === t && p.ioSeen !== t],
+    io: [!p.noIO && ((st.tubes || []).some(tb => TUBE_IO_RE.test(tb.name)) || !!(p.io || {})[addDays(d, -1)]), d === t && p.ioSeen !== t],   // 無 I/O: not followed
     lab: [undone('lab').length > 0 || (p.follow || []).some(f => f.kind === 'lab' && !f.done), labDue(p, d).length > 0 || followDue(p, d).some(f => f.kind === 'lab')],
     fever: [hasFever(p, d), true],
     vs: [hasVsAlert(p, d), true],
@@ -1027,7 +1027,7 @@ function oneLineParts(p, d, opt){
   const pod = opThisStay(p) ? podLabel(p.opDate, d) : '';
   add([p.short || p.dx || '', pod].filter(Boolean).join(' ') || '（未填主診斷）', 'h');
   // I/O: the day before (rounds look at yesterday's three shifts)
-  const iod = Object.keys(p.io || {}).filter(x => x < d).sort().pop();
+  const iod = p.noIO ? null : Object.keys(p.io || {}).filter(x => x < d).sort().pop();   // 無 I/O: diet only
   const diet = st.diet && st.diet.v;
   if(iod){
     const items = p.io[iod].items || [], it = n => items.find(x => x.name === n || ioBaseOf(x.name) === n);

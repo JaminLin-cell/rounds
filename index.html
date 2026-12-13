@@ -328,6 +328,12 @@ table.io tr.sum td.t{color:var(--text)}
 .oi input{width:20px;height:20px;flex:none;margin:0}
 .oi.done span{color:var(--faint);text-decoration:line-through}
 .ob.alldone .obh{opacity:.55}
+.jobs,#jobs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(122px + env(safe-area-inset-bottom));z-index:29;display:flex;flex-direction:column;gap:6px;width:max-content;max-width:92vw}
+#jobs .job{display:flex;align-items:center;border-radius:999px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.18);background:var(--card);border:1px solid var(--line)}
+#jobs .job button{border:0;background:none;padding:9px 12px;font-size:14px;color:var(--text);cursor:pointer;display:flex;align-items:center;gap:6px}
+#jobs .job button[data-jx]{padding:9px 12px 9px 4px;color:var(--muted)}
+#jobs .job.ok{background:var(--green);border-color:var(--green)}#jobs .job.ok button{color:#fff}
+#jobs .job.err{border-color:var(--red)}#jobs .job.err button[data-job]{color:var(--red)}
 .modes{display:flex;gap:8px;padding:8px 12px 0}.modes a{flex:1;text-align:center;text-decoration:none;background:var(--card);color:var(--accent);border-radius:12px;padding:10px 0;font-weight:600;font-size:15px}
 .olr{font-size:12px;color:var(--muted);line-height:1.35;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .olc{background:var(--accent-soft);border-radius:14px;padding:10px 14px;margin-bottom:10px;font-size:15px;line-height:1.5;cursor:pointer}.olc small{display:block;font-size:12px;color:var(--muted);margin-bottom:1px}
@@ -888,12 +894,12 @@ function viewRound(){
     <div class="card rs"><h2><span class="n">1</span>Vital sign</h2>
       <div class="yn"><button data-rvit="ok" class="${!vits.length && p.vitOk === t ? 'on' : ''}">無異常</button><button data-rvit="rec" class="bad">＋ 記錄異常</button></div>
       ${vits.length ? `<div class="small" style="margin-top:6px">${vits.map(e => `<div style="color:var(--red)">${vitText(e)} <span class="faint">${md(e.at.slice(0, 10))} ${e.at.slice(11, 16)}</span></div>`).join('')}</div>` : ''}</div>
-    <div class="card rs"><h2><span class="n">2</span>I/O <span class="sp"></span><span class="small muted" style="font-weight:400">昨天 ${md(yd)} · ${sh ? '分三班' : '全天'}（${esc(p.attending || '')}）</span></h2>
+    ${p.noIO ? `<div class="card rs"><h2><span class="n">2</span>I/O<span class="sp"></span><span class="small muted" style="font-weight:400">無 I/O</span><button data-rnoio="0">恢復記錄</button></h2></div>` : `<div class="card rs"><h2><span class="n">2</span>I/O <span class="sp"></span><span class="small muted" style="font-weight:400">昨天 ${md(yd)} · ${sh ? '分三班' : '全天'}</span><button data-rnoio="1">無 I/O</button></h2>
       ${sh ? '<div class="iog sh hd"><span></span><span>白</span><span>小夜</span><span>大夜</span></div>' : ''}${ioRows}
       <div class="iobal ${roundUI.sign > 0 ? 'pos' : 'neg'}"><div class="nm"><b>Balance</b>${(() => { const pd = ioPrevDate(p, yd), pb = pd && p.io[pd].bal; return has(pb) ? `<small class="pv">前 ${balText(pb)}</small>` : ''; })()}</div>
         <div class="pn"><button type="button" data-rsg="1" class="p ${roundUI.sign > 0 ? 'on' : ''}">＋</button><button type="button" data-rsg="-1" class="n ${roundUI.sign < 0 ? 'on' : ''}">−</button></div>
         <input data-rbal inputmode="numeric" enterkeyhint="next" placeholder="HIS" value="${has(bal) ? Math.abs(bal) : ''}"></div>
-      <button class="vold" data-rio-more>完整 I/O 輸入（顏色、其他項目）</button></div>
+      <button class="vold" data-rio-more>完整 I/O 輸入（顏色、其他項目）</button></div>`}
     <div class="card rs"><h2><span class="n">3</span>Lab <span class="sp"></span><span class="small muted" style="font-weight:400">今天 ${md(t)}</span><button data-rlabphoto>拍照／其他日期</button></h2>
       <div class="lgrid">${LAB_KEYS.map(([k, l]) => { const v = lab[k], f = labFlagOf(p, t, k), pr = prevLab(k);
         return `<div class="lf"><label>${l}</label><input data-rlab="${k}" inputmode="decimal" enterkeyhint="next" value="${has(v) ? v : ''}" class="${f ? 'bad' : ''}"><div class="p">${has(pr) ? '前 ' + pr : '&nbsp;'}</div></div>`; }).join('')}</div></div>
@@ -918,8 +924,9 @@ function viewRound(){
   app.onkeydown = e => { if(e.key !== 'Enter' || !e.target.matches('[data-rio],[data-rbal],[data-rlab]')) return; e.preventDefault();
     const all = [...app.querySelectorAll('[data-rio],[data-rbal],[data-rlab]')], i = all.indexOf(e.target); if(all[i + 1]) all[i + 1].focus(); else e.target.blur(); };
   app.onclick = e => {
-    const b = e.target.closest('[data-rj],[data-rstep],[data-rvit],[data-rsg],[data-rkx],[data-rlabphoto],[data-rio-more],[data-go]'); if(!b) return;
+    const b = e.target.closest('[data-rj],[data-rstep],[data-rvit],[data-rsg],[data-rkx],[data-rlabphoto],[data-rio-more],[data-rnoio],[data-go]'); if(!b) return;
     const ds = b.dataset;
+    if(ds.rnoio){ p.noIO = ds.rnoio === '1'; save(); render(); return; }
     if(ds.go){ roundUI.back = p.mrn; return; }   // the global handler opens the patient page
     if(ds.rj != null){ roundUI.mrn = list[+ds.rj].mrn; render(); return; }
     if(ds.rstep){ const j = roundUI.i + +ds.rstep; if(j >= list.length){ roundUI.mrn = null; location.hash = '#/report'; return; } roundUI.mrn = list[Math.max(0, j)].mrn; render(); return; }
@@ -1241,7 +1248,9 @@ const CARD_RENDER = {
       ${!recent.length ? '<div class="faint small">最近 48 小時沒有異常</div>' : ''}
       ${older.length ? `<button class="vold" data-vold>${showOld ? '收起較早的紀錄' : `較早的紀錄（${older.length}）`}</button>` : ''}</div>`;
   },
-  io(p, d){
+  io(p, d){ const h = CARD_RENDER.ioCard(p, d); return p.noIO ? h : h.replace(/<\/div>\s*$/, '<button class="vold" data-noio="1">這位病人無 I/O（不顯示）</button></div>'); },
+  ioCard(p, d){
+    if(p.noIO) return `<div class="vslim" id="io">無 I/O（不記錄）<span class="sp"></span><button data-noio="0">恢復記錄</button></div>`;
     const dates = Object.keys(p.io||{}).sort();
     const cur = orderUI.ioDate && p.io[orderUI.ioDate] ? orderUI.ioDate : dates[dates.length-1];
     const i = dates.indexOf(cur);
@@ -1403,14 +1412,45 @@ const statusSystem = () => `你負責從台灣長庚醫院 HIS 畫面（醫囑�
 - tubes：目前身上的管路，盡量對應到：${TUBES.join('、')}（左右側寫 (L)/(R)）。沒有就空陣列。
 - abx：目前使用中的抗生素，name 用學名或常用商品名的英文（例如 Ceftriaxone、Tazocin），start 為開始日期 YYYY-MM-DD，看不到就 null。已停用的不要列。
 只填畫面上看得到的內容，不要推測。`;
-function statusPhoto(p, files){
+// ---------- photos read in the background: the app stays usable while Claude reads; a pill shows progress ----------
+const JOBS = [];   // {id, mrn, kind:'lab'|'status', state:'run'|'ok'|'err', res, err}
+function startJob(p, kind, files, text){
+  const j = {id:uid(), mrn:p.mrn, kind, state:'run'};
+  JOBS.push(j); jobBar();
+  toast(`${bedShort(p.bed) || ptName(p)} ${kind === 'lab' ? 'Lab' : 'Current status'} 背景判讀中，可以繼續填別的`);
+  const ask = kind === 'lab'
+    ? buildContent(files, text || '', '請擷取檢驗數值。').then(c => askClaude(c, LAB_SCHEMA, LAB_SYSTEM)).then(labFromAI)
+    : buildContent(files, '', '請擷取這位病人目前的 Diet、IVF、管路與抗生素。').then(c => askClaude(c, STATUS_SCHEMA, statusSystem()));
+  ask.then(r => { j.state = 'ok'; j.res = r; }).catch(e => { j.state = 'err'; j.err = e.message; }).finally(() => {
+    jobBar();
+    const q = S.patients[j.mrn];
+    if(q && !document.querySelector('.sheetbg')) toast(`${bedShort(q.bed) || ptName(q)} ${j.kind === 'lab' ? 'Lab' : '狀態'}${j.state === 'ok' ? '判讀好了，點綠色按鈕核對' : '判讀失敗'}`);
+  });
+}
+function jobBar(){
+  let el = document.getElementById('jobs');
+  if(!el){ el = document.createElement('div'); el.id = 'jobs'; document.body.appendChild(el);
+    el.onclick = e => {
+      const x = e.target.closest('[data-jx]'), b = e.target.closest('[data-job]');
+      const j = JOBS.find(y => y.id === (x ? x.dataset.jx : b ? b.dataset.job : ''));
+      if(!j) return;
+      if(x){ JOBS.splice(JOBS.indexOf(j), 1); jobBar(); return; }
+      if(j.state === 'run') return toast('還在判讀，好了會變綠色');
+      JOBS.splice(JOBS.indexOf(j), 1); jobBar();
+      const p = S.patients[j.mrn]; if(!p) return;
+      if(j.state === 'err') return toast('判讀失敗：' + j.err);
+      if(j.kind === 'lab') labForm(p, today(), null, j.res); else statusPhoto(p, null, j.res);
+    }; }
+  el.innerHTML = JOBS.map(j => { const p = S.patients[j.mrn], who = esc(p ? bedShort(p.bed) || p.name || '' : '');
+    return `<div class="job ${j.state}"><button data-job="${j.id}">${j.state === 'run' ? '<span class="spin"></span>' : j.state === 'ok' ? '✓' : '!'} ${who} ${j.kind === 'lab' ? 'Lab' : '狀態'} ${j.state === 'run' ? '判讀中…' : j.state === 'ok' ? '好了，點此核對' : '失敗'}</button><button data-jx="${j.id}" aria-label="關閉">×</button></div>`; }).join('');
+}
+function statusPhoto(p, files, preset){
+  if(files && files.length && !preset){ startJob(p, 'status', files); return; }
   sheet(`<h3>拍照更新 Current status<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}
-    <div class="small muted" data-status><span class="spin"></span> Claude 判讀中…</div>
-    <div data-res style="margin-top:8px"></div>`, async (el, close) => {
+    <div class="small muted" data-status></div>
+    <div data-res style="margin-top:8px"></div>`, (el, close) => {
       const status = el.querySelector('[data-status]'), box = el.querySelector('[data-res]');
-      let r;
-      try{ r = await askClaude(await buildContent(files, '', '請擷取這位病人目前的 Diet、IVF、管路與抗生素。'), STATUS_SCHEMA, statusSystem()); }
-      catch(err){ status.textContent = '判讀失敗：' + err.message; return; }
+      const r = preset || {};
       const items = [];
       if(has(r.diet)) items.push({kind:'diet', v:r.diet.trim(), label:'Diet：' + r.diet});
       if(has(r.ivf)) items.push({kind:'ivf', v:r.ivf.trim(), label:'IVF：' + r.ivf});
@@ -1689,6 +1729,8 @@ function detailClick(e, p){
   }
   if(e.target.closest('[data-hxt]')){ statusUI.hxOpen = !statusUI.hxOpen; render(); return; }
   if(e.target.closest('[data-anti]')){ antiSheet(p); return; }
+  const nio = e.target.closest('[data-noio]');
+  if(nio){ const on = nio.dataset.noio === '1'; act(on ? `${ptName(p)}：無 I/O` : `${ptName(p)}：恢復記錄 I/O`, () => { p.noIO = on; }); return; }
   if(e.target.closest('[data-rback]')){ location.hash = '#/round'; return; }
   if(e.target.closest('[data-ball]')){ statusUI.boardAll = !statusUI.boardAll; render(); return; }
   const se = e.target.closest('[data-scat],[data-sset],[data-sivft],[data-postop],[data-exam]');
@@ -2074,7 +2116,8 @@ function layoutSheet(){
 
 // {WBC:'L', CRP:'H'} from a Claude lab result's high / low lists
 const flagsOf = r => Object.fromEntries([...(r.high || []).map(k => [k, 'H']), ...(r.low || []).map(k => [k, 'L'])]);
-function labForm(p, date, files){
+function labForm(p, date, files, preset){
+  if(files && files.length && !preset){ startJob(p, 'lab', files, ''); return; }
   const existing = (p.labs || {})[date] || {};
   let extra = [], lastFlags = null;
   sheet(`<h3>${Object.keys(existing).length ? '編輯' : '輸入'} Lab<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}
@@ -2123,16 +2166,14 @@ function labForm(p, date, files){
         if(!rs.length){ status.textContent = '沒有找到檢驗數值'; return; }
         const last = rs[rs.length-1]; extra = rs.slice(0,-1); lastFlags = flagsOf(last);
         showDate(last.date, false);
-        for(const [k] of LAB_KEYS) form[k].value = has(last[k]) ? last[k] : '';
+        const kept = (p.labs || {})[last.date] || {};   // items not on the photo keep what was already entered (e.g. typed while Claude was reading)
+        for(const [k] of LAB_KEYS) form[k].value = has(last[k]) ? last[k] : has(kept[k]) ? kept[k] : '';
         status.innerHTML = mrnWarn(p, res.mrn) + `已填入 ${md(last.date)} 的數值，請核對後儲存` + (extra.length ? `<br>另有 ${extra.map(r=>md(r.date)).join('、')} 的數值，儲存時一併存入` : '');
       };
-      const run = async (files, text) => {
-        status.innerHTML = '<span class="spin"></span> Claude 判讀中…';
-        try{ fill(labFromAI(await askClaude(await buildContent(files, text, '請擷取檢驗數值。'), LAB_SCHEMA, LAB_SYSTEM))); }
-        catch(err){ status.textContent = '判讀失敗：' + err.message; }
-      };
+      // reading runs in the background: the sheet closes, a pill at the bottom turns green when the values are ready
+      const run = (files, text) => { close(); startJob(p, 'lab', files, text); };
       el.querySelector('[data-photo]').onchange = e => { const fs = [...e.target.files]; if(fs.length) run(fs, ''); };
-      if(files && files.length) run(files, '');
+      if(preset) fill(preset);
       el.querySelector('[data-pastebtn]').onclick = () => { el.querySelector('[data-pastebox]').hidden = false; el.querySelector('[data-pastetext]').focus(); };
       el.querySelector('[data-parse]').onclick = () => { const tx = el.querySelector('[data-pastetext]').value.trim(); if(tx) run([], tx); };
       const del = el.querySelector('[data-del]');
