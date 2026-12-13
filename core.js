@@ -1073,7 +1073,11 @@ function oneLineParts(p, d, opt){
   }
   if(opt.vit !== false){
     const e = vitWindow(p, d).sort((a, b) => b.at.localeCompare(a.at)).find(e => vitBad('T', e.T) || vitBad('HR', e.HR) || vitBad('SpO2', e.SpO2) || (has(e.SBP) && +e.SBP < 90) || e.levo);
-    if(e) add([has(e.T) ? 'T ' + e.T : '', has(e.HR) ? 'HR ' + e.HR : '', has(e.SpO2) ? 'SpO₂ ' + e.SpO2 : '', has(e.SBP) ? `BP ${e.SBP}/${e.DBP ?? ''}` : '', e.levo ? 'Levophed' : ''].filter(Boolean).join(' ') + `（${e.at.slice(11, 16)}）`, 'bad');
+    const at = x => (x.at.slice(0, 10) === d ? '' : md(x.at.slice(0, 10)) + ' ') + x.at.slice(11, 16);
+    if(e) add([has(e.T) ? 'T ' + e.T : '', has(e.HR) ? 'HR ' + e.HR : '', has(e.SpO2) ? 'SpO₂ ' + e.SpO2 : '', has(e.SBP) ? `BP ${e.SBP}/${e.DBP ?? ''}` : '', e.levo ? 'Levophed' : ''].filter(Boolean).join(' ') + `（${at(e)}）`, 'bad');
+    // a fever in the last three days is always reported, with how many days it has been afebrile
+    const lf = lastFever(p, d);
+    if(lf && lf.day <= 3 && !(e && has(e.T) && e.at === lf.at)) add(`Fever ${lf.T}（${at(lf)}）${lf.day ? `· 退燒第 ${lf.day} 天` : ''}`, 'bad');
   }
   if(opt.abx !== false) for(const a of abxList(p)) add(`${a.name} D${dayDiff(a.start, d) + 1}`);
   for(const e of visibleExams(p, d)){
