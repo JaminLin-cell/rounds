@@ -912,8 +912,9 @@ function viewReport(){
 
 // ================= 晨間查房: one bed per page — Vital → I/O (yesterday) → Lab (today) → Kardex =================
 let roundUI = {i:0, back:null};
-function viewRound(){
+function viewRound(keep){
   const t = today(), yd = addDays(t, -1), list = bedOrder();
+  const keepY = window.scrollY;   // a re-render of the same bed (a Kardex choice, 無異常…) stays where the finger is
   if(!list.length){ $('#app').innerHTML = `<div class="top"><a class="ib" href="#/">‹</a><h1>晨間查房</h1></div><div class="wrap"><div class="empty-state">今天沒有住院中的病人</div></div>`; return; }
   if(roundUI.mrn){ const j = list.findIndex(x => x.mrn === roundUI.mrn); if(j >= 0) roundUI.i = j; }
   roundUI.i = Math.max(0, Math.min(roundUI.i, list.length - 1));
@@ -967,7 +968,13 @@ function viewRound(){
         return `<button class="kx ${open ? 'on' : ''}" data-rkx="${k}"><span>${l}</span><b>${esc(v)}</b><i>${k === 'exam' ? '＋ 加' : open ? '收起' : '改 ›'}</i></button>${open ? `<div class="spanel">${statusPanel(p, k, t)}</div>` : ''}`; }).join('')}</div>
     <div class="rnav"><button data-rstep="-1" ${roundUI.i ? '' : 'disabled'}>‹ 上一床</button><button class="go" data-rstep="1">${roundUI.i === list.length - 1 ? '完成，看報告 ›' : '下一床 ›'}</button></div>
     <div class="small faint" style="text-align:center;margin-top:8px">數字一輸入就存好。I/O 三班或全天依主治（設定 → 三班報告的主治）。</div></div>`;
-  window.scrollTo(0, 0);
+  const same = keep && roundUI.shown === p.mrn; roundUI.shown = p.mrn;
+  window.scrollTo(0, same ? keepY : 0);
+  // an opened Kardex panel: scroll just enough to show all of it (its row never goes under the header)
+  const sp = same && $('.spanel');
+  if(sp){ const r = sp.getBoundingClientRect(), row = sp.previousElementSibling.getBoundingClientRect(), tb = $('#tabbar'), hd = $('.top');
+    const bottom = window.innerHeight - (tb ? tb.offsetHeight : 0) - 8, top = (hd ? hd.getBoundingClientRect().bottom : 60) + 8;
+    if(r.bottom > bottom) window.scrollBy(0, Math.min(r.bottom - bottom, row.top - top)); }
   initWheels();
   // swipe left / right to change bed (not on the bed strip, a wheel or while typing)
   let sx = null, sy = null;
@@ -2961,7 +2968,7 @@ function render(){
       if(c) window.scrollTo(0, c.getBoundingClientRect().top + window.scrollY - (st ? st.getBoundingClientRect().bottom : 90) - 6); }); } }
   else if(route === 'or') viewOR();
   else if(route === 'report'){ viewReport(); if(cameFrom.startsWith('p/')) restorePos('report', cameFrom); else if(tabSwitch) focusRow(focusMrn); }
-  else if(route === 'round'){ if(tabSwitch && focusMrn) roundUI.mrn = focusMrn; viewRound(); }
+  else if(route === 'round'){ if(tabSwitch && focusMrn) roundUI.mrn = focusMrn; viewRound(cameFrom === h); }
   else if(route === 'todo'){ viewTodo(); if(cameFrom.startsWith('p/')) restorePos('todo', cameFrom); else if(tabSwitch) focusRow(focusMrn); }
   else if(route === 'import') viewImport();
   else if(route === 'settings') viewSettings();
