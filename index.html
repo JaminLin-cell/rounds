@@ -913,6 +913,7 @@ function quickPreview(q){
 }
 function orderSheet(p){
   if(!p) return;
+  focusMrn = p.mrn;   // the other tabs follow the patient whose orders were just opened
   const t = today(), y0 = window.scrollY;
   const cats = [['diet','飲食'],['ivf','IVF'],['lab','Lab'],['exam','Image'],['tube','管路'],['drug','藥物'],['consult','會診'],['dc','出院']];
   sheet(`<h3>${esc(bedShort(p.bed) || '')} ${esc(p.name || '')}<span class="sp"></span><button class="ib" data-close>完成</button></h3>
@@ -3090,11 +3091,13 @@ if('scrollRestoration' in history) history.scrollRestoration = 'manual';
 let goTo = null;   // card to open the patient page at (報告模式 → Order)
 // 晨間查房、病人、報告、Order follow one another: the patient last opened in any of them is where the others open
 let focusMrn = null;
+// this patient's row on the current page: a 病人 row, an Order card head, or a 報告 card
+const rowOf = mrn => document.querySelector(`.rp[data-rpo="${mrn}"]`) || [...document.querySelectorAll('[data-go]')].find(x => x.dataset.go === mrn && (x.classList.contains('row') || x.classList.contains('obh')));
 function focusRow(mrn){
   if(!mrn) return;
   window.scrollTo(0, 0);
   requestAnimationFrame(() => {
-    const row = [...document.querySelectorAll('[data-go]')].find(x => x.dataset.go === mrn && (x.classList.contains('row') || x.classList.contains('obh') || x.classList.contains('rp')));
+    const row = rowOf(mrn);
     if(!row) return;
     row.scrollIntoView({block:'center'});
     const box = row.closest('.ob') || row;
@@ -3107,7 +3110,7 @@ function restorePos(route, cameFrom){
   window.scrollTo(0, viewY[route] || 0);
   requestAnimationFrame(() => {
     window.scrollTo(0, viewY[route] || 0);
-    const row = [...document.querySelectorAll('[data-go]')].find(x => x.dataset.go === mrn && (x.classList.contains('row') || x.classList.contains('obh') || x.classList.contains('rp')));
+    const row = rowOf(mrn);
     if(!row) return;
     const r = row.getBoundingClientRect();
     if(r.top < 110 || r.bottom > innerHeight - 70) row.scrollIntoView({block:'center'});   // swiped to another bed meanwhile
