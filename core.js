@@ -134,7 +134,10 @@ function migrate(s){
   for(const c of CARDS) if(!s.settings.layout.includes(c[0])) s.settings.layout.push(c[0]);
   // once: 留言板 moves up to right under 主診斷 (the space saved by collapsing Underlying)
   if(!s.settings.boardUp){ const L = s.settings.layout.filter(id => id !== 'board'); L.splice(L.indexOf('dx') + 1, 0, 'board'); s.settings.layout = L; s.settings.boardUp = true; }
+  // once, when exams started being followed from their Kardex day: ones already past are taken as followed
+  const exMig = !s.settings.examFollowFrom; if(exMig) s.settings.examFollowFrom = today();
   for(const p of Object.values(s.patients)){
+    if(exMig) for(const e of (p.status && p.status.exams) || []) if(e.date && e.date < today() && !e.seen) e.seen = today();
     if(p.active === false && !p.dischargedOn && !p.planned) p.dischargedOn = p.lastSeen || today();
     if(p.planned && !p.adm && !p.plannedAdm) p.plannedAdm = p.opDate || today();
     delete p.active;
@@ -664,10 +667,22 @@ function imageText(o){
   return [name, o.urgent ? '[急]' : '', o.self ? '[自費]' : ''].filter(Boolean).join(' ');
 }
 // Exam schedule shown in Current status until the exam is done: "12/2（三）08:00", or "今天 08:00".
-function examWhen(e, d){
-  if(!e.date) return '未排';
+function examWhen(e, d, p){
+  const k = p ? examState(p, e, d).k : null;
+  if(k === 'done') return '有結果'; if(k === 'seen') return '已追'; if(k === 'report') return `${wdate(e.date)} 已做 · 追報告`;
+  if(!e.date) return '待排';
   const tm = e.time ? ' ' + e.time : '';
-  return e.date === d ? '今天' + tm : e.date === addDays(d, 1) ? `明天 ${md(e.date)}${tm}` : `${md(e.date)}（${wd(e.date)}）${tm}`;
+  return e.date === d ? '今天' + tm : e.date === addDays(d, 1) ? `明天 ${wdate(e.date, e.time)}` : wdate(e.date, e.time);
+}
+// 晨間查房 Kardex: one line per exam in its state — {t, cls: 'al' needs doing today | 'ok' | '', act: 'date' | 'res' | ''}
+function examLine(p, e, d){
+  const s = examState(p, e, d), w = wdate(e.date, e.time);
+  if(s.k === 'wait') return {t:`⏰ ${e.text} 待排`, cls:'al', act:'date'};
+  if(s.k === 'set') return {t:`${e.text} ${e.date === addDays(d, 1) ? '明天 ' : ''}${w}`, cls:'', act:'date'};
+  if(s.k === 'today') return {t:`⏰ 今天${e.time ? ' ' + e.time : ''} ${e.text}`, cls:'al', act:'res'};
+  if(s.k === 'report') return {t:`⏰ 追 ${e.text} 報告（${wdate(e.date)} 已做）`, cls:'al', act:'res'};
+  if(s.k === 'seen') return {t:`✓ ${e.text}（${wdate(e.date)}）已追`, cls:'ok', act:''};
+  return {t:`✓ ${e.text}${e.date ? `（${wdate(e.date)}）` : ''}：${s.r.t}`, cls:'ok', act:''};
 }
 // "0800" / "800" / "8:00" -> "08:00"; anything else -> null
 function normTime(v){
@@ -888,7 +903,7 @@ function ioClean(it, mode){
 // ---------- follow-up marks on the list: I/O, Lab, 燒, 影, 病理, 會 ----------
 const TRACK = [['io','I/O'],['lab','Lab'],['fever','燒'],['vs','VS'],['img','影'],['path','病理'],['consult','會']];
 const TUBE_IO_RE = /VB|JP|Foley|NG|PCN|pigtail|cystostomy|drain|hemovac|T.?tube|PTCD|PTGBD|ENBD|chest tube|penrose/i;
-const visibleExams = (p, d) => ((p.status || {}).exams || []).filter(e => !e.date || e.date >= addDays(d, -1));
+const visibleExams = (p, d) => ((p.status || {}).exams || []).filter(e => !e.date || e.date >= addDays(d, -1) || !['done','seen'].includes(examState(p, e, d).k));
 // Each mark: shown (grey) when the rule or a manual "追蹤" says so; red when it needs doing today.
 function trackFlags(p, d){
   const t = today(), tr = p.track || {}, st = p.status || {};
@@ -898,9 +913,9 @@ function trackFlags(p, d){
     lab: [undone('lab').length > 0 || (p.follow || []).some(f => f.kind === 'lab' && !f.done), labDue(p, d).length > 0 || followDue(p, d).some(f => f.kind === 'lab')],
     fever: [hasFever(p, d), true],
     vs: [hasVsAlert(p, d), true],
-    img: [visibleExams(p, d).length > 0 || followDue(p, d).some(f => f.kind === 'exam'), visibleExams(p, d).some(e => e.date && (e.date === d || (d === t && e.date < d))) || followDue(p, d).some(f => f.kind === 'exam')],
+    img: [visibleExams(p, d).length > 0, examFollowsDue(p, d).length > 0],
     path: [!!p.opDate && !isPending(p) && d >= p.opDate && p.pathDone !== p.opDate, !!p.opDate && dayDiff(p.opDate, d) >= 3],
-    consult: [undone('consult').length > 0, false]
+    consult: [undone('consult').length > 0 || followDue(p, d).some(f => f.kind === 'consult'), followDue(p, d).some(f => f.kind === 'consult')]
   };
   const out = [];
   for(const [k, label] of TRACK){
@@ -952,10 +967,15 @@ function markLabsDone(p, date){
   for(const x of p.todos || []) if(x.kind === 'lab' && !x.done && x.due && x.due <= date) finishTodo(x, date);
   closeFollows(p, 'lab', date, today());
 }
-// Lab frequencies: Q1.4 = every Monday and Thursday
-const LAB_FREQ = {'Q1.4':[1,4]};
+// Lab frequencies: weekdays it is drawn on (1 = Mon … 7 = Sun); QOD is [0] = every other day
+const LAB_FREQ = {'QD':[1,2,3,4,5,6,7], 'QOD':[0], 'Q1.3.5':[1,3,5], 'Q1.4':[1,4], 'Q2.5':[2,5], 'Q3.6':[3,6]};
+const freqText = days => days.includes(0) ? '隔天' : days.length === 7 ? '每天' : '每週' + days.map(n => '一二三四五六日'[n - 1]).join('、');
+// 「W4 12/17 14:00」: how dates are said on rounds (W1 = Monday … W7 = Sunday)
+const wnum = s => new Date(s + 'T00:00').getDay() || 7;
+const wdate = (s, time) => s ? `W${wnum(s)} ${md(s)}${time ? ' ' + time : ''}` : '';
 // first day after `after` that falls on one of the weekdays (1 = Mon … 7 = Sun)
 function nextRep(days, after){
+  if(days.includes(0)) return addDays(after, 2);
   for(let i = 1; i <= 7; i++){ const x = addDays(after, i), w = new Date(x + 'T00:00').getDay() || 7; if(days.includes(w)) return x; }
   return null;
 }
@@ -1010,11 +1030,11 @@ function remindersOn(d){
 // Lab: STAT → the same day, CM → the next morning (the order's due); closed by entering that day's Lab or 已追.
 // Image: its date (or the day ordered); closed when its 留言板 result is written or 已追.
 function startFollow(p, x, d, due){
-  if(!['lab','exam'].includes(x.kind)) return;
+  if(!['lab','consult'].includes(x.kind)) return;   // exams are followed from their Kardex date (examFollowsDue)
   p.follow = p.follow || [];
   if(p.follow.some(f => f.src === x.id && f.due === (due || d) && !f.done)) return;
   const ex = x.kind === 'exam' ? x.t.replace(/^Arrange\s+/, '') : null;
-  const t = x.kind === 'lab' ? x.t.replace(/\s*\(\d{1,2}\/\d{1,2}\)$/, '') : ex;
+  const t = x.kind === 'lab' ? x.t.replace(/\s*\(\d{1,2}\/\d{1,2}\)$/, '') : x.kind === 'consult' ? x.t.replace(/^Consult\s*/i, '') + ' 會診' : ex;
   p.follow.push({id:uid(), src:x.id, kind:x.kind, t, ex, due:due || d, done:false});
 }
 function stopFollow(p, x){ p.follow = (p.follow || []).filter(f => f.src !== x.id || f.done); }
@@ -1024,6 +1044,43 @@ function tickTodo(p, x, on, d){
   x.done = false; x.doneOn = null; stopFollow(p, x); return 'undone';
 }
 const followDue = (p, d) => (p.follow || []).filter(f => !f.done && f.due <= d);
+const isStat = t => /\bSTAT\b|急/i.test(t || '');
+
+// ---------- 檢查: 待排 → 已排 → 今天 → 追報告 → 結果 (the date is the one the nurses give on the Kardex) ----------
+const sameExam = (a, b) => !!a && !!b && (a === b || a.startsWith(b) || b.startsWith(a));
+const examResult = (p, e) => (p.board || []).find(b => b.ex && b.t && sameExam(b.ex, e.text));
+function examState(p, e, d){
+  const r = examResult(p, e);
+  if(r) return {k:'done', r};
+  if(e.seen) return {k:'seen'};
+  if(!e.date) return {k:'wait'};
+  if(e.date > d) return {k:'set'};
+  return {k:e.date === d ? 'today' : 'report'};
+}
+// 待追結果: an exam from its day on, until a result is written or 已追
+const examFollowsDue = (p, d) => ((p.status || {}).exams || []).filter(e => e.date && e.date <= d && !examResult(p, e) && !e.seen);
+
+// ---------- 抽血: what is drawn today (晨間查房 ⏰ 追 Lab) and the schedule (報告) — STAT is left to 待追結果 ----------
+const labLabel = t => String(t || '').replace(/\s*\(\d{1,2}\/\d{1,2}\)$/, '');
+function labDrawsToday(p, d){
+  const out = [], seen = new Set();
+  for(const f of p.follow || []) if(f.kind === 'lab' && f.due === d && !isStat(f.t)){ out.push(labLabel(f.t)); seen.add(f.src); }
+  for(const x of p.todos || []) if(x.kind === 'lab' && !x.done && x.due === d && !isStat(x.t) && !seen.has(x.id)) out.push(labLabel(x.t));
+  return [...new Set(out)];
+}
+// [{when, t, rep}] sorted by date: one-off draws still to come, and each standing order with its next day
+function labSchedule(p, d){
+  const out = [], seen = new Set();
+  for(const x of p.todos || []){
+    if(x.kind !== 'lab' || isStat(x.t)) continue;
+    if(x.rep && !x.done){ const today = (p.follow || []).some(f => f.src === x.id && f.due === d);
+      out.push({when:today ? d : x.due, t:labLabel(x.t), rep:x.rep, next:today ? x.due : null}); seen.add(x.id); continue; }
+    if(!x.done && x.due && x.due >= d){ out.push({when:x.due, t:labLabel(x.t)}); seen.add(x.id); }
+  }
+  for(const f of p.follow || []) if(f.kind === 'lab' && !f.done && f.due >= d && !isStat(f.t) && !seen.has(f.src)) out.push({when:f.due, t:labLabel(f.t)});
+  const keys = new Set();   // the same draw ordered twice reads once
+  return out.filter(x => { const k = x.when + '|' + x.t; if(keys.has(k)) return false; keys.add(k); return true; }).sort((a, b) => (a.when || '').localeCompare(b.when || ''));
+}
 function closeFollows(p, kind, upto, d){ for(const f of p.follow || []) if(!f.done && f.kind === kind && f.due <= upto){ f.done = true; f.doneOn = d || upto; } }
 
 // ---------- 報告一句話: what is said to the attending, built from the record ----------
@@ -1196,16 +1253,15 @@ function syncAuto(p, t){
     else if(rule === 'antiStop' && medsAfter(x.due) && !medsHas(p, drug)) finish(x, '用藥已沒有');
     else if(rule === 'antiResume' && medsAfter(x.due) && medsHas(p, drug)) finish(x, '用藥已出現');
   }
+  const exams = (p.status && p.status.exams) || [];
   for(const f of p.follow || []){
     if(f.done || f.kind !== 'exam') continue;
-    const b = p.board.find(x => x.ex && x.t && (x.ex === f.ex || x.ex.startsWith(f.ex) || f.ex.startsWith(x.ex)));
-    if(b){ f.done = true; f.doneOn = t; changed = true; }
+    const b = p.board.find(x => x.ex && x.t && sameExam(x.ex, f.ex));
+    if(b || exams.some(e => sameExam(e.text, f.ex))){ f.done = true; f.doneOn = t; changed = true; }
   }
-  for(const e of (p.status && p.status.exams) || []){
-    const k = 'ex:' + e.text, b = p.board.find(x => x.ex === e.text);
-    if(b){ if((b.exDate || null) !== (e.date || null)){ b.exDate = e.date || null; changed = true; } continue; }
-    if(p.autoOff[k]) continue;
-    p.board.push({id:uid(), at:new Date().toISOString(), t:'', ex:e.text, exDate:e.date || null}); changed = true;
+  for(const e of exams){
+    const b = p.board.find(x => x.ex === e.text);
+    if(b && (b.exDate || null) !== (e.date || null)){ b.exDate = e.date || null; changed = true; }
   }
   return changed;
 }
