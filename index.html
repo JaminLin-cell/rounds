@@ -3074,6 +3074,9 @@ function render(){
   if(swipeOff) swipeOff();
   const cameFrom = lastHash; lastHash = h;
   const tabSwitch = cameFrom.split('/')[0] !== (route || '');   // arrived from another tab: open at the patient last looked at
+  // leaving 病人 / 報告 / Order for another tab: the bed scrolled to the top of the screen is the one being looked at
+  if(tabSwitch && route !== 'p' && ['', 'report', 'todo'].includes(cameFrom.split('/')[0])){ const m = topVisibleMrn(); if(m) focusMrn = m; }
+  autoY = null; requestAnimationFrame(() => requestAnimationFrame(() => { autoY = window.scrollY; }));
   if(route === 'p'){ viewDetail(decodeURIComponent(arg||''));
     if(goTo){ const id = goTo; goTo = null; requestAnimationFrame(() => { const c = document.getElementById('c-' + id), st = document.querySelector('.pstick');
       if(c) window.scrollTo(0, c.getBoundingClientRect().top + window.scrollY - (st ? st.getBoundingClientRect().bottom : 90) - 6); }); } }
@@ -3091,6 +3094,15 @@ if('scrollRestoration' in history) history.scrollRestoration = 'manual';
 let goTo = null;   // card to open the patient page at (報告模式 → Order)
 // 晨間查房、病人、報告、Order follow one another: the patient last opened in any of them is where the others open
 let focusMrn = null;
+let autoY = null;   // where the page sat right after opening (and jumping to the followed patient)
+// the first patient card that is mostly in view under the sticky headers (the screen is still the one being left)
+function topVisibleMrn(){
+  if(window.scrollY < 20) return null;   // at the very top nothing was scrolled to: keep the patient last opened
+  const top = Math.max(0, ...[...document.querySelectorAll('.top,.rfl,.pstick')].map(x => x.getBoundingClientRect().bottom));
+  if(autoY != null && Math.abs(window.scrollY - autoY) < 20) return null;   // not scrolled by hand since the page opened: keep the patient followed
+  const el = [...document.querySelectorAll('.rp[data-rpo],.obh[data-go],.row[data-go]')].find(x => (x.closest('.ob') || x).getBoundingClientRect().bottom > top + 40);
+  return el ? (el.dataset.rpo || el.dataset.go) : null;
+}
 // this patient's row on the current page: a 病人 row, an Order card head, or a 報告 card
 const rowOf = mrn => document.querySelector(`.rp[data-rpo="${mrn}"]`) || [...document.querySelectorAll('[data-go]')].find(x => x.dataset.go === mrn && (x.classList.contains('row') || x.classList.contains('obh')));
 function focusRow(mrn){
