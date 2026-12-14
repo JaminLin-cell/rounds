@@ -134,6 +134,10 @@ function migrate(s){
   for(const c of CARDS) if(!s.settings.layout.includes(c[0])) s.settings.layout.push(c[0]);
   // once: 留言板 moves up to right under 主診斷 (the space saved by collapsing Underlying)
   if(!s.settings.boardUp){ const L = s.settings.layout.filter(id => id !== 'board'); L.splice(L.indexOf('dx') + 1, 0, 'board'); s.settings.layout = L; s.settings.boardUp = true; }
+  // once: exams saved as one line (「2D echo, Thallium」) become one exam each, keeping their date
+  const exSplit = !s.settings.examSplit; if(exSplit) s.settings.examSplit = true;
+  if(exSplit) for(const p of Object.values(s.patients)){ const st = p.status; if(!st || !st.exams) continue;
+    st.exams = st.exams.flatMap(e => { const xs = splitExams(e.text); return xs.length > 1 ? xs.map((x, i) => ({...e, id:i ? uid() : e.id, text:x})) : [e]; }); }
   // once, when exams started being followed from their Kardex day: ones already past are taken as followed
   const exMig = !s.settings.examFollowFrom; if(exMig) s.settings.examFollowFrom = today();
   for(const p of Object.values(s.patients)){
@@ -637,9 +641,8 @@ function applyOrder(p, kind, data, d){
       t = ivfOrderText(prev, v); break;
     }
     case 'lab': t = data.rep ? `${data.set} ${data.label}` : `${data.set} on ${data.label} (${md(data.due)})`; break;
-    case 'exam': {
-      const e = {id:uid(), text:data.text, date:data.date || null, time:data.time || null};
-      st.exams.push(e);
+    case 'exam': {   // 「2D echo、Thallium」 is two exams: each gets its own Kardex date
+      for(const x of splitExams(data.text)) st.exams.push({id:uid(), text:x, date:data.date || null, time:data.time || null});
       t = 'Arrange ' + data.text; break;
     }
     case 'tubeOut': queueNext(st, {kind:'tubeOut', name:data.name}, d); t = `remove ${data.name}`; break;
@@ -647,7 +650,7 @@ function applyOrder(p, kind, data, d){
     case 'drugAdd': t = `Add ${data.name}${data.self ? '（自費）' : ''}`; break;
     case 'drugDC': t = `DC ${data.name}`; break;
     case 'consult': t = `Consult ${data.dept}`; break;
-    case 'mbd': p.mbd = data.date; t = `MBD ${md(data.date)}${data.label ? `（${data.label}）` : ''}`; break;
+    case 'mbd': p.mbd = data.date; p.mbdLabel = data.label || null; p.mbdOn = d; t = `MBD ${md(data.date)}${data.label ? `（${data.label}）` : ''}`; break;
     case 'rtc': p.rtc = data.date; t = `RTC ${md(data.date)}（${wd(data.date)}）${data.slot || ''}`; break;
     default: t = data.text || '';
   }
@@ -1046,6 +1049,14 @@ function tickTodo(p, x, on, d){
 const followDue = (p, d) => (p.follow || []).filter(f => !f.done && f.due <= d);
 const isStat = t => /\bSTAT\b|急/i.test(t || '');
 
+// several exams typed in one line, split at commas / 、 / ； / 「 + 」 (but 「CT +C」 stays one)
+const splitExams = text => String(text || '').split(/\s*[,，、;；]\s*|\s+\+\s+|\s+and\s+/i).map(x => x.trim()).filter(Boolean);
+// 出院: 「MBD 12/16（今辦明出）」 read as of day d, from the latest discharge order (todoText keeps 今出／明出 right)
+function mbdLabel(p, d){
+  if(!p.mbd || p.mbd < d || p.dischargedOn) return '';
+  const x = (p.todos || []).filter(y => y.kind === 'mbd' && y.t.includes(md(p.mbd))).sort((a, b) => (b.d || '').localeCompare(a.d || ''))[0];
+  return todoText(x || {kind:'mbd', t:`MBD ${md(p.mbd)}${p.mbdLabel ? `（${p.mbdLabel}）` : ''}`, d:p.mbdOn || d}, d);
+}
 // ---------- 檢查: 待排 → 已排 → 今天 → 追報告 → 結果 (the date is the one the nurses give on the Kardex) ----------
 const sameExam = (a, b) => !!a && !!b && (a === b || a.startsWith(b) || b.startsWith(a));
 const examResult = (p, e) => (p.board || []).find(b => b.ex && b.t && sameExam(b.ex, e.text));
@@ -1100,6 +1111,7 @@ function oneLineParts(p, d, opt){
   let pod = opThisStay(p) ? podLabel(p.opDate, d) : '';
   if(pod && p.opDate > d) pod = head.includes(md(p.opDate)) ? '' : `${md(p.opDate)} OP`;
   add([head, pod].filter(Boolean).join(' ') || '（未填主診斷）', 'h');
+  const mbd = mbdLabel(p, d); if(mbd) add(mbd, 'bad');   // 出院 planned: always in the line, 今出 / 明出 as of today
   // I/O: the day before (rounds look at yesterday's three shifts)
   const iod = p.noIO || opt.io === false ? null : Object.keys(p.io || {}).filter(x => x < d).sort().pop();   // 無 I/O: diet only; opt.io false: the caller draws I/O itself
   const diet = st.diet && st.diet.v;

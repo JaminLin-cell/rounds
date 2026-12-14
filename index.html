@@ -351,6 +351,7 @@ table.io tr.sum td.t{color:var(--text)}
 .olr .ol-bad{font-weight:500}
 .rfl{position:sticky;top:44px;z-index:4;display:flex;gap:6px;overflow-x:auto;background:var(--bg);padding:4px 0 8px;margin:0 -2px;scrollbar-width:none}.rfl::-webkit-scrollbar{display:none}
 .rfl button{flex:none;border:0;background:var(--accent);color:#fff;border-radius:10px;padding:8px 14px;font:700 16px ui-monospace,SFMono-Regular,Menlo,monospace;cursor:pointer;min-height:40px}.rfl button span{font:500 12px -apple-system,sans-serif;opacity:.8;margin-left:5px}
+.rpt .rmbd{color:var(--amber);font-size:14px;white-space:nowrap}
 .rpv{font-size:14px;margin-top:2px;color:var(--red);font-weight:600}.ol-ok{color:var(--green)}.rpx{font-size:15px;margin-top:8px;color:var(--text)}
 table.rio{border-collapse:collapse;margin-top:2px;font-size:16px}table.rio th{font-size:12px;color:var(--muted);font-weight:500;padding:0 8px 2px;text-align:right}
 table.rio td{padding:2px 8px;text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}table.rio td.n{text-align:left;padding-left:0;font-family:inherit;color:var(--muted);font-size:14px}
@@ -948,14 +949,14 @@ function bindLongPress(root, sel, fn){
 // 報告 card, in the order a case is presented, each part on one line where it fits: (name · Abx) → 診斷 POD → abnormal Vital → I/O (with IVF) → Lab → 檢查 → 抽血 → 留言板 → Order
 function reportCase(p, t, o){
   const part = extra => oneLineParts(p, t, {lab:false, io:false, vit:false, abx:false, ex:false, ...extra});
-  const head = part({})[0], vit = o.vit !== false ? part({vit:true}).slice(1) : [];
+  const head = part({})[0], vit = o.vit !== false ? part({vit:true}).slice(1).filter(x => !/^MBD /.test(x.t)) : [], mbd = mbdLabel(p, t);
   const w = (d, tm) => `<span class="w">${wdate(d, tm)}</span>`;
   const lines = xs => xs.map(x => `<div>${x}</div>`).join('');
   const exams = visibleExams(p, t).map(e => [e, examState(p, e, t).k]).filter(([, k]) => !['done','seen'].includes(k)).map(([e, k]) =>
     k === 'wait' ? `<span class="w">待排</span>${esc(e.text)}` : `<span class="${k === 'today' ? 'td' : ''}">${w(e.date, k === 'report' ? null : e.time)}${esc(e.text)}${k === 'today' ? '（今天）' : k === 'report' ? ' · 已做，待報告' : ''}</span>`);
   const draws = labSchedule(p, t).map(x => `<span class="${x.when === t ? 'td' : ''}">${w(x.when)}${esc(x.t)}${x.when === t ? '（今天抽）' : ''}${x.next ? ` · 下次 ${wdate(x.next)}` : ''}</span>`);
   const board = (p.board || []).filter(x => x.t).sort((a, b) => b.at.localeCompare(a.at)).map(x => `<span class="w">${md((x.ex && x.exDate) || x.at.slice(0, 10))}</span>${x.ex ? `<b>${esc(x.ex)}</b>：` : ''}${esc(x.t)}`);
-  return `<div class="rpt">${esc(head.t)}</div>${vit.length ? `<div class="rpv">${esc(vit.map(x => x.t).join(' · '))}</div>` : ''}
+  return `<div class="rpt">${esc(head.t)}${mbd ? ` <span class="rmbd">${esc(mbd)}</span>` : ''}</div>${vit.length ? `<div class="rpv">${esc(vit.map(x => x.t).join(' · '))}</div>` : ''}
     ${reportIO(p, t, o)}${reportLabs(p, t)}${rrow('檢查', lines(exams))}${rrow('抽血', lines(draws))}${rrow('留言', lines(board))}`;
 }
 // one labelled row of the 報告 card: a narrow label on the left, the content in one line where it fits
@@ -1584,7 +1585,7 @@ function examAddSheet(p){
         const text = nm.value.trim(), tv = el.querySelector('[data-time]').value.trim(), tm = tv ? normTime(tv) : null;
         if(!text){ el.querySelector('[data-err]').textContent = '請選或輸入檢查名稱'; return; }
         if(tv && !tm){ el.querySelector('[data-err]').textContent = '時間請輸入 4 位數字，例如 0800 或 1430'; return; }
-        close(); act(`已加入 ${text}${di.value ? ' ' + md(di.value) : ''}${tm ? ' ' + tm : ''}`, () => { (p.status.exams = p.status.exams || []).push({id:uid(), text, date:di.value || null, time:di.value ? tm : null, src:'his'}); });
+        close(); act(`已加入 ${text}${di.value ? ' ' + md(di.value) : ''}${tm ? ' ' + tm : ''}`, () => { p.status.exams = p.status.exams || []; for(const x of splitExams(text)) p.status.exams.push({id:uid(), text:x, date:di.value || null, time:di.value ? tm : null, src:'his'}); });
       };
     });
 }
