@@ -242,9 +242,11 @@ table.io .sub{display:block;font-size:11px;color:var(--muted);font-family:-apple
 .pochk,.posum{border:1px solid var(--line);background:none;border-radius:8px;padding:4px 8px;font-size:13px;cursor:pointer}
 .pochk.done{color:var(--green);border-color:var(--green)}
 .sheet.os{height:92vh}
-.ostabs{display:flex;background:var(--bg);border-radius:10px;padding:3px;margin:0 0 10px}
-.ostabs button{flex:1;border:0;background:none;padding:8px;border-radius:8px;font-size:15px;font-weight:600;color:var(--muted)}
-.ostabs button.on{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+[data-ostitle] small{font-size:14px;font-weight:400;color:var(--muted);margin-left:6px}
+.oslink{border:1px solid var(--line);background:none;border-radius:8px;padding:4px 10px;font-size:14px;color:var(--accent);margin-right:6px}
+.obmed{margin-left:8px;border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:13px;color:var(--accent);font-weight:400}
+.rabx{cursor:pointer}
+details.pend{margin:16px 2px 30px}
 .sheet.os #orders{border:0;box-shadow:none;padding:0;margin:0}
 .sheet.os #orders>h2{display:none}
 .sheet.os #orders>form{margin-bottom:10px}
@@ -911,7 +913,7 @@ function viewTodo(){
   else html += `<div class="sech">今天的 order <span>依床號${!n && !nf ? ' · 全部開好了 ✓' : ''}</span></div>`;
   for(const p of all){
     const r = byMrn.get(p.mrn), list = r ? r.list : [], items = r ? r.items : [];
-    const head = `<button class="obh" data-go="${p.mrn}"><b>${esc(bedShort(p.bed) || '—')}</b><span>${esc(p.name || '#' + p.mrn)}</span><span class="sp"></span>${list.length ? '' : '<span class="nil">今天沒有 order</span>'}<span class="ar">›</span></button>`;
+    const head = `<button class="obh" data-go="${p.mrn}"><b>${esc(bedShort(p.bed) || '—')}</b><span>${esc(p.name || '#' + p.mrn)}</span><span class="sp"></span>${list.length ? '' : '<span class="nil">今天沒有 order</span>'}${(p.meds || []).length ? `<span class="obmed" role="button" data-obmed="${p.mrn}">用藥</span>` : ''}<span class="ar">›</span></button>`;
     html += list.length ? `<div class="ob ${items.length ? '' : 'alldone'}">${head}${list.map(x => todoLine(p, x, 'data-otodo')).join('')}</div>` : `<div class="ob none">${head}</div>`;
   }
   $('#app').innerHTML = html + '</div>';
@@ -948,13 +950,13 @@ function orderSheet(p, tab){
   focusMrn = p.mrn; osMrn = p.mrn; osTab = tab || 'order';
   if(orderUI.mrn !== p.mrn) orderUI = {mrn:p.mrn, cat:null};
   const y0 = window.scrollY, t = today();
-  sheet(`<h3>${esc(bedShort(p.bed) || '')} ${esc(p.name || '')}<span class="sp"></span><button class="ib" data-close>完成</button></h3>
-    <div class="ostabs"><button data-ostab="order">Order</button><button data-ostab="med">用藥</button></div><div data-osw></div>`, (el, close) => {
+  sheet(`<h3><span data-ostitle></span><span class="sp"></span><button class="oslink" data-osswap></button><button class="ib" data-close>完成</button></h3><div data-osw></div>`, (el, close) => {
     el.classList.add('os');
     const box = el.querySelector('[data-osw]');
     osRedraw = () => {
       const inp = box.querySelector('[data-form="todo"] input'), typed = inp ? inp.value : '';
-      el.querySelectorAll('[data-ostab]').forEach(b => b.classList.toggle('on', b.dataset.ostab === osTab));
+      el.querySelector('[data-ostitle]').innerHTML = `${osTab === 'med' ? '用藥' : 'Order'} <small>${esc(bedShort(p.bed) || '')} ${esc(p.name || '')}</small>`;
+      el.querySelector('[data-osswap]').textContent = osTab === 'med' ? 'Order ›' : '用藥 ›';
       box.innerHTML = osTab === 'med' ? medsTab(p) : CARD_RENDER.orders(p, t);
       const card = box.querySelector('#orders'), qf = box.querySelector('[data-form="todo"]'), qp = box.querySelector('[data-qpv]');
       if(card && qf){ if(qp) card.prepend(qp); card.prepend(qf); }   // quick line first, then the categories
@@ -963,7 +965,7 @@ function orderSheet(p, tab){
     };
     osRedraw();
     el.addEventListener('click', e => {
-      const tb = e.target.closest('[data-ostab]'); if(tb){ osTab = tb.dataset.ostab; osRedraw(); return; }
+      if(e.target.closest('[data-osswap]')){ osTab = osTab === 'med' ? 'order' : 'med'; osRedraw(); box.parentElement.scrollTop = 0; return; }
       if(e.target.closest('[data-close]')) return;
       detailClick(e, p);
     });
@@ -1044,10 +1046,11 @@ function viewReport(){
       ${mbd ? `<div class="rpo rmbd">${rrow('出院', `<div>${mbdTodo ? (mbdTodo.done ? '<span class="ck">✓</span> ' : '□ ') : ''}${esc(mbd)}</div>`)}</div>` : ''}</div>`;
   }
   if(!list.length) html += '<div class="empty-state">今天沒有住院中的病人</div>';
-  $('#app').innerHTML = html + '<div class="small faint" style="text-align:center;line-height:1.6">□ 還沒在 HIS 開 · ✓ 已在 HIS 開好 · 追＝今天要追的結果<br>點病人（或長按）打開 Order／用藥 視窗，記下 VS 床邊說的；› 病人資料</div></div>';
+  $('#app').innerHTML = html + '<div class="small faint" style="text-align:center;line-height:1.6">□ 還沒在 HIS 開 · ✓ 已在 HIS 開好 · 追＝今天要追的結果<br>點病人（或長按）打開 Order、點抗生素打開用藥；› 病人資料</div></div>';
   $('#app').onchange = e => { const k = e.target.dataset.olopt; if(!k) return; o[k] = e.target.checked; save(); render(); };
   $('#app').onclick = e => {
     const c = e.target.closest('[data-rpo]');
+    if(c && e.target.closest('.rabx')){ orderSheet(S.patients[c.dataset.rpo], 'med'); return; }
     if(c && !e.target.closest('[data-go]')){ orderSheet(S.patients[c.dataset.rpo]); return; }
     const b = e.target.closest('[data-rfl]'); if(!b) return;
     const h = document.getElementById('fl-' + b.dataset.rfl), bar = document.querySelector('.rfl');
@@ -1355,9 +1358,9 @@ function viewDetail(mrn){
   </div><div class="wrap">`;
   if(roundUI.back === p.mrn) html += `<button class="rback" data-rback>‹ 回晨間查房</button>`;
   const hd = p.adm ? dayDiff(p.adm, d) + 1 : '';
-  html += `<div class="card pinfo"><div class="idline">#${esc(p.mrn.startsWith('tmp-') ? '無病歷號' : p.mrn)}${has(p.age) ? ` · ${esc(p.age)}` : ''}${p.adm ? ` · 入院 ${md(p.adm)}（HD${hd}）` : ''}${p.opDate ? ` · ${podLabel(p.opDate, d) || ''}` : ''}</div><div data-pinfo></div></div>`;
+  html += `<div class="card pinfo"><div class="idline">${[esc(bedShort(p.bed) || ''), esc(p.name || ''), has(p.age) ? esc(String(p.age) + (p.sex || '')) : esc(p.sex || ''), p.adm ? `HD${hd}` : '', p.opDate ? podLabel(p.opDate, d) || '' : '', p.attending ? esc(p.attending) : '', '#' + esc(p.mrn.startsWith('tmp-') ? '無病歷號' : p.mrn)].filter(Boolean).join(' · ')}</div><div data-pinfo></div></div>`;
   html += `<section id="c-board">${CARD_RENDER.board(p, d)}</section>`;
-  html += `<div class="row2"><button class="btn sec sm" data-act="rmlist">從 ${md(d)} 起移出清單（出院）</button></div><div class="dangerzone"><button data-act="purge">永久刪除這位病人的所有資料</button></div></div>`;
+  html += `<details class="more pend"><summary>出院／刪除</summary><div class="row2"><button class="btn sec sm" data-act="rmlist">從 ${md(d)} 起移出清單（出院）</button></div><div class="dangerzone"><button data-act="purge">永久刪除這位病人的所有資料</button></div></details></div>`;
   $('#app').innerHTML = html;
   editPatient(p, $('#app [data-pinfo]'));
   $('#app').onclick = e => { const o = e.target.closest('[data-osopen]'); if(o) return orderSheet(p, o.dataset.osopen); detailClick(e, p); };
@@ -2091,30 +2094,34 @@ function editPatient(p, inline){
   const base = selDate;
   const lines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
   const head = `<h3>${isNew ? '新增病人' : '編輯'}<span class="sp"></span><button class="ib" data-close>取消</button><button class="ib hsave" data-hsave>儲存</button></h3>${isNew ? '' : ptBar(p)}`;
-  const body = `<form data-f>
-      ${isNew ? `<label class="f">貼上重點，按「整理」自動分類</label>
+  const F = {
+    raw: `<label class="f">貼上重點，按「整理」自動分類</label>
       <textarea class="t" rows="3" data-raw placeholder="Robotic Lt' partial Nx POD 2&#10;70F, Hx: DM, CAD s/p PCI on aspirin"></textarea>
       <div class="row2" style="margin-top:6px"><button type="button" class="btn sec sm" data-org>整理</button></div>
-      <div class="small muted" data-status style="margin-top:4px"></div>` : ''}
-      <label class="f">診斷（第一項＝主診斷，其餘是 Underlying；按住 ≡ 拖曳排序）</label>
-      <div data-dxed></div>
-      <label class="f">清單顯示（簡短，跟著主診斷的第一行，可以再縮短）</label><input class="t" name="short" value="${esc(v.short)}" placeholder="Lt RAPN、Lt APN urosepsis Abx、Bladder UC · GC C3D1">
-      <div class="hint" data-shorthint></div>
-      <label class="f">手術日：可輸入 POD1、11/5、今天、昨天</label><input class="t" name="op" value="${esc(v.opDate ? md(v.opDate) : '')}" autocomplete="off">
-      <div class="hint" data-ophint></div>
-      <div class="grid2"><div><label class="f">床號</label><input class="t" name="bed" value="${esc(v.bed)}" placeholder="3F21A"></div><div><label class="f">姓名</label><input class="t" name="name" value="${esc(v.name)}"></div></div>
-      ${isNew ? `<div class="grid2">
+      <div class="small muted" data-status style="margin-top:4px"></div>`,
+    dx: inline ? `<label class="f">主診斷 · Underlying／Past history <span class="faint">（按住 ≡ 拖曳排序）</span></label><div data-dxed></div>`
+      : `<label class="f">診斷（第一項＝主診斷，其餘是 Underlying；按住 ≡ 拖曳排序）</label><div data-dxed></div>`,
+    short: `<label class="f">清單顯示${inline ? '' : '（簡短，跟著主診斷的第一行，可以再縮短）'}</label><input class="t" name="short" value="${esc(v.short)}" placeholder="Lt RAPN、Lt APN urosepsis Abx、Bladder UC · GC C3D1">
+      <div class="hint" data-shorthint></div>`,
+    op: `<label class="f">手術日${inline ? '' : '：可輸入 POD1、11/5、今天、昨天'}</label><input class="t" name="op" value="${esc(v.opDate ? md(v.opDate) : '')}" placeholder="POD1、11/5、今天、昨天" autocomplete="off">
+      <div class="hint" data-ophint></div>`,
+    bed: `<div class="grid2"><div><label class="f">床號</label><input class="t" name="bed" value="${esc(v.bed)}" placeholder="3F21A"></div><div><label class="f">姓名</label><input class="t" name="name" value="${esc(v.name)}"></div></div>`,
+    newIds: isNew ? `<div class="grid2">
         <div><label class="f">病歷號</label><input class="t" name="mrn" inputmode="numeric"></div>
-        <div><label class="f">${base > today() ? '預計入院日' : '加入清單日期'}</label><input class="t" type="date" name="start" value="${base}"></div></div>` : ''}
-      <label class="f">主治</label><input class="t" name="attending" list="attl" value="${esc(v.attending || S.settings.filter || '')}"><datalist id="attl">${S.attendings.map(a => `<option value="${esc(a)}">`).join('')}</datalist>
-      <label class="f">備註</label><textarea class="t" name="note" rows="2">${esc(v.note)}</textarea>
+        <div><label class="f">${base > today() ? '預計入院日' : '加入清單日期'}</label><input class="t" type="date" name="start" value="${base}"></div></div>` : '',
+    att: `<label class="f">主治</label><input class="t" name="attending" list="attl" value="${esc(v.attending || S.settings.filter || '')}"><datalist id="attl">${S.attendings.map(a => `<option value="${esc(a)}">`).join('')}</datalist>`,
+    note: `<label class="f">備註</label><textarea class="t" name="note" rows="2">${esc(v.note)}</textarea>`,
+    pre: `<label class="f">術前評估</label><input class="t" name="preEval" value="${esc(v.preEval)}">`,
+    anti: `<label class="f">抗凝／抗血小板停藥天數 <span class="faint">（例如 Aspirin 7；空白＝常見天數）</span></label><input class="t" name="anti" value="${esc((v.anti||[]).map(a => a.drug + (a.holdDays ? ' ' + a.holdDays : '')).join(', '))}">`,
+  };
+  const body = inline
+    ? `<form data-f>${F.dx}${F.short}${F.op}${F.anti}${F.note}
+      <details class="more"><summary>更多：床號、姓名、主治、術前評估、貼上重點整理</summary>${F.bed}${F.att}${F.pre}${F.raw}</details>
+    </form>`
+    : `<form data-f>
+      ${isNew ? F.raw : ''}${F.dx}${F.short}${F.op}${F.bed}${F.newIds}${F.att}${F.note}
       <details class="more" ${v.preEval || (v.anti || []).length ? 'open' : ''}><summary>更多：術前評估、抗凝停藥天數${isNew ? '' : '、貼上重點整理'}</summary>
-      ${isNew ? '' : `<label class="f">貼上重點，按「整理」自動分類</label>
-      <textarea class="t" rows="3" data-raw placeholder="Robotic Lt' partial Nx POD 2&#10;70F, Hx: DM, CAD s/p PCI on aspirin"></textarea>
-      <div class="row2" style="margin-top:6px"><button type="button" class="btn sec sm" data-org>整理</button></div>
-      <div class="small muted" data-status style="margin-top:4px"></div>`}
-      <label class="f">術前評估</label><input class="t" name="preEval" value="${esc(v.preEval)}">
-      <label class="f">抗凝／抗血小板停藥天數（例如 Aspirin 7；空白＝用常見天數）</label><input class="t" name="anti" value="${esc((v.anti||[]).map(a => a.drug + (a.holdDays ? ' ' + a.holdDays : '')).join(', '))}">
+      ${isNew ? '' : F.raw}${F.pre}${F.anti}
       </details>
       <div class="row2"><button class="btn">儲存</button></div>
     </form>`;
@@ -3158,6 +3165,7 @@ document.addEventListener('click', e => {
   if(e.target.closest('[data-calt]')){ S.settings.calOpen = !S.settings.calOpen; save(); render(); return; }
   if(e.target.closest('[data-legend]')) return legendSheet();
   if(e.target.closest('[data-more]')) return moreSheet();
+  const om = e.target.closest('[data-obmed]'); if(om) return orderSheet(S.patients[om.dataset.obmed], 'med');
   const go = e.target.closest('[data-go]');
   if(go && go.classList.contains('obh')) return orderSheet(S.patients[go.dataset.go]);   // Order tab: a bed opens its Order window
   if(go){
