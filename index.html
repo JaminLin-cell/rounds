@@ -930,6 +930,26 @@ function viewTodo(){
 function quickPreview(q){
   return q.length ? '<em>會記成</em>' + q.map(o => `<span class="${o.kind === 'text' ? 'tx' : ''}">${esc(o.show)}${o.kind === 'text' ? '' : o.kind === 'lab' ? (o.lab === 'stat' ? '（今天追）' : '（明早抽）') : ''}</span>`).join('') : '';
 }
+// 寫結果 / 已回覆 / 修改留言: each saves into the patient's 留言板
+function boardEditSheet(p, x){
+  sheet(`<h3>${x.ex ? `檢查結果：${esc(x.ex)}` : '修改留言'}<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}<textarea class="t" rows="${x.ex ? 3 : 6}" data-bt placeholder="${x.ex ? '例如：No lesion、Nil、R/O metastasis' : ''}">${esc(x.t)}</textarea><div class="row2"><button class="btn" data-ok>儲存</button></div>`, (el, close) => {
+    const ta = el.querySelector('[data-bt]'); if(x.ex) ta.focus();
+    el.querySelector('[data-ok]').onclick = () => { const t = ta.value.trim(); close(); if((t || x.ex) && t !== x.t) act(x.ex ? `${x.ex} 結果已記到留言板` : '已修改留言', () => { x.t = t; if(!x.ex) x.edited = true; if(!p.board.includes(x)) p.board.push(x); }, {toast:!!x.ex}); };
+  });
+}
+function consultReplySheet(p, f){
+  sheet(`<h3>${esc(f.t)} 已回覆<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}
+    <textarea class="t" rows="3" data-bt placeholder="建議（可空白），例如：改 Tazocin、追 B/C"></textarea><div class="row2"><button class="btn" data-ok>已回覆</button></div>`, (el, close) => {
+    const ta = el.querySelector('[data-bt]'); ta.focus();
+    el.querySelector('[data-ok]').onclick = () => { const t = ta.value.trim(); close();
+      act(`${bedShort(p.bed)}：${f.t} 已回覆`, () => { f.done = true; f.doneOn = today(); if(t){ p.board = p.board || []; p.board.push({id:uid(), at:new Date().toISOString(), t:`${f.t}：${t}`}); } }); };
+  });
+}
+function examResultSheet(p, f){
+  const ex = f.ex || f.t, x = (p.board || []).find(b => b.ex && (b.ex === ex || b.ex.startsWith(ex) || ex.startsWith(b.ex)));
+  p.board = p.board || [];
+  boardEditSheet(p, x || {id:uid(), ex, exDate:f.due || today(), t:'', at:new Date().toISOString()});
+}
 // Order／用藥 window, over 晨間查房, 報告 or Order: the patient page's Order card (quick line, categories opening in place,
 // today's orders) and the medication list, each on its own tab so nothing needs scrolling to reach
 let osMrn = null, osTab = 'order', osRedraw = null;
