@@ -246,6 +246,7 @@ table.io .sub{display:block;font-size:11px;color:var(--muted);font-family:-apple
 .oslink{border:1px solid var(--line);background:none;border-radius:8px;padding:4px 10px;font-size:14px;color:var(--accent);margin-right:6px}
 .obmed{margin-left:8px;border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:13px;color:var(--accent);font-weight:400}
 .rabx{cursor:pointer}
+.exed{cursor:pointer}.exed .pen{color:var(--accent);font-size:.85em}
 details.pend{margin:16px 2px 30px}
 .sheet.os #orders{border:0;box-shadow:none;padding:0;margin:0}
 .sheet.os #orders>h2{display:none}
@@ -897,6 +898,8 @@ function followLine(p, f, withBed){
     : f.kind === 'consult' ? `<button class="fb lab" data-fcon="${p.mrn}|${f.id}">已回覆</button>`
     : f.examId ? `<button class="fb lab" data-exres="${p.mrn}|${f.examId}">寫結果</button><button class="fb" data-fok="${p.mrn}|${f.id}">已追</button>`
     : `<button class="fb lab" data-fexam="${p.mrn}|${f.id}">寫結果</button><button class="fb" data-fok="${p.mrn}|${f.id}">已追</button>`;
+  const ex = f.examId && ((p.status || {}).exams || []).find(y => y.id === f.examId);
+  if(ex) return `<div class="fu"><span class="fw">Image</span><span class="ft exed" data-exdate2="${p.mrn}|${ex.id}">${withBed ? `<b>${esc(bedShort(p.bed))}</b> ` : ''}${esc(ex.text)} <span class="small faint">${wdate(ex.date, ex.time)}</span> <span class="pen">✎</span></span>${btn}</div>`;
   return `<div class="fu"><span class="fw ${tag === 'STAT' ? 'stat' : ''}">${tag}</span><span class="ft">${withBed ? `<b>${esc(bedShort(p.bed))}</b> ` : ''}${esc(f.t)}${f.kind === 'consult' ? ' 待回覆' : ''}${f.due < today() ? ` <span class="small faint">${md(f.due)}</span>` : ''}</span>${btn}</div>`;
 }
 function viewTodo(){
@@ -1007,7 +1010,7 @@ function reportCase(p, t, o){
   const w = (d, tm) => `<span class="w">${wdate(d, tm)}</span>`;
   const lines = xs => xs.map(x => `<div>${x}</div>`).join('');
   const exams = visibleExams(p, t).map(e => [e, examState(p, e, t).k]).filter(([, k]) => !['done','seen'].includes(k)).map(([e, k]) =>
-    k === 'wait' ? `<span class="w">待排</span>${esc(e.text)}` : `<span class="${k === 'today' ? 'td' : ''}">${w(e.date, k === 'report' ? null : e.time)}${esc(e.text)}${k === 'today' ? '（今天）' : k === 'report' ? ' · 已做，待報告' : ''}</span>`);
+    `<span class="exed ${k === 'today' ? 'td' : ''}" data-exdate2="${p.mrn}|${e.id}">${k === 'wait' ? `<span class="w">待排</span>${esc(e.text)}` : `${w(e.date, k === 'report' ? null : e.time)}${esc(e.text)}${k === 'today' ? '（今天）' : k === 'report' ? ' · 已做，待報告' : ''}`} <span class="pen">✎</span></span>`);
   const draws = labSchedule(p, t).map(x => `<span class="${x.when === t ? 'td' : ''}">${w(x.when)}${esc(x.t)}${x.when === t ? '（今天抽）' : ''}${x.next ? ` · 下次 ${wdate(x.next)}` : ''}</span>`);
   const board = (p.board || []).filter(x => x.t).sort((a, b) => b.at.localeCompare(a.at)).map(x => `<span class="w">${md((x.ex && x.exDate) || x.at.slice(0, 10))}</span>${x.ex ? `<b>${esc(x.ex)}</b>：` : ''}${esc(x.t)}`);
   return `<div class="rpt">${esc(head.t)}</div>${vit.length ? `<div class="rpv">${esc(vit.map(x => x.t).join(' · '))}</div>` : ''}
@@ -1070,6 +1073,7 @@ function viewReport(){
   $('#app').onchange = e => { const k = e.target.dataset.olopt; if(!k) return; o[k] = e.target.checked; save(); render(); };
   $('#app').onclick = e => {
     const c = e.target.closest('[data-rpo]');
+    if(e.target.closest('[data-exdate2]')) return;   // the exam line changes its time (global handler)
     if(c && e.target.closest('.rabx')){ orderSheet(S.patients[c.dataset.rpo], 'med'); return; }
     if(c && !e.target.closest('[data-go]')){ orderSheet(S.patients[c.dataset.rpo]); return; }
     const b = e.target.closest('[data-rfl]'); if(!b) return;
@@ -1142,7 +1146,7 @@ function viewRound(keep){
       ${(() => { if(!p.opDate || t < p.opDate || isPending(p)) return ''; const po = postopOf(p);
         return `<div class="kxe"><span class="l">術後</span><div class="exl po">${POSTOP.map(([k, l]) => `<button class="pochk ${po[k] ? 'done' : ''}" data-rpo2="${k}">${po[k] ? '☑' : '☐'} ${l}${po[k] ? ' POD' + dayDiff(p.opDate, po[k]) : ''}</button>`).join('')}<button class="pochk ${p.pathDone === p.opDate ? 'done' : ''}" data-rpo2="path">${p.pathDone === p.opDate ? '☑' : '☐'} 病理已出</button></div></div>`; })()}
       <div class="kxe"><span class="l">Exam</span><div class="exl">${exams.map(e => { const x = examLine(p, e, t);
-        return `<div class="exr ${x.cls}"><span>${esc(x.t)}</span>${x.act === 'date' ? `<button data-exdate="${e.id}">${e.date ? '改' : '填日期'}</button>` : x.act === 'res' ? `<button class="p" data-exres="${p.mrn}|${e.id}">寫結果</button>` : ''}</div>`; }).join('') || '<div class="exr"><span>—</span></div>'}
+        return `<div class="exr ${x.cls}"><span>${esc(x.t)}</span>${x.act === 'date' ? `<button data-exdate="${e.id}">${e.date ? '改' : '填日期'}</button>` : x.act === 'res' ? `<button data-exdate="${e.id}">改</button><button class="p" data-exres="${p.mrn}|${e.id}">寫結果</button>` : ''}</div>`; }).join('') || '<div class="exr"><span>—</span></div>'}
         <button class="exadd2" data-rkx="exam">＋ 已排的檢查</button></div></div></div>
     <div class="rnav"><button data-rstep="-1" ${roundUI.i ? '' : 'disabled'}>‹ 上一床</button><button class="go" data-rstep="1">${roundUI.i === list.length - 1 ? '完成，看報告 ›' : '下一床 ›'}</button></div>
     <div class="small faint" style="text-align:center;margin-top:8px">數字一輸入就存好。I/O 三班或全天依主治（設定 → 三班報告的主治）。</div></div>`;
@@ -1634,10 +1638,10 @@ function examAddSheet(p){
 }
 function examSheet(p, id){
   const e = p.status.exams.find(x => x.id === id); if(!e) return;
-  const t = today(), days = [0,1,2,3,4,5,6,7].map(i => addDays(t, i));
+  const t = today(), days = [-1,0,1,2,3,4,5,6,7].map(i => addDays(t, i));
   sheet(`<h3>檢查排程<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}
-    <div style="font-weight:600;margin-bottom:8px">${esc(e.text)}</div>
-    <div class="chips">${days.map((x, i) => `<button type="button" data-d="${x}" class="${e.date === x ? 'on' : ''}">${i === 0 ? '今天' : i === 1 ? '明天' : md(x)}（${wd(x)}）</button>`).join('')}</div>
+    <div style="font-weight:600;margin-bottom:8px">${esc(e.text)}${e.date ? ` <span class="small muted" style="font-weight:400">原本 ${wdate(e.date, e.time)}</span>` : ''}</div>
+    <div class="chips">${days.map((x, i) => `<button type="button" data-d="${x}" class="${e.date === x ? 'on' : ''}">${x === t ? '今天' : x === addDays(t, 1) ? '明天' : x === addDays(t, -1) ? '昨天' : md(x)}（${wd(x)}）</button>`).join('')}</div>
     <div class="grid2" style="margin-top:8px"><div><label class="f">日期</label><input class="t" type="date" data-date value="${e.date || ''}"></div>
       <div><label class="f">時間（例如 0800）</label><input class="t" data-time inputmode="numeric" maxlength="5" placeholder="0800" value="${esc((e.time || '').replace(':', ''))}"></div></div>
     <div class="small muted" data-err style="margin-top:6px"></div>
@@ -1650,7 +1654,7 @@ function examSheet(p, id){
         const tv = el.querySelector('[data-time]').value.trim(), tm = tv ? normTime(tv) : null;
         if(tv && !tm){ el.querySelector('[data-err]').textContent = '時間請輸入 4 位數字，例如 0800 或 1430'; return; }
         if(!di.value){ el.querySelector('[data-err]').textContent = '請選日期'; return; }
-        close(); act(`已排 ${e.text} ${md(di.value)}${tm ? ' ' + tm : ''}`, () => { e.date = di.value; e.time = tm; });
+        close(); const was = e.date; act(`${was ? '改' : '已排'} ${e.text} ${md(di.value)}${tm ? ' ' + tm : ''}`, () => { e.date = di.value; e.time = tm; if(di.value >= t) e.seen = null; });
       };
     });
 }
@@ -3208,6 +3212,8 @@ document.addEventListener('click', e => {
   const f = e.target.closest('[data-filter]'); if(f){ S.settings.filter = f.dataset.filter; save(); render(); return; }
   const due = e.target.closest('[data-due]');
   if(due){ const p = curPatient(); const x = p && p.todos.find(x => x.id === due.dataset.due); if(x) pickDate('提醒日期', x.due || addDays(today(),1), d => { x.due = d; save(); render(); }); return; }
+  const xd = e.target.closest('[data-exdate2]');
+  if(xd){ const [mrn, id] = xd.dataset.exdate2.split('|'), p = S.patients[mrn]; if(p) examSheet(p, id); return; }
   const xr = e.target.closest('[data-exres]');
   if(xr){ const [mrn, id] = xr.dataset.exres.split('|'), p = S.patients[mrn], ex = p && ((p.status || {}).exams || []).find(y => y.id === id);
     if(ex) examResultSheet(p, {ex:ex.text, due:ex.date}); return; }
