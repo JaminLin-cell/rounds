@@ -246,9 +246,10 @@ table.io .sub{display:block;font-size:11px;color:var(--muted);font-family:-apple
 .oslink{border:1px solid var(--line);background:none;border-radius:8px;padding:4px 10px;font-size:14px;color:var(--accent);margin-right:6px}
 .obmed{margin-left:8px;border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:13px;color:var(--accent);font-weight:400}
 .rabx{cursor:pointer}
+.mstale{color:var(--amber);font-weight:600}
 .rtodo{background:#fff3dc;color:#8a5a00;border-radius:8px;padding:6px 10px;font-size:14px;margin:6px 0 0}
 @media (prefers-color-scheme:dark){.rtodo{background:#3a2c10;color:#f3c36b}}
-.rbeds button{position:relative}.rbeds .badge{position:absolute;top:-6px;right:-6px}
+.rbeds button{position:relative;padding:9px 10px !important}.rbeds .badge{position:static;display:inline-block;margin-left:5px;vertical-align:1px}
 .rlab2{font-size:15px;line-height:1.6;margin:4px 0}.rcx{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:4px}.rcx .w{color:var(--muted);font-size:13px}.rcx button{border:1px solid var(--line);background:none;border-radius:8px;padding:3px 8px;color:var(--accent);font-size:13px}
 .rpb{display:flex;gap:8px;margin-top:8px}.rpb button{flex:1;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px;font-size:14px;color:var(--accent)}
 .rpb button.on{background:var(--bg)}
@@ -974,7 +975,8 @@ function medsTab(p){
   const dayOf = n => { const a = abx.find(x => x.k === abxKey(n)) || abx.find(x => n.toLowerCase().includes(x.name.toLowerCase())); return a ? ` D${dayDiff(a.start, t) + 1}` : ''; };
   const note = [diff.added.length ? `新增 ${diff.added.length}` : '', diff.changed.length ? `改 ${diff.changed.length}` : '', diff.stopped.length ? `停 ${diff.stopped.length}` : ''].filter(Boolean).join(' · ');
   const list = [...p.meds].sort((a, b) => (isAbx(b.n) ? 1 : 0) - (isAbx(a.n) ? 1 : 0));
-  return `<div class="small muted" style="margin:0 0 4px">${p.meds.length} 項${p.medsDate ? ` · ${md(p.medsDate)} 匯入` : ''}${note ? ` · ${note}` : ''}</div><ul class="meds">` + list.map(m => { const k = m.n.toLowerCase();
+  const stale = p.medsDate && p.medsDate < t;   // today's TeamPro not imported yet: say so, so yesterday's list is not read as today's
+  return `<div class="small ${stale ? 'mstale' : 'muted'}" style="margin:0 0 4px">${p.meds.length} 項${p.medsDate ? ` · ${stale ? `⚠ ${md(p.medsDate)} 的資料，今天還沒匯入` : `${md(p.medsDate)} 匯入`}` : ''}${note ? ` · ${note}` : ''}</div><ul class="meds">` + list.map(m => { const k = m.n.toLowerCase();
     const cls = diff.added.includes(k) ? 'add' : diff.changed.includes(k) ? 'chg' : '';
     return `<li class="${cls} ${isAbx(m.n) ? 'abx' : ''}"><span class="mn">${esc(m.n)}${isAbx(m.n) ? `<b class="abxd">${dayOf(m.n)}</b>` : ''}${m.own ? '<span class="own">自備</span>' : ''}</span><span class="mf">${esc(m.d)} ${esc(m.f)}</span></li>`; }).join('')
     + diff.stopped.map(m => `<li class="stop"><span class="mn">${esc(m.n)}</span><span class="mf">${esc(m.d)} ${esc(m.f)}</span></li>`).join('') + '</ul>';
@@ -1911,7 +1913,8 @@ function orderPanel(p, d){
     case 'lab': {
       const sel = u.labSets || [];
       const items = [...new Set(sel.flatMap(k => ((LAB_SETS.find(s => s[0] === k) || [])[1] || '').split(/,\s*/)))].filter(Boolean);
-      const dates = [['Stat', today()], ['CM', addDays(today(), 1)], ...[1,2,3,4,5,6,7].map(w => [`W${w}`, nextWeekday(today(), w)])];
+      // Stat (today), CM (tomorrow), then the coming week in date order; tomorrow is not offered twice
+      const dates = [['Stat', today()], ['CM', addDays(today(), 1)], ...[1,2,3,4,5,6,7].map(w => [`W${w}`, nextWeekday(today(), w)]).filter(([, x]) => x !== addDays(today(), 1)).sort((a, b) => a[1].localeCompare(b[1]))];
       return `<div class="lbl">項目（可複選）</div>
         <div class="chips">${LAB_SETS.map(([k]) => b(`data-labset="${k}"`, k, sel.includes(k) ? 'on' : '')).join('')}</div>
         ${items.length ? `<div class="lbl">${esc(items.join(', '))}</div>` : ''}
@@ -1977,10 +1980,10 @@ function placeQuick(p, text){
     for(const o of q){
       if(o.kind === 'text'){ addTodo(p, o.data.text, {d:t}); continue; }
       let data = o.data, due = null;
-      if(o.kind === 'lab'){ due = o.lab === 'stat' ? t : addDays(t, 1); data = {...data, due}; }
+      if(o.kind === 'lab'){ due = o.lab === 'stat' ? t : o.lab === 'rep' ? nextRep(o.data.rep, t) : addDays(t, 1); data = {...data, due}; }
       if(o.kind === 'exam' && o.due === 'today'){ data = {...data, date:t}; due = t; }
       const txt = applyOrder(p, o.kind, data, t);
-      addTodo(p, txt, {d:t, kind:o.kind, due});
+      addTodo(p, txt, {d:t, kind:o.kind, due, rep:(o.kind === 'lab' && o.data.rep) || null});
     }
   }, {toast:false});
   toast(`已記下 ${q.length} 項`, {label:'復原', fn:() => undoAt(0)});

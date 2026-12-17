@@ -1189,6 +1189,11 @@ const QO_LABS = /\b(CBC(?:\/DC)?|DC|CRP|BCS|BUN|Crea|Cr|Na|K|lytes?|electrolytes
 // A line becomes a structured order only when every word in it is understood; anything else
 // (「Pending B/C」「追 CT 結果」「full work up」) is kept exactly as typed.
 const QO_FILL = /\bx\s*\d\b|\b(on|CM|STAT|AM|today|tomorrow|f\/u|recheck|check|try|start|advance|diet|to|and|then|please)\b|急|今天|明天|明早|今晚|抽血|抽|照|再|改|進|吃|開|，|。|\+|&|\/|·|→/gi;
+// Lab frequency written in the quick line: QD, QOD, Q1.4 / QW1.4 / Q14, Q2.5, Q3.6, Q1.3.5, 每天, 隔天
+const QO_FREQ = /\bQ\s*W?\s*(?:1\.?3\.?5|1\.?4|2\.?5|3\.?6)\b|\bQOD\b|\bQD\b|每天|隔天/i;
+const freqKey = x => { const v = x.toUpperCase().replace(/[\sW.]/g, ''); return /QOD|隔天/.test(v) ? 'QOD' : /QD|每天/.test(v) ? 'QD' : {Q135:'Q1.3.5', Q14:'Q1.4', Q25:'Q2.5', Q36:'Q3.6'}[v] || null; };
+const LAB_CANON = ['CBC/DC','CBC','DC','CRP','BCS','BUN','Crea','Na','K','LFT','AST','ALT','Bil','PT','INR','aPTT','ABG','Lactate','Alb','Mg','Ca','P','B/C','U/C','PCT','Troponin','Amylase','Lipase'];
+const labCanon = x => /^cr$/i.test(x) ? 'Crea' : /^lytes?$|^electrolytes?$/i.test(x) ? 'Na/K' : LAB_CANON.find(c => c.toLowerCase() === x.toLowerCase()) || x;
 const qoLeft = (s, ...res) => { let r = s; for(const re of res) r = r.replace(re, ' '); return r.replace(QO_FILL, ' ').replace(/[\s:：()（）.-]+/g, ''); };
 function parseQuickOrders(text, p){
   const st = (p && p.status) || {};
@@ -1200,8 +1205,8 @@ function parseQuickOrders(text, p){
       const v = DIETS.find(x => x.toLowerCase().startsWith(m[1].toLowerCase())) || m[1];
       return {kind:'diet', data:{v}, show:`Diet → ${v}`};
     }
-    if((m = s.match(/(?:remove|拔(?:除)?)\s*([A-Za-z][\w\-()]*)/i)) || (m = s.match(/([A-Za-z][\w\-()]*)\s*(?:remove|拔(?:除)?)/i))){
-      const want = m[1].toLowerCase(), tube = (st.tubes || []).find(t => t.name.toLowerCase().startsWith(want));
+    if((m = s.match(/(?:remove|拔(?:除)?)\s*([A-Za-z][\w\-()]*(?:\s+tube)?)/i)) || (m = s.match(/([A-Za-z][\w\-()]*(?:\s+tube)?)\s*(?:remove|拔(?:除)?)/i))){
+      const want = m[1].toLowerCase(), tube = (st.tubes || []).find(t => s.toLowerCase().includes(t.name.toLowerCase())) || (st.tubes || []).find(t => t.name.toLowerCase().startsWith(want));
       const name = tube ? tube.name : m[1].replace(/^foley$/i, 'Foley');
       return {kind:'tubeOut', data:{name}, show:`Remove ${name}`};
     }
@@ -1211,13 +1216,18 @@ function parseQuickOrders(text, p){
       if(line) return {kind:'ivf', data:{v:ivfEdit(base, {dc:line.type}) || 'DC'}, show:`DC ${line.type}`};
       return {kind:'drugDC', data:{name:what}, show:`DC ${what}`};
     }
-    if((m = s.match(/^\s*(?:會診|consult)\s*(.+)/i))) return {kind:'consult', data:{dept:m[1].trim()}, show:`Consult ${m[1].trim()}`};
+    if((m = s.match(/^\s*(?:會診|consult)\s*(.+)/i)) || (m = s.match(/^\s*(.+?)\s*(?:會診|consult)\s*$/i))) return {kind:'consult', data:{dept:m[1].trim()}, show:`Consult ${m[1].trim()}`};
     if(/\b(CXR|KUB|x-?ray|chest film)\b|胸片/i.test(s) && !qoLeft(s, /\b(CXR|KUB|x-?ray|chest film)\b|胸片/gi)){
       const text = /KUB/i.test(s) ? 'KUB' : 'CXR';
       return {kind:'exam', data:{text, date:null}, due:'today', show:`${text}（今天）`};
     }
     if((m = s.match(/^\s*(?:f\/u|arrange|安排|排)?\s*\b(CT|MRI|echo|sono|DVU|IVP|RGP|VCUG|bone scan)\b.*/i))) return {kind:'exam', data:{text:m[0].trim(), date:null}, show:m[0].trim()};
-    const labs = s.match(QO_LABS);
+    const fm = s.match(QO_FREQ), freq = fm ? freqKey(fm[0]) : null, sl = fm ? s.replace(QO_FREQ, ' ') : s;
+    const labs = sl.match(QO_LABS);
+    if(labs && freq && !qoLeft(sl, QO_LABS)){   // 「CBC/DC QOD」「BCS QW1.4」: a standing order, the same as the frequency button
+      const set = [...new Set(labs.map(x => labCanon(x)))].join(', ');
+      return {kind:'lab', data:{set, label:freq, rep:LAB_FREQ[freq]}, lab:'rep', show:`${set} ${freq}（${freqText(LAB_FREQ[freq])}）`};
+    }
     if(labs && !qoLeft(s, QO_LABS)){
       const CANON = ['CBC/DC','CBC','DC','CRP','BCS','BUN','Crea','Na','K','LFT','AST','ALT','Bil','PT','INR','aPTT','ABG','Lactate','Alb','Mg','Ca','P','B/C','U/C','PCT','Troponin','Amylase','Lipase'];
       const canon = x => /^cr$/i.test(x) ? 'Crea' : /^lytes?$|^electrolytes?$/i.test(x) ? 'Na/K' : CANON.find(c => c.toLowerCase() === x.toLowerCase()) || x;
