@@ -247,6 +247,7 @@ table.io .sub{display:block;font-size:11px;color:var(--muted);font-family:-apple
 .oslink{border:1px solid var(--line);background:none;border-radius:8px;padding:4px 10px;font-size:14px;color:var(--accent);margin-right:6px}
 .obmed{margin-left:8px;border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:13px;color:var(--accent);font-weight:400}
 .rabx{cursor:pointer}
+.lother{border:0;background:none;color:var(--accent);font-size:14px;padding:6px 0 6px 10px}
 .mstale{color:var(--amber);font-weight:600}
 .rtodo{background:#fff3dc;color:#8a5a00;border-radius:8px;padding:6px 10px;font-size:14px;margin:6px 0 0}
 @media (prefers-color-scheme:dark){.rtodo{background:#3a2c10;color:#f3c36b}}
@@ -1006,6 +1007,8 @@ function orderSheet(p, tab){
     });
   }, () => { osMrn = null; osRedraw = null; render(); window.scrollTo(0, y0); });
 }
+// 設定 → 報告卡顯示 (U/O, Vital 異常, Abx 天數)
+document.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.olopt; if(!k) return; S.settings.oneLine = S.settings.oneLine || {uo:true, vit:true, abx:true}; S.settings.oneLine[k] = e.target.checked; save(); });
 // long-press (½ s, finger still) on a 報告 card or the 晨間查房 head card opens the order window; the click that follows is swallowed
 let lpFired = false;
 function bindLongPress(root, sel, fn){
@@ -1085,7 +1088,7 @@ function viewReport(){
   const t = today(), o = S.settings.oneLine || (S.settings.oneLine = {uo:true, vit:true, abx:true});
   const list = bedOrder();
   let html = `<div class="top"><h1>報告模式</h1><span class="sp"></span><span class="small muted">${list.length} 位</span></div><div class="wrap">
-    <div class="ropt">${[['uo','U/O'],['vit','Vital 異常'],['abx','Abx 天數']].map(([k, l]) => `<label><input type="checkbox" data-olopt="${k}" ${o[k] !== false ? 'checked' : ''}>${l}</label>`).join('')}</div>`;
+`;
   // floors (8F, 8G, 10F…, ICU last): rounds may start on any floor — one tap jumps there
   const floorOf = p => isICU(p) ? 'ICU' : ((bedShort(p.bed) || '').match(/^\d+[A-Z]/i) || ['未分床'])[0].toUpperCase();
   const floors = [...new Set(list.map(floorOf))];
@@ -1105,8 +1108,7 @@ function viewReport(){
       ${rpMeds.has(p.mrn) ? `<div class="rpm" data-rpmed="${p.mrn}">${medsTab(p)}</div>` : ''}</div>`;
   }
   if(!list.length) html += '<div class="empty-state">今天沒有住院中的病人</div>';
-  $('#app').innerHTML = html + '<div class="small faint" style="text-align:center;line-height:1.6">□ 還沒在 HIS 開 · ✓ 已在 HIS 開好 · 追＝今天要追的結果<br>「用藥」在卡片裡展開、「＋ Order」記 VS 說的；長按卡片也能開 Order；› 病人資料</div></div>';
-  $('#app').onchange = e => { const k = e.target.dataset.olopt; if(!k) return; o[k] = e.target.checked; save(); render(); };
+  $('#app').innerHTML = html + '<div class="small faint" style="text-align:center;line-height:1.6">□ 還沒在 HIS 開 · ✓ 已在 HIS 開好 · 追＝今天要追的結果<br>「用藥」在卡片裡展開、「＋ Order」記 VS 說的；› 病人資料</div></div>';
   $('#app').onclick = e => {
     const c = e.target.closest('[data-rpo]');
     // 用藥 opens inside the card (tap again, or on the list, to close); ＋ Order opens the Order window; the rest of the card does nothing
@@ -1145,7 +1147,7 @@ function viewRound(keep){
   const vits = vitWindow(p, t).sort((a, b) => b.at.localeCompare(a.at));
   const exams = visibleExams(p, t);
   $('#app').innerHTML = `<div class="top"><a class="ib" href="#/" aria-label="結束">‹</a><span class="sp"></span>
-    <button class="rob" data-rorder>Order</button><button class="rob" data-rmed>用藥</button><span class="rhn"><button data-rstep="-1" ${roundUI.i ? '' : 'disabled'} aria-label="上一床">‹</button><span>${roundUI.i + 1} / ${list.length}</span><button data-rstep="1" aria-label="下一床">›</button></span></div>
+    <button class="rob" data-rorder>Order</button><button class="rob" data-rmed>用藥</button><span class="sp"></span><span class="rhn"><span>${roundUI.i + 1} / ${list.length}</span></span></div>
     <div class="rbeds">${list.map((x, j) => `<button data-rj="${j}" class="${j === roundUI.i ? 'on' : (x.ioSeen === t || ((x.labs || {})[t])) ? 'ok' : ''}">${esc(bedShort(x.bed) || '—')}${(n => n ? `<span class="badge">${n}</span>` : '')(todayTasks(x, t).length)}</button>`).join('')}</div>
     <div class="wrap">
     <div class="olc" data-go="${p.mrn}"><small>${esc(bedShort(p.bed))} ${esc(p.name || '')} · 點這裡改診斷／病史</small>${oneLineHtml(p, t, false, {lab:false})}</div>
@@ -1160,7 +1162,7 @@ function viewRound(keep){
         <input data-rbal inputmode="numeric" enterkeyhint="next" placeholder="HIS" value="${has(bal) ? Math.abs(bal) : ''}"></div>
       <button class="vold" data-rio-more>完整 I/O 輸入（顏色、其他項目）</button></div>`}
     <div class="card rs"><h2><span class="n">3</span>Lab<span class="sp"></span>
-      <label class="rcam">${ICON.cam} 拍照<input type="file" accept="image/*" multiple hidden data-rlabcam></label><button data-rlabtype>${roundUI.labOpen ? '收起' : '手動輸入'}</button><button data-rlabphoto>其他日期</button></h2>
+      <label class="rcam">${ICON.cam} 拍照<input type="file" accept="image/*" multiple hidden data-rlabcam></label><button data-rlabtype>${roundUI.labOpen ? '收起' : '手動輸入'}</button></h2>
       ${(() => {   // ⏰ 追 Lab on a draw day (STAT stays in 待追結果); otherwise the next draw, quietly
         const dr = labDrawsToday(p, t);
         if(dr.length) return (p.labs || {})[t] ? `<div class="rdue ok">✓ 已輸入（今天抽血：${esc(dr.join('、'))}）</div>` : `<div class="rdue al">⏰ 追 Lab：今天抽血（${esc(dr.join('、'))}）</div>`;
@@ -1169,7 +1171,7 @@ function viewRound(keep){
       })()}
       ${labHtml(p, t) ? `<div class="rlab2">${labHtml(p, t)}</div>` : '<div class="small faint">還沒有 Lab</div>'}
       <div class="rcx"><span class="w">Cx</span><span class="grow">${cxHtml(p) || '<span class="faint">沒有培養結果</span>'}</span><button data-rcx>＋ Culture</button></div>
-      ${roundUI.labOpen ? `<div class="small muted" style="margin:8px 0 4px">輸入今天 ${md(t)} 的數值</div><div class="lgrid">${LAB_KEYS.map(([k, l]) => { const v = lab[k], f = labFlagOf(p, t, k), pr = prevLab(k);
+      ${roundUI.labOpen ? `<div class="small muted" style="margin:8px 0 4px;display:flex;align-items:center">輸入今天 ${md(t)} 的數值<span class="sp"></span><button class="lother" data-rlabphoto>其他日期 ›</button></div><div class="lgrid">${LAB_KEYS.map(([k, l]) => { const v = lab[k], f = labFlagOf(p, t, k), pr = prevLab(k);
         return `<div class="lf"><label>${l}</label><input data-rlab="${k}" inputmode="decimal" enterkeyhint="next" value="${has(v) ? v : ''}" class="${f ? 'bad' : ''}"><div class="p">${has(pr) ? '前 ' + pr : '&nbsp;'}</div></div>`; }).join('')}</div>` : ''}</div>
     <div class="card rs"><h2><span class="n">4</span>Kardex</h2>
       ${[['ivf','IVF', st.ivf ? st.ivf.v : '—'], ['diet','Diet', st.diet ? st.diet.v : '—'], ['tube','Tube', (st.tubes || []).map(x => x.name).join('、') || '—']].map(([k, l, v]) => {
@@ -3082,6 +3084,8 @@ function viewSettings(){
   $('#app').innerHTML = `<div class="top"><a class="ib" href="#/" aria-label="回病人">${ICON.back}</a><h1>設定</h1></div><div class="wrap">
     <div class="card"><h2>本月主治與門診日<span class="sp"></span><button data-month>設定</button></h2>
       ${conf && conf.attendings.length ? conf.attendings.map(a => `<div class="lrow"><span class="grow">${esc(a.code)}</span><span class="muted small">${a.days.length ? '門診 ' + a.days.map(w => '週' + WD[w]).join('、') : '未設定門診日'}</span></div>`).join('') : '<div class="faint small">尚未設定</div>'}</div>
+    <div class="card"><h2>報告卡顯示</h2>
+      <div class="ropt">${(o => [['uo','U/O'],['vit','Vital 異常'],['abx','Abx 天數']].map(([k, l]) => `<label><input type="checkbox" data-olopt="${k}" ${o[k] !== false ? 'checked' : ''}>${l}</label>`).join(''))(st.oneLine || {})}</div></div>
     <div class="card"><h2>I/O 三班報告的主治</h2>
       <div class="inl"><input data-shiftatts value="${esc((st.shiftAtts || []).join(', '))}" placeholder="例如 MA6413"><button class="btn sm sec" data-shiftsave>儲存</button></div>
       <div class="small muted" style="margin-top:6px">這些主治的病人：I/O 預設分三班、報告一句話列出三班；其他主治只看全天。</div></div>
@@ -3284,7 +3288,7 @@ document.addEventListener('input', e => {
   box.innerHTML = q.length ? '<em>會記成</em>' + q.map(o => `<span class="${o.kind === 'text' ? 'tx' : ''}">${esc(o.show)}${o.kind === 'text' ? '' : o.kind === 'lab' ? (o.lab === 'stat' ? '（今天追）' : '（明早抽）') : ''}</span>`).join('') : '';
 });
 window.addEventListener('hashchange', render);
-bindLongPress(document, '[data-rpo],.olc[data-go]', el => orderSheet(S.patients[el.dataset.rpo || el.dataset.go]));
+bindLongPress(document, '.olc[data-go]', el => orderSheet(S.patients[el.dataset.go]));
 document.addEventListener('click', e => { if(lpFired){ lpFired = false; e.stopPropagation(); e.preventDefault(); } }, true);
 let lastDay = today();
 document.addEventListener('visibilitychange', () => {   // new day while the app was in the background: jump to today
