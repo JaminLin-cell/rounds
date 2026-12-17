@@ -246,6 +246,16 @@ table.io .sub{display:block;font-size:11px;color:var(--muted);font-family:-apple
 .oslink{border:1px solid var(--line);background:none;border-radius:8px;padding:4px 10px;font-size:14px;color:var(--accent);margin-right:6px}
 .obmed{margin-left:8px;border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:13px;color:var(--accent);font-weight:400}
 .rabx{cursor:pointer}
+.rtodo{background:#fff3dc;color:#8a5a00;border-radius:8px;padding:6px 10px;font-size:14px;margin:6px 0 0}
+@media (prefers-color-scheme:dark){.rtodo{background:#3a2c10;color:#f3c36b}}
+.rbeds button{position:relative}.rbeds .badge{position:absolute;top:-6px;right:-6px}
+.rlab2{font-size:15px;line-height:1.6;margin:4px 0}.rcx{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:4px}.rcx .w{color:var(--muted);font-size:13px}.rcx button{border:1px solid var(--line);background:none;border-radius:8px;padding:3px 8px;color:var(--accent);font-size:13px}
+.rpb{display:flex;gap:8px;margin-top:8px}.rpb button{flex:1;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px;font-size:14px;color:var(--accent)}
+.rpb button.on{background:var(--bg)}
+.rpm{margin-top:6px;border-top:1px solid var(--line);padding-top:6px}.rpm .meds li{font-size:13px;padding:2px 0}
+.lh{color:var(--red)}.ll{color:#6b4fd8}.ltr{color:var(--faint);font-size:11px;margin-left:2px;font-weight:400}
+.lcore .li,.loth .li{white-space:nowrap;margin-right:6px}.lcore small,.loth small{font-size:11px;color:var(--faint)}
+.loth{margin-top:2px}.lcore .w,.loth .w{margin-right:6px}
 .meds .abxd{color:var(--abx-text);font-size:12px;margin-left:4px}
 .exed{cursor:pointer}.exed .pen{color:var(--accent);font-size:.85em}
 details.pend{margin:16px 2px 30px}
@@ -1014,7 +1024,7 @@ function reportCase(p, t, o){
   const draws = labSchedule(p, t).map(x => `<span class="${x.when === t ? 'td' : ''}">${w(x.when)}${esc(x.t)}${x.when === t ? '（今天抽）' : ''}${x.next ? ` · 下次 ${wdate(x.next)}` : ''}</span>`);
   const board = (p.board || []).filter(x => x.t).sort((a, b) => b.at.localeCompare(a.at)).map(x => `<span class="w">${md((x.ex && x.exDate) || x.at.slice(0, 10))}</span>${x.ex ? `<b>${esc(x.ex)}</b>：` : ''}${esc(x.t)}`);
   return `<div class="rpt">${esc(head.t)}</div>${vit.length ? `<div class="rpv">${esc(vit.map(x => x.t).join(' · '))}</div>` : ''}
-    ${reportIO(p, t, o)}${reportLabs(p, t)}${rrow('檢查', lines(exams))}${rrow('抽血', lines(draws))}${rrow('留言', lines(board))}`;
+    ${reportIO(p, t, o)}${(() => { const l = labHtml(p, t); return l ? rrow('Lab', l) : ''; })()}${cxHtml(p) ? rrow('Cx', cxHtml(p)) : ''}${rrow('檢查', lines(exams))}${rrow('抽血', lines(draws))}${rrow('留言', lines(board))}`;
 }
 // one labelled row of the 報告 card: a narrow label on the left, the content in one line where it fits
 const rrow = (k, html) => html ? `<div class="rr"><span class="k">${k}</span><div class="c">${html}</div></div>` : '';
@@ -1038,6 +1048,26 @@ function reportIO(p, t, o){
     `<tr><td class="n">${n}</td>${cell(x.d)}${cell(x.e)}${cell(x.n)}<td class="tt">${fmtNum(ioTotal(x))}</td></tr>`).join('')}</table>`);
 }
 // 報告 Lab: the abnormal values of the latest draw in one flowing line, each with the draw before in small grey
+// 晨間查房「今天要處理」: the red follow-ups (moved here from the patient list) and orders still to key into HIS
+const TASK_WORD = {io:'看 I/O', lab:'追 Lab', fever:'發燒', vs:'Vital 異常', img:'檢查／影像', path:'追病理', consult:'會診待回'};
+function todayTasks(p, t){
+  if(isPending(p)) return [];
+  const out = trackFlags(p, t).filter(x => x.red).map(x => TASK_WORD[x.k] || x.label);
+  const n = openTodos(p).length; if(n) out.push(`Order 待開 ${n}`);
+  return out;
+}
+// Lab block: fixed line (WBC · Hb · BUN/Cr · AST/ALT · CRP), then other abnormal items; high red, low purple, ← the 3 values before
+function labHtml(p, t){
+  const P = labPanel(p, t); if(!P) return '';
+  const val = x => `<b class="${x.f === 'H' ? 'lh' : x.f === 'L' ? 'll' : ''}">${fmtNum(x.v)}</b>${x.d !== P.date ? `<small>(${md(x.d)})</small>` : ''}`;
+  const tr = (x, name) => x && x.prev.length ? `<small class="ltr">${name ? x.l + ' ' : ''}${x.prev.map(v => '←' + fmtNum(v)).join('')}</small>` : '';
+  const core = P.core.map(g => `<span class="li">${g.label} ${g.items.map(x => x ? val(x) : '—').join('/')}${g.items.length > 1 ? g.items.map(x => tr(x, true)).join('') : tr(g.items[0])}</span>`).join(' ');
+  const other = P.other.map(x => `<span class="li">${x.l} ${val(x)}${tr(x)}</span>`).join(' ');
+  const ago = dayDiff(P.date, t);
+  return `<div class="lcore"><span class="w${ago > 1 ? ' old' : ''}">${md(P.date)}${ago > 1 ? `（${ago}天前）` : ''}</span>${core}</div>${other ? `<div class="loth"><span class="w">異常</span>${other}</div>` : ''}`;
+}
+const cxHtml = p => ((p.status || {}).cultures || []).map(c => `<span class="li">${esc(c.site)} ${esc(c.org)}</span>`).join(' · ');
+let rpMeds = new Set();   // 報告 cards whose medication list is open
 function reportLabs(p, t){
   const ld = Object.keys(p.labs || {}).filter(x => x <= t).sort().pop(); if(!ld) return '';
   const pd = Object.keys(p.labs).filter(x => x < ld).sort().pop();
@@ -1066,16 +1096,19 @@ function viewReport(){
     html += `<div class="rp" data-rpo="${p.mrn}"><div class="rph"><b>${esc(bedShort(p.bed) || '—')}</b><span>${esc(p.name || '')}</span>${o.abx !== false ? `<span class="rabx ${abx ? '' : 'no'}">${esc(abx || 'No Abx')}</span>` : ''}<span class="sp"></span><button class="ar" data-go="${p.mrn}" aria-label="病人頁">›</button></div>
       ${reportCase(p, t, o)}
       ${todos.length || fol.length ? `<div class="rpo">${rrow('Order', todos.map(x => `<div>${x.done ? '<span class="ck">✓</span>' : '□'} ${esc(todoText(x, t))}</div>`).join('') + fol.map(f => `<div class="fuq">追 ${esc(f.t)}${f.kind === 'consult' ? ' 待回覆' : ''}</div>`).join(''))}</div>` : ''}
-      ${mbd ? `<div class="rpo rmbd">${rrow('出院', `<div>${mbdTodo ? (mbdTodo.done ? '<span class="ck">✓</span> ' : '□ ') : ''}${esc(mbd)}</div>`)}</div>` : ''}</div>`;
+      ${mbd ? `<div class="rpo rmbd">${rrow('出院', `<div>${mbdTodo ? (mbdTodo.done ? '<span class="ck">✓</span> ' : '□ ') : ''}${esc(mbd)}</div>`)}</div>` : ''}
+      <div class="rpb"><button data-rpmed="${p.mrn}" class="${rpMeds.has(p.mrn) ? 'on' : ''}">用藥 ${(p.meds || []).length || ''} ${rpMeds.has(p.mrn) ? '▴' : '▾'}</button><button data-rpord="${p.mrn}">＋ Order</button></div>
+      ${rpMeds.has(p.mrn) ? `<div class="rpm" data-rpmed="${p.mrn}">${medsTab(p)}</div>` : ''}</div>`;
   }
   if(!list.length) html += '<div class="empty-state">今天沒有住院中的病人</div>';
-  $('#app').innerHTML = html + '<div class="small faint" style="text-align:center;line-height:1.6">□ 還沒在 HIS 開 · ✓ 已在 HIS 開好 · 追＝今天要追的結果<br>點病人（或長按）打開 Order、點抗生素打開用藥；› 病人資料</div></div>';
+  $('#app').innerHTML = html + '<div class="small faint" style="text-align:center;line-height:1.6">□ 還沒在 HIS 開 · ✓ 已在 HIS 開好 · 追＝今天要追的結果<br>「用藥」在卡片裡展開、「＋ Order」記 VS 說的；長按卡片也能開 Order；› 病人資料</div></div>';
   $('#app').onchange = e => { const k = e.target.dataset.olopt; if(!k) return; o[k] = e.target.checked; save(); render(); };
   $('#app').onclick = e => {
     const c = e.target.closest('[data-rpo]');
-    if(e.target.closest('[data-exdate2]')) return;   // the exam line changes its time (global handler)
-    if(c && e.target.closest('.rabx')){ orderSheet(S.patients[c.dataset.rpo], 'med'); return; }
-    if(c && !e.target.closest('[data-go]')){ orderSheet(S.patients[c.dataset.rpo]); return; }
+    // 用藥 opens inside the card (tap again, or on the list, to close); ＋ Order opens the Order window; the rest of the card does nothing
+    const rm = e.target.closest('[data-rpmed]') || (c && e.target.closest('.rabx') ? {dataset:{rpmed:c.dataset.rpo}} : null);
+    if(rm){ const m = rm.dataset.rpmed; rpMeds.has(m) ? rpMeds.delete(m) : rpMeds.add(m); focusMrn = m; const y = window.scrollY; render(); window.scrollTo(0, y); return; }
+    const ro = e.target.closest('[data-rpord]'); if(ro) return orderSheet(S.patients[ro.dataset.rpord]);
     const b = e.target.closest('[data-rfl]'); if(!b) return;
     const h = document.getElementById('fl-' + b.dataset.rfl), bar = document.querySelector('.rfl');
     if(h) window.scrollTo({top:h.getBoundingClientRect().top + window.scrollY - (bar ? bar.getBoundingClientRect().bottom : 100) - 4, behavior:'smooth'}); };
@@ -1109,9 +1142,10 @@ function viewRound(keep){
   const exams = visibleExams(p, t);
   $('#app').innerHTML = `<div class="top"><a class="ib" href="#/" aria-label="結束">‹</a><span class="sp"></span>
     <button class="rob" data-rorder>Order</button><button class="rob" data-rmed>用藥</button><span class="rhn"><button data-rstep="-1" ${roundUI.i ? '' : 'disabled'} aria-label="上一床">‹</button><span>${roundUI.i + 1} / ${list.length}</span><button data-rstep="1" aria-label="下一床">›</button></span></div>
-    <div class="rbeds">${list.map((x, j) => `<button data-rj="${j}" class="${j === roundUI.i ? 'on' : (x.ioSeen === t || ((x.labs || {})[t])) ? 'ok' : ''}">${esc(bedShort(x.bed) || '—')}</button>`).join('')}</div>
+    <div class="rbeds">${list.map((x, j) => `<button data-rj="${j}" class="${j === roundUI.i ? 'on' : (x.ioSeen === t || ((x.labs || {})[t])) ? 'ok' : ''}">${esc(bedShort(x.bed) || '—')}${(n => n ? `<span class="badge">${n}</span>` : '')(todayTasks(x, t).length)}</button>`).join('')}</div>
     <div class="wrap">
-    <div class="olc" data-go="${p.mrn}"><small>${esc(bedShort(p.bed))} ${esc(p.name || '')} · 點這裡改診斷／病史</small>${oneLineHtml(p, t)}</div>
+    <div class="olc" data-go="${p.mrn}"><small>${esc(bedShort(p.bed))} ${esc(p.name || '')} · 點這裡改診斷／病史</small>${oneLineHtml(p, t, false, {lab:false})}</div>
+    ${(() => { const td = todayTasks(p, t); return td.length ? `<div class="rtodo">今天要處理：${td.map(esc).join(' · ')}</div>` : ''; })()}
     <div class="card rs rvit"><span class="n">1</span><b>Vital</b><span class="sp"></span>
       ${vits.length ? '' : '<span class="vok">正常</span>'}<button data-rvit="rec" class="bad">＋ 記錄異常</button>
       ${vits.length ? `<div class="vl">${vits.map(e => `<div>${vitText(e)} <span class="faint">${md(e.at.slice(0, 10))} ${e.at.slice(11, 16)}</span></div>`).join('')}</div>` : ''}</div>
@@ -1129,14 +1163,8 @@ function viewRound(keep){
         const nx = labSchedule(p, t).find(x => x.when > t);
         return nx ? `<div class="rdue">下次抽血 ${wdate(nx.when)}（${esc(nx.t)}）</div>` : '';
       })()}
-      ${(() => {   // latest draw at a glance: every value, abnormal in red with ↑↓ against the draw before
-        const ld = Object.keys(p.labs || {}).filter(x => x <= t).sort().pop();
-        if(!ld) return '<div class="small faint">還沒有 Lab</div>';
-        const prv = k => { const d2 = Object.keys(p.labs).filter(x => x < ld && has(p.labs[x][k])).sort().pop(); return d2 ? p.labs[d2][k] : null; };
-        const vals = LAB_KEYS.filter(([k]) => has(p.labs[ld][k])).map(([k, l]) => { const v = p.labs[ld][k], f = labFlagOf(p, ld, k), pv = prv(k);
-          return `<span class="${f ? 'bad' : ''}">${l} <b>${+v}</b>${f && has(pv) ? (v > pv ? '↑' : v < pv ? '↓' : '') : ''}</span>`; }).join('');
-        return `<div class="rlab"><div class="d">${ld === t ? '今天' : md(ld)}${ld < addDays(t, -1) ? `（${dayDiff(ld, t)} 天前）` : ''}</div><div class="vs">${vals}</div></div>`;
-      })()}
+      ${labHtml(p, t) ? `<div class="rlab2">${labHtml(p, t)}</div>` : '<div class="small faint">還沒有 Lab</div>'}
+      <div class="rcx"><span class="w">Cx</span><span class="grow">${cxHtml(p) || '<span class="faint">沒有培養結果</span>'}</span><button data-rcx>＋ Culture</button></div>
       ${roundUI.labOpen ? `<div class="small muted" style="margin:8px 0 4px">輸入今天 ${md(t)} 的數值</div><div class="lgrid">${LAB_KEYS.map(([k, l]) => { const v = lab[k], f = labFlagOf(p, t, k), pr = prevLab(k);
         return `<div class="lf"><label>${l}</label><input data-rlab="${k}" inputmode="decimal" enterkeyhint="next" value="${has(v) ? v : ''}" class="${f ? 'bad' : ''}"><div class="p">${has(pr) ? '前 ' + pr : '&nbsp;'}</div></div>`; }).join('')}</div>` : ''}</div>
     <div class="card rs"><h2><span class="n">4</span>Kardex</h2>
@@ -1188,11 +1216,12 @@ function viewRound(keep){
     if(sp){ const k = sp.dataset.sset; statusClick(p, sp);
       if(k && !['ivfpick','ngk','tube','tubeother'].includes(k)){ statusUI.open = null; render(); }   // a choice made: fold the panel (tubes stay open to toggle several)
       return; }
-    const b = e.target.closest('[data-rj],[data-rstep],[data-rvit],[data-rsg],[data-rkx],[data-rlabphoto],[data-rlabtype],[data-rio-more],[data-rnoio],[data-exdate],[data-rorder],[data-rmed],[data-rpo2],[data-go]'); if(!b) return;
+    const b = e.target.closest('[data-rj],[data-rstep],[data-rvit],[data-rsg],[data-rkx],[data-rlabphoto],[data-rlabtype],[data-rio-more],[data-rnoio],[data-exdate],[data-rorder],[data-rmed],[data-rpo2],[data-rcx],[data-go]'); if(!b) return;
     const ds = b.dataset;
     if(ds.exdate) return examSheet(p, ds.exdate);
     if(ds.rorder != null) return orderSheet(p);
     if(ds.rmed != null) return orderSheet(p, 'med');
+    if(ds.rcx != null) return cultureSheet(p);
     if(ds.rpo2){ if(ds.rpo2 === 'path') act(p.pathDone === p.opDate ? '病理改回未出' : '病理報告已出', () => { p.pathDone = p.pathDone === p.opDate ? null : p.opDate; });
       else act('術後', () => togglePostop(p, ds.rpo2, t), {toast:false}); return; }
     if(ds.rnoio){ p.noIO = ds.rnoio === '1'; save(); render(); return; }
@@ -1254,15 +1283,12 @@ function moreSheet(){
 function legendSheet(){
   const r = (sw, txt) => `<div class="lr"><div class="lsw">${sw}</div><div>${txt}</div></div>`;
   sheet(`<h3>顏色與標記<span class="sp"></span><button class="ib" data-close>關閉</button></h3><div class="legend">
-    ${r('<span class="who"><span class="b" style="position:relative">3F21<span class="badge">2</span></span></span>', '<b>紅色數字</b>：這床今天要處理的項目數（下面的紅色標記）')}
-    ${r('<span class="tg red">Lab</span>', '<b>紅底</b>：今天要處理。I/O＝還沒看昨天的 I/O；Lab＝今天要抽或要追結果；影＝今天檢查或追結果；病理＝術後 3 天以上還沒勾「病理已出」（病人頁 Current status 的術後那行）；燒＝體溫 > 37°C；VS＝其他 vital sign 異常')}
-    ${r('<span class="tg">Lab</span>', '<b>灰框</b>：有在追，但今天不用處理')}
-    ${r('<span class="todoN">待辦 2</span>', '<b>待辦 n</b>：還有 n 個 order 沒在 HIS 開')}
-    ${r('<span class="ol-bad">WBC 16.2</span>', '<b>紅字數值</b>：Lab 異常（H／L）')}
+    ${r('<span class="who"><span class="b" style="position:relative">3F21<span class="badge">2</span></span></span>', '<b>晨間查房床號上的紅色數字</b>：這床今天要處理幾件（看 I/O、追 Lab、檢查／影像、追病理、會診待回、Order 待開），進去最上面的黃色那行會列出來')}
+    ${r('<b class="lh">CRP 111</b> <b class="ll">Hb 7.5</b>', '<b>Lab</b>：紅字偏高、紫字偏低；後面小字 ←120←135 是前 3 次的值（看趨勢）。WBC、Hb、BUN/Cr、AST/ALT、CRP 固定顯示，其他項目異常才出現')}
     ${r('<span class="ol-pos">+520</span> <span class="ol-neg">−300</span>', '<b>I/O +／−</b>（Balance）：超過 +500 紅色、低於 −500 綠色，其他不標顏色')}
     ${r('<span style="background:var(--abx);color:var(--abx-text);border-radius:5px;padding:1px 6px">Abx</span>', '<b>綠底藥物</b>：抗生素（後面是第幾天）')}
     ${r('<span class="pod">POD3</span>', '術後第幾天（未來的手術顯示日期）')}
-    ${r('<span class="mk">新</span> <span class="mk">藥</span>', '新＝昨天或今天入院；藥＝今天用藥有變動；MBD＝今天出院；預約＝預約入院')}
+    ${r('<span class="mk">新</span>', '新＝昨天或今天入院')}
     ${r('<span style="color:var(--accent)">藍字</span>', '可以點的按鈕或連結')}
   </div>`);
 }
@@ -1323,13 +1349,11 @@ function listRow(p, d, t){
   if(st.current && isPending(p)) marks.push('<span class="mk">預約</span>');
   else if(st.current && p.adm && dayDiff(p.adm, d) >= 0 && dayDiff(p.adm, d) <= 1) marks.push('<span class="mk">新</span>');
   if(st.current && p.mbd === d) marks.push('<span class="mk">MBD</span>');
-  if(st.current && d === t && medDiffCount(p)) marks.push('<span class="mk">藥</span>');
   return `<div class="srow">
     <div class="row" data-go="${p.mrn}">
-    <div class="who"><div class="b ${moved?'moved':''}">${esc(bedShort(p.bed) || '—')}${reds ? `<span class="badge" aria-label="${reds} 項今天要處理">${reds}</span>` : ''}</div><div class="nm">${esc(p.name || '#' + p.mrn)}</div></div>
+    <div class="who"><div class="b ${moved?'moved':''}">${esc(bedShort(p.bed) || '—')}</div><div class="nm">${esc(p.name || '#' + p.mrn)}</div></div>
     <div class="mid"><div class="dx ${dx?'':'empty'}">${dx ? esc(dx) : '點此填主診斷'}</div>
-      ${st.current && !isPending(p) ? `<div class="olr">${oneLineHtml(p, d, true)}</div>` : ''}
-      ${flags.length || open ? `<div class="tk">${flags.map(x => `<span class="tg ${x.red ? 'red' : ''}">${esc(x.label)}</span>`).join('')}${open ? `<span class="todoN">待辦 ${open}</span>` : ''}</div>` : ''}</div>
+</div>
     ${pod || marks.length ? `<div class="side">${pod?`<span class="pod">${pod}</span>`:''}${marks.join('')}</div>` : ''}</div></div>`;
 }
 // Top of the patient list: only the iCloud backup nudge (lab / exam / consult follow-ups live in 晨間查房 and Order 待追結果)
@@ -2334,9 +2358,9 @@ function cultureSheet(p){
   sheet(`<h3>Culture<span class="sp"></span><button class="ib" data-close>關閉</button></h3>${ptBar(p)}
     ${p.status.cultures.map((c,i) => `<div class="lrow"><span class="grow">${esc(c.site)}: ${esc(c.org)}</span><button class="xbtn" data-del="${i}">×</button></div>`).join('') || '<div class="faint small">尚無</div>'}
     <div class="chips" style="margin-top:12px" data-sites>${CULTURE_SITES.map(s => `<button data-s="${s}" class="${s===site?'on':''}">${s}</button>`).join('')}</div>
-    <div class="inl"><input data-org placeholder="菌種，例如 E. coli（ESBL）"><button class="btn sm" data-add>加入</button></div>`, (el, close) => {
+    <div class="inl"><input data-org placeholder="菌種，例如 E. coli（ESBL）"><button class="btn sm" data-cxadd>加入</button></div>`, (el, close) => {
       el.querySelector('[data-sites]').onclick = e => { const b = e.target.closest('[data-s]'); if(!b) return; site = b.dataset.s; el.querySelectorAll('[data-s]').forEach(x => x.classList.toggle('on', x === b)); };
-      el.querySelector('[data-add]').onclick = () => { const org = el.querySelector('[data-org]').value.trim(); if(!org) return; close(); act('已加入 culture', () => p.status.cultures.push({site, org})); };
+      el.querySelector('[data-cxadd]').onclick = () => { const org = el.querySelector('[data-org]').value.trim(); if(!org) return; close(); act('已加入 culture', () => p.status.cultures.push({site, org})); };
       el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { close(); act('已刪除 culture', () => p.status.cultures.splice(+b.dataset.del, 1)); });
     });
 }

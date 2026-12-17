@@ -1157,6 +1157,24 @@ function oneLineParts(p, d, opt){
   }
   return out;
 }
+// Lab block (報告 and 晨間查房): WBC · Hb · BUN/Cr · AST/ALT · CRP on a fixed line (always, normal or not),
+// every other item only when abnormal; an abnormal value carries the 3 values before it for the trend.
+const LAB_CORE = [['WBC'], ['Hb'], ['BUN','Crea'], ['AST','ALT'], ['CRP']];
+const LAB_CORE_LABEL = {'BUN,Crea':'BUN/Cr', 'AST,ALT':'AST/ALT'};
+function labPanel(p, d){
+  const labs = p.labs || {}, dates = Object.keys(labs).filter(x => x <= d).sort();
+  const ld = dates[dates.length - 1]; if(!ld) return null;
+  const item = k => {
+    const kd = [...dates].reverse().find(x => has(labs[x][k])); if(!kd) return null;
+    const f = labFlagOf(p, kd, k), v = +labs[kd][k];
+    const prev = f ? dates.filter(x => x < kd && has(labs[x][k])).slice(-3).reverse().map(x => +labs[x][k]) : [];
+    return {k, l:(LAB_KEYS.find(x => x[0] === k) || [k, k])[1], v, f, d:kd, prev};
+  };
+  const core = LAB_CORE.map(ks => ({label:LAB_CORE_LABEL[ks.join(',')] || ks[0], items:ks.map(item)})).filter(g => g.items.some(Boolean));
+  const coreKeys = LAB_CORE.flat();
+  const other = LAB_KEYS.map(([k]) => k).filter(k => !coreKeys.includes(k)).map(item).filter(x => x && x.f);
+  return {date:ld, core, other};
+}
 const oneLineText = (p, d, opt) => oneLineParts(p, d, opt).map(x => x.t).join(' · ');
 
 // ---------- 床邊快速記 order: "CXR, STAT CBC, 改 NPO, remove Foley, DC TPN, 會診腎臟科" ----------
