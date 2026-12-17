@@ -770,13 +770,32 @@ function tprWorst(rows){
     BPmax:pick('SBP', (x, y) => x > y), BPmin:pick('SBP', (x, y) => x < y), last:rows[rows.length - 1] || null, n:rows.length};
 }
 // Lab photo answer {mrn, results:[{date, values:[{key, value, flag}]}]} -> one record per date: {date, WBC:…, high:[keys], low:[keys]}
+// Lab items outside the 17 known ones (ANC, Seg, HbA1c …) are kept under their own name: a known name or alias maps to its key
+const LAB_ALIAS = {hemoglobin:'Hb', hgb:'Hb', platelet:'Plt', platelets:'Plt', creatinine:'Crea', cr:'Crea', got:'AST', gpt:'ALT', 'alk-p':'ALKP', alp:'ALKP',
+  'bil-t':'BilT', 'total bilirubin':'BilT', 't-bil':'BilT', 'd-bil':'BilD', 'direct bilirubin':'BilD', albumin:'Alb', lactate:'Lac', 'w.b.c':'WBC'};
+function labKey(name){
+  const n = String(name || '').replace(/\s+/g, ' ').replace(/\(b\)$/i, '').trim(); if(!n) return '';
+  const lo = n.toLowerCase(), hit = LAB_KEYS.find(([k, l]) => k.toLowerCase() === lo || l.toLowerCase() === lo);
+  return hit ? hit[0] : LAB_ALIAS[lo] || n;
+}
+const isKnownLab = k => LAB_KEYS.some(x => x[0] === k);
+// 「ANC 800, Seg 85 H」 or one per line → [{k, v, f}]
+function parseLabExtra(text){
+  const out = [];
+  for(const part of String(text || '').split(/[\n,，;；]+/)){
+    const m = part.trim().match(/^(.+?)\s*[:：=]?\s*(-?\d+(?:\.\d+)?)\s*([HL])?$/i); if(!m) continue;
+    const k = labKey(m[1]); if(k) out.push({k, v:+m[2], f:(m[3] || '').toUpperCase()});
+  }
+  return out;
+}
+const labExtraText = (rec, flags) => Object.keys(rec || {}).filter(k => !isKnownLab(k) && has(rec[k])).map(k => `${k} ${String(+(+rec[k]).toFixed(2))}${(flags || {})[k] === 'H' || (flags || {})[k] === 'L' ? ' ' + flags[k] : ''}`).join(', ');
 function labFromAI(res){
-  const keys = LAB_KEYS.map(k => k[0]);
   return {mrn:res.mrn, results:(res.results || []).map(r => {
     const o = {date:r.date, high:[], low:[]};
     for(const x of r.values || []){
-      if(!keys.includes(x.key) || typeof x.value !== 'number') continue;
-      o[x.key] = x.value;
+      const k = labKey(x.key);
+      if(!k || ['date','high','low'].includes(k) || typeof x.value !== 'number') continue;
+      x.key = k; o[k] = x.value;
       if(x.flag === 'H') o.high.push(x.key); else if(x.flag === 'L') o.low.push(x.key);
     }
     return o;
@@ -1103,7 +1122,7 @@ function closeFollows(p, kind, upto, d){ for(const f of p.follow || []) if(!f.do
 
 // ---------- 報告一句話: what is said to the attending, built from the record ----------
 const labFlagOf = (p, date, k) => { const r = (p.labs || {})[date] || {}, v = r[k]; if(!has(v)) return '';
-  const hl = ((p.labFlags || {})[date] || {})[k]; if(hl) return hl;
+  const hl = ((p.labFlags || {})[date] || {})[k]; if(hl === 'H' || hl === 'L') return hl; if(hl) return '';
   const def = LAB_KEYS.find(x => x[0] === k); return def && def[2] != null && v < def[2] ? 'L' : def && def[3] != null && v > def[3] ? 'H' : ''; };
 const shiftAtt = p => (S.settings.shiftAtts || []).includes(p.attending);
 // a surgery date counts for this stay when it is on or after the day before admission (an earlier one is history)
@@ -1179,7 +1198,9 @@ function labPanel(p, d){
   };
   const core = LAB_CORE.map(ks => ({label:LAB_CORE_LABEL[ks.join(',')] || ks[0], items:ks.map(item)})).filter(g => g.items.some(Boolean));
   const coreKeys = LAB_CORE.flat();
-  const other = LAB_KEYS.map(([k]) => k).filter(k => !coreKeys.includes(k)).map(item).filter(x => x && x.f);
+  const extraKeys = [...new Set(dates.flatMap(x => Object.keys(labs[x]).filter(k => !isKnownLab(k))))];
+  const handTyped = x => ((p.labFlags || {})[x.d] || {})[x.k] === '?' && x.d === ld;   // typed in by hand: no range, show on its day
+  const other = [...LAB_KEYS.map(([k]) => k).filter(k => !coreKeys.includes(k)), ...extraKeys].map(item).filter(x => x && (x.f || handTyped(x)));
   return {date:ld, core, other};
 }
 const oneLineText = (p, d, opt) => oneLineParts(p, d, opt).map(x => x.t).join(' · ');

@@ -656,7 +656,7 @@ const LAB_SCHEMA = {
   properties:{mrn:S_NULL, results:{type:'array', items:{
     type:'object', additionalProperties:false, required:['date','values'],
     properties:{date:{type:'string'}, values:{type:'array', items:{type:'object', additionalProperties:false, required:['key','value','flag'],
-      properties:{key:{type:'string', enum:LAB_KEYS.map(k => k[0])}, value:{type:'number'}, flag:{type:'string', enum:['H','L','']}}}}}
+      properties:{key:{type:'string'}, value:{type:'number'}, flag:{type:'string', enum:['H','L','']}}}}}
   }}}
 };
 const LAB_SYSTEM = `你負責從台灣長庚醫院 HIS 4.0「檢驗報告」畫面的照片或複製文字中擷取檢驗數值。
@@ -664,7 +664,8 @@ const LAB_SYSTEM = `你負責從台灣長庚醫院 HIS 4.0「檢驗報告」畫�
 WBC (W.B.C), Hb (Hemoglobin / Hemoglo...), Plt (Platelets), CRP, BUN (BUN (B)), Crea (Creatinine(B)，血液肌酸酐，不是尿液 CREA(U)), Na, K, AST (AST/GOT), ALT (ALT/GPT), ALKP (ALK-P), GGT, BilT (Total Bilirubin), BilD (D. Bilirubin / Direct Bilirubin), Alb (Albumin), INR (INR，不是 P.T 秒數), Lac (LACTATE(B))。
 畫面是「檢驗查詢 全部彙總」：每一列是一個項目，每一欄是一次抽血（欄位標題如 20261130 0456），可能一次有好幾張照片（同一個表格往下捲）。
 每個有數值的日期各輸出一筆，date 用 YYYY-MM-DD。同一天有多個時間欄位時逐項合併，同一項目取時間較晚的那一欄。
-values 只列出有數值的項目：key 用上面指定的 key，value 只填數字（去掉 H/L），畫面上標 H 的 flag 填 "H"、標 L 的填 "L"，沒有標記填 ""。沒有出現的項目不要列。
+畫面上其他有數值的檢驗項目（例如 ANC、Seg、Lym、MCV、HbA1c、Mg、Ca、P、Amylase、Lipase、PCT、Troponin）也要列出，key 用畫面上的項目名稱（簡短，去掉單位與括號裡的檢體）。
+values 只列出有數值的項目：上面那些指定項目用指定的 key，value 只填數字（去掉 H/L），畫面上標 H 的 flag 填 "H"、標 L 的填 "L"，沒有標記填 ""。沒有出現的項目不要列。
 mrn：畫面上看得到的病歷號（只要數字），看不到填 null。只填畫面上確實看得到的數字，不要推測。`;
 const STR = {type:'string'}, STRS = {type:'array', items:{type:'string'}};
 // One schema for the HIS vital-sign chart (TPR + I/O by shift) and the I/O detail screen (named items, one shift).
@@ -704,7 +705,7 @@ const ORG_SCHEMA = {
       key:STR, short:S_NULL, dx:S_NULL, inferred:{type:'boolean'}, opDate:S_NULL, sex:{type:'string', enum:['M','F','']},
       hx:STRS, preEval:S_NULL,
       course:{type:'array', items:{type:'object', additionalProperties:false, required:['date','text'], properties:{date:S_NULL, text:STR}}},
-      labs:{type:'array', items:{type:'object', additionalProperties:false, required:['date','item','value'], properties:{date:STR, item:{type:'string', enum:LAB_KEYS.map(k => k[0])}, value:{type:'number'}}}},
+      labs:{type:'array', items:{type:'object', additionalProperties:false, required:['date','item','value'], properties:{date:STR, item:STR, value:{type:'number'}}}},
       diet:S_NULL, ivf:S_NULL,
       exams:{type:'array', items:{type:'object', additionalProperties:false, required:['text','date'], properties:{text:STR, date:S_NULL}}},
       cultures:{type:'array', items:{type:'object', additionalProperties:false, required:['site','org'], properties:{site:STR, org:STR}}},
@@ -778,8 +779,9 @@ function normalizeOrg(r){
   o.course = (r.course || []).filter(c => c.text && c.text.trim()).map(c => ({d: /^\d{4}-\d{2}-\d{2}$/.test(c.date || '') ? c.date : null, t:c.text.trim()}));
   o.labs = {};
   for(const l of r.labs || []){
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(l.date) || !LAB_KEYS.some(k => k[0] === l.item) || !isFinite(l.value)) continue;
-    (o.labs[l.date] = o.labs[l.date] || {})[l.item] = l.value;
+    const k = labKey(l.item);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(l.date) || !k || !isFinite(l.value)) continue;
+    (o.labs[l.date] = o.labs[l.date] || {})[k] = l.value;
   }
   for(const k of ['pending','plan','flags']) o[k] = (r[k] || []).map(s => s.trim()).filter(Boolean);
   o.anti = (r.anti || []).map(a => ({drug:a.drug, holdDays:a.holdDays}));
@@ -1172,7 +1174,8 @@ function viewRound(keep){
       ${labHtml(p, t) ? `<div class="rlab2">${labHtml(p, t)}</div>` : '<div class="small faint">還沒有 Lab</div>'}
       <div class="rcx"><span class="w">Cx</span><span class="grow">${cxHtml(p) || '<span class="faint">沒有培養結果</span>'}</span><button data-rcx>＋ Culture</button></div>
       ${roundUI.labOpen ? `<div class="small muted" style="margin:8px 0 4px;display:flex;align-items:center">輸入今天 ${md(t)} 的數值<span class="sp"></span><button class="lother" data-rlabphoto>其他日期 ›</button></div><div class="lgrid">${LAB_KEYS.map(([k, l]) => { const v = lab[k], f = labFlagOf(p, t, k), pr = prevLab(k);
-        return `<div class="lf"><label>${l}</label><input data-rlab="${k}" inputmode="decimal" enterkeyhint="next" value="${has(v) ? v : ''}" class="${f ? 'bad' : ''}"><div class="p">${has(pr) ? '前 ' + pr : '&nbsp;'}</div></div>`; }).join('')}</div>` : ''}</div>
+        return `<div class="lf"><label>${l}</label><input data-rlab="${k}" inputmode="decimal" enterkeyhint="next" value="${has(v) ? v : ''}" class="${f ? 'bad' : ''}"><div class="p">${has(pr) ? '前 ' + pr : '&nbsp;'}</div></div>`; }).join('')}</div>
+      <label class="f" style="margin-top:6px">其他項目 <span class="faint">（例如 ANC 800, Mg 1.6 L）</span></label><input class="t" data-rlabx autocomplete="off" value="${esc(labExtraText(lab, (p.labFlags || {})[t]))}" placeholder="ANC 800">` : ''}</div>
     <div class="card rs"><h2><span class="n">4</span>Kardex</h2>
       ${[['ivf','IVF', st.ivf ? st.ivf.v : '—'], ['diet','Diet', st.diet ? st.diet.v : '—'], ['tube','Tube', (st.tubes || []).map(x => x.name).join('、') || '—']].map(([k, l, v]) => {
         const open = statusUI.mrn === p.mrn && statusUI.open === k;
@@ -1208,6 +1211,14 @@ function viewRound(keep){
       if(sh && ['d','e','n'].some(x => has(rows[i][x]))) rows[i].total = null; roundSaveIO(p); return; }
     if(el.hasAttribute('data-rbal')){ roundSaveIO(p); return; }
     if(el.hasAttribute('data-rlabcam')){ const fs = [...el.files]; el.value = ''; if(fs.length) startJob(p, 'lab', fs, ''); return; }
+    if(el.hasAttribute('data-rlabx')){   // 其他項目: replaces today's extra items with what the box says
+      p.labs = p.labs || {}; p.labFlags = p.labFlags || {};
+      const rec = Object.fromEntries(Object.entries(p.labs[t] || {}).filter(([k]) => isKnownLab(k))), fl = {...(p.labFlags[t] || {})}, old = p.labs[t] || {};
+      for(const k of Object.keys(fl)) if(!isKnownLab(k)) delete fl[k];
+      for(const x of parseLabExtra(el.value)){ rec[x.k] = x.v; fl[x.k] = x.f || (has(old[x.k]) && +old[x.k] === x.v ? ((p.labFlags[t] || {})[x.k] || '') : '?'); }
+      p.labFlags[t] = fl;
+      if(Object.keys(rec).length){ p.labs[t] = rec; markLabsDone(p, t); } else delete p.labs[t];
+      save(); render(); return; }
     if(el.dataset.rlab){ const k = el.dataset.rlab, v = parseFloat(el.value);
       p.labs = p.labs || {}; const rec = {...(p.labs[t] || {})};
       if(isNaN(v)) delete rec[k]; else rec[k] = v;
@@ -2408,7 +2419,7 @@ const flagsOf = r => Object.fromEntries([...(r.high || []).map(k => [k, 'H']), .
 function labForm(p, date, files, preset){
   if(files && files.length && !preset){ startJob(p, 'lab', files, ''); return; }
   const existing = (p.labs || {})[date] || {};
-  let extra = [], lastFlags = null;
+  let extra = [], lastFlags = null, photoKeys = new Set();
   sheet(`<h3>${Object.keys(existing).length ? '編輯' : '輸入'} Lab<span class="sp"></span><button class="ib" data-close>取消</button></h3>${ptBar(p)}
     <div class="row2" style="margin-top:4px">
       <label class="btn sec" style="text-align:center">拍照 / 選照片<input type="file" accept="image/*" multiple hidden data-photo></label>
@@ -2422,6 +2433,8 @@ function labForm(p, date, files, preset){
       <input class="t" type="date" name="date" value="${date}" max="${today()}" style="margin-top:6px">
       <div class="small faint" data-lhas style="margin-top:4px"></div>
       <div class="lgrid" style="margin-top:8px">${LAB_KEYS.map(([k,l]) => `<div class="lf"><label>${l}</label><input name="${k}" inputmode="decimal" enterkeyhint="next" value="${has(existing[k])?esc(existing[k]):''}"><div class="p" data-prev="${k}">&nbsp;</div></div>`).join('')}</div>
+      <label class="f">其他項目 <span class="faint">（例如 ANC 800, Seg 85 H；H/L 可省略）</span></label>
+      <input class="t" name="labextra" autocomplete="off" value="${esc(labExtraText(existing, (p.labFlags || {})[date]))}" placeholder="ANC 800, Mg 1.6 L">
       <div class="small faint" style="margin-top:6px">空著＝沒抽。在 iPhone 上按鍵盤上方的 ⌄ 跳到下一格。</div>
       <div class="row2">${Object.keys(existing).length ? '<button type="button" class="btn sec" data-del style="color:var(--red)">刪除這天</button>' : ''}<button class="btn">儲存</button></div>
     </form>
@@ -2436,7 +2449,7 @@ function labForm(p, date, files, preset){
         el.querySelectorAll('[data-ld]').forEach(b => b.classList.toggle('on', b.dataset.ld === (quick ? x : 'pick')));
         form.date.style.display = quick ? 'none' : '';
         const rec = (p.labs || {})[x] || {};
-        if(load) for(const [k] of LAB_KEYS) form[k].value = has(rec[k]) ? rec[k] : '';
+        if(load){ for(const [k] of LAB_KEYS) form[k].value = has(rec[k]) ? rec[k] : ''; form.labextra.value = labExtraText(rec, (p.labFlags || {})[x]); }
         el.querySelector('[data-lhas]').textContent = Object.keys(rec).length ? `${md(x)} 已有資料，可以補上或修改` : '';
         for(const [k] of LAB_KEYS){
           const prev = Object.keys(p.labs || {}).filter(d2 => d2 < x && has(p.labs[d2][k])).sort().pop();
@@ -2454,9 +2467,12 @@ function labForm(p, date, files, preset){
         const rs = (res.results||[]).filter(r => r.date).sort((a,b) => a.date.localeCompare(b.date));
         if(!rs.length){ status.textContent = '沒有找到檢驗數值'; return; }
         const last = rs[rs.length-1]; extra = rs.slice(0,-1); lastFlags = flagsOf(last);
+        photoKeys = new Set(Object.keys(last).filter(k => !['date','high','low'].includes(k)));
         showDate(last.date, false);
         const kept = (p.labs || {})[last.date] || {};   // items not on the photo keep what was already entered (e.g. typed while Claude was reading)
         for(const [k] of LAB_KEYS) form[k].value = has(last[k]) ? last[k] : has(kept[k]) ? kept[k] : '';
+        const ex = {...Object.fromEntries(Object.entries(kept).filter(([k]) => !isKnownLab(k))), ...Object.fromEntries(Object.entries(last).filter(([k]) => !isKnownLab(k) && !['date','high','low'].includes(k)))};
+        form.labextra.value = labExtraText(ex, lastFlags);
         status.innerHTML = mrnWarn(p, res.mrn) + `已填入 ${md(last.date)} 的數值，請核對後儲存` + (extra.length ? `<br>另有 ${extra.map(r=>md(r.date)).join('、')} 的數值，儲存時一併存入` : '');
       };
       // reading runs in the background: the sheet closes, a pill at the bottom turns green when the values are ready
@@ -2472,12 +2488,17 @@ function labForm(p, date, files, preset){
         const d2 = form.date.value || date;
         const rec = {};
         for(const [k] of LAB_KEYS){ const v = form[k].value.trim(); if(v !== '' && !isNaN(+v)) rec[k] = +v; }
+        const ex = parseLabExtra(form.labextra.value), exFlags = {};
+        // flag of an extra item: H/L as written or as read from the photo; read from the photo with no mark = normal; typed by hand = '?' (no range, shown on its day)
+        const old = (p.labs || {})[d2] || {}, oldF = (p.labFlags || {})[d2] || {};
+        for(const x of ex){ rec[x.k] = x.v; exFlags[x.k] = x.f || (lastFlags && lastFlags[x.k]) || (photoKeys.has(x.k) ? '' : has(old[x.k]) && +old[x.k] === x.v ? (oldF[x.k] || '') : '?'); }
         close();
         act(`已存入 ${ptName(p)}：${md(d2)} Lab`, () => {
           p.labFlags = p.labFlags || {};
-          for(const r of extra){ const o = {}; for(const [k] of LAB_KEYS) if(has(r[k])) o[k] = +r[k]; if(Object.keys(o).length){ p.labs[r.date] = {...(p.labs[r.date]||{}), ...o}; p.labFlags[r.date] = {...(p.labFlags[r.date]||{}), ...flagsOf(r)}; } }
+          for(const r of extra){ const o = {}; for(const k of Object.keys(r)) if(!['date','high','low'].includes(k) && has(r[k])) o[k] = +r[k]; if(Object.keys(o).length){ p.labs[r.date] = {...(p.labs[r.date]||{}), ...o}; p.labFlags[r.date] = {...(p.labFlags[r.date]||{}), ...flagsOf(r)}; } }
           if(lastFlags){ const f = {}; for(const [k, v] of Object.entries(lastFlags)) if(has(rec[k])) f[k] = v; p.labFlags[d2] = f; }
           else if(p.labFlags[d2]){ const old = p.labs[d2] || {}, f = {}; for(const [k, v] of Object.entries(p.labFlags[d2])) if(has(rec[k]) && +rec[k] === +old[k]) f[k] = v; p.labFlags[d2] = f; }
+          p.labFlags[d2] = {...(p.labFlags[d2] || {}), ...exFlags};
           if(Object.keys(rec).length){ p.labs[d2] = rec; markLabsDone(p, d2); } else delete p.labs[d2];
         });
       };
@@ -2488,7 +2509,7 @@ function labHistory(p){
   sheet(`<h3>Lab 歷史<span class="sp"></span><button class="ib" data-close>關閉</button></h3>${ptBar(p)}
     <div class="small muted">點日期可以編輯或刪除那一天</div>
     <div class="histwrap"><table class="hist"><tr><th></th>${dates.map(d => `<th data-d="${d}">${md(d)}</th>`).join('')}</tr>
-    ${LAB_KEYS.map(([k,l,lo,hi]) => `<tr><td>${l}</td>${dates.map(d => { const v = p.labs[d][k]; return `<td class="${has(v)?flag(+v,lo,hi):''}">${has(v)?fmtNum(+v):''}</td>`; }).join('')}</tr>`).join('')}
+    ${[...LAB_KEYS, ...[...new Set(dates.flatMap(d => Object.keys(p.labs[d]).filter(k => !isKnownLab(k))))].map(k => [k, k, null, null])].map(([k,l,lo,hi]) => `<tr><td>${esc(l)}</td>${dates.map(d => { const v = p.labs[d][k], hl = ((p.labFlags || {})[d] || {})[k]; return `<td class="${has(v) ? (hl === 'H' || hl === 'L' ? hl : flag(+v,lo,hi)) : ''}">${has(v)?fmtNum(+v):''}</td>`; }).join('')}</tr>`).join('')}
     </table></div>`, (el, close) => {
       el.querySelectorAll('[data-d]').forEach(th => th.onclick = () => { close(); labForm(p, th.dataset.d); });
     });
