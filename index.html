@@ -246,6 +246,7 @@ table.io .sub{display:block;font-size:11px;color:var(--muted);font-family:-apple
 .oslink{border:1px solid var(--line);background:none;border-radius:8px;padding:4px 10px;font-size:14px;color:var(--accent);margin-right:6px}
 .obmed{margin-left:8px;border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:13px;color:var(--accent);font-weight:400}
 .rabx{cursor:pointer}
+.meds .abxd{color:var(--abx-text);font-size:12px;margin-left:4px}
 .exed{cursor:pointer}.exed .pen{color:var(--accent);font-size:.85em}
 details.pend{margin:16px 2px 30px}
 .sheet.os #orders{border:0;box-shadow:none;padding:0;margin:0}
@@ -899,7 +900,7 @@ function followLine(p, f, withBed){
     : f.examId ? `<button class="fb lab" data-exres="${p.mrn}|${f.examId}">寫結果</button><button class="fb" data-fok="${p.mrn}|${f.id}">已追</button>`
     : `<button class="fb lab" data-fexam="${p.mrn}|${f.id}">寫結果</button><button class="fb" data-fok="${p.mrn}|${f.id}">已追</button>`;
   const ex = f.examId && ((p.status || {}).exams || []).find(y => y.id === f.examId);
-  if(ex) return `<div class="fu"><span class="fw">Image</span><span class="ft exed" data-exdate2="${p.mrn}|${ex.id}">${withBed ? `<b>${esc(bedShort(p.bed))}</b> ` : ''}${esc(ex.text)} <span class="small faint">${wdate(ex.date, ex.time)}</span> <span class="pen">✎</span></span>${btn}</div>`;
+  if(ex) return `<div class="fu"><span class="fw">Image</span><span class="ft">${withBed ? `<b>${esc(bedShort(p.bed))}</b> ` : ''}${esc(ex.text)} <span class="small faint">${wdate(ex.date, ex.time)}</span></span>${btn}</div>`;
   return `<div class="fu"><span class="fw ${tag === 'STAT' ? 'stat' : ''}">${tag}</span><span class="ft">${withBed ? `<b>${esc(bedShort(p.bed))}</b> ` : ''}${esc(f.t)}${f.kind === 'consult' ? ' 待回覆' : ''}${f.due < today() ? ` <span class="small faint">${md(f.due)}</span>` : ''}</span>${btn}</div>`;
 }
 function viewTodo(){
@@ -959,14 +960,13 @@ let osMrn = null, osTab = 'order', osRedraw = null;
 function medsTab(p){
   if(!(p.meds || []).length) return '<div class="small faint" style="padding:12px 0">還沒有用藥資料（每天早上 TeamPro 匯入會帶進來）</div>';
   const diff = p.medDiff || {added:[], changed:[], stopped:[]}, abx = abxList(p), t = today();
-  const when = p.medsDate === t ? '今天' : p.medsDate ? md(p.medsDate) + ' ' : '';
-  const dayOf = n => { const a = abx.find(x => x.k === abxKey(n)) || abx.find(x => n.toLowerCase().includes(x.name.toLowerCase())); return a ? `D${dayDiff(a.start, t) + 1}` : 'Abx'; };
-  const row = (m, cls, tags) => `<div class="mrow ${cls}"><div class="mn">${esc(m.n)}${m.own ? '<span class="own">自備</span>' : ''}<div class="mf">${esc([m.d, m.f].filter(Boolean).join(' '))}</div></div>${tags}</div>`;
+  const dayOf = n => { const a = abx.find(x => x.k === abxKey(n)) || abx.find(x => n.toLowerCase().includes(x.name.toLowerCase())); return a ? ` D${dayDiff(a.start, t) + 1}` : ''; };
+  const note = [diff.added.length ? `新增 ${diff.added.length}` : '', diff.changed.length ? `改 ${diff.changed.length}` : '', diff.stopped.length ? `停 ${diff.stopped.length}` : ''].filter(Boolean).join(' · ');
   const list = [...p.meds].sort((a, b) => (isAbx(b.n) ? 1 : 0) - (isAbx(a.n) ? 1 : 0));
-  return `<div class="small muted" style="margin:2px 0 6px">${p.meds.length} 項${p.medsDate ? ` · 資料來自 ${md(p.medsDate)} 早上的 TeamPro 匯入` : ''}</div>` + list.map(m => { const k = m.n.toLowerCase();
-    const tags = (isAbx(m.n) ? `<span class="mtag abx">${dayOf(m.n)}</span>` : '') + (diff.added.includes(k) ? `<span class="mtag new">${when}新增</span>` : diff.changed.includes(k) ? `<span class="mtag chg">${when}改</span>` : '');
-    return row(m, '', tags); }).join('')
-    + diff.stopped.map(m => row(m, 'stop', `<span class="mtag">${when}停</span>`)).join('');
+  return `<div class="small muted" style="margin:0 0 4px">${p.meds.length} 項${p.medsDate ? ` · ${md(p.medsDate)} 匯入` : ''}${note ? ` · ${note}` : ''}</div><ul class="meds">` + list.map(m => { const k = m.n.toLowerCase();
+    const cls = diff.added.includes(k) ? 'add' : diff.changed.includes(k) ? 'chg' : '';
+    return `<li class="${cls} ${isAbx(m.n) ? 'abx' : ''}"><span class="mn">${esc(m.n)}${isAbx(m.n) ? `<b class="abxd">${dayOf(m.n)}</b>` : ''}${m.own ? '<span class="own">自備</span>' : ''}</span><span class="mf">${esc(m.d)} ${esc(m.f)}</span></li>`; }).join('')
+    + diff.stopped.map(m => `<li class="stop"><span class="mn">${esc(m.n)}</span><span class="mf">${esc(m.d)} ${esc(m.f)}</span></li>`).join('') + '</ul>';
 }
 function orderSheet(p, tab){
   if(!p) return;
@@ -1010,7 +1010,7 @@ function reportCase(p, t, o){
   const w = (d, tm) => `<span class="w">${wdate(d, tm)}</span>`;
   const lines = xs => xs.map(x => `<div>${x}</div>`).join('');
   const exams = visibleExams(p, t).map(e => [e, examState(p, e, t).k]).filter(([, k]) => !['done','seen'].includes(k)).map(([e, k]) =>
-    `<span class="exed ${k === 'today' ? 'td' : ''}" data-exdate2="${p.mrn}|${e.id}">${k === 'wait' ? `<span class="w">待排</span>${esc(e.text)}` : `${w(e.date, k === 'report' ? null : e.time)}${esc(e.text)}${k === 'today' ? '（今天）' : k === 'report' ? ' · 已做，待報告' : ''}`} <span class="pen">✎</span></span>`);
+    `<span class="${k === 'today' ? 'td' : ''}">${k === 'wait' ? `<span class="w">待排</span>${esc(e.text)}` : `${w(e.date, k === 'report' ? null : e.time)}${esc(e.text)}${k === 'today' ? '（今天）' : k === 'report' ? ' · 已做，待報告' : ''}`}</span>`);
   const draws = labSchedule(p, t).map(x => `<span class="${x.when === t ? 'td' : ''}">${w(x.when)}${esc(x.t)}${x.when === t ? '（今天抽）' : ''}${x.next ? ` · 下次 ${wdate(x.next)}` : ''}</span>`);
   const board = (p.board || []).filter(x => x.t).sort((a, b) => b.at.localeCompare(a.at)).map(x => `<span class="w">${md((x.ex && x.exDate) || x.at.slice(0, 10))}</span>${x.ex ? `<b>${esc(x.ex)}</b>：` : ''}${esc(x.t)}`);
   return `<div class="rpt">${esc(head.t)}</div>${vit.length ? `<div class="rpv">${esc(vit.map(x => x.t).join(' · '))}</div>` : ''}
