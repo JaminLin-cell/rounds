@@ -1059,7 +1059,11 @@ function mbdLabel(p, d){
 }
 // ---------- 檢查: 待排 → 已排 → 今天 → 追報告 → 結果 (the date is the one the nurses give on the Kardex) ----------
 const sameExam = (a, b) => !!a && !!b && (a === b || a.startsWith(b) || b.startsWith(a));
-const examResult = (p, e) => (p.board || []).find(b => b.ex && b.t && sameExam(b.ex, e.text));
+// A result belongs to one scheduled exam: by its id; an older result without one only by the same name on the same day
+// (so a second KUB a week later, or 「CT」 vs 「CT chest」, is not taken as done by an earlier result)
+const exNorm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+const exMatch = (b, e) => !!b.ex && (b.exId ? b.exId === e.id : exNorm(b.ex) === exNorm(e.text) && (!b.exDate || !e.date || b.exDate === e.date));
+const examResult = (p, e) => (p.board || []).find(b => b.t && exMatch(b, e));
 function examState(p, e, d){
   const r = examResult(p, e);
   if(r) return {k:'done', r};
@@ -1075,8 +1079,11 @@ const examFollowsDue = (p, d) => ((p.status || {}).exams || []).filter(e => e.da
 const labLabel = t => String(t || '').replace(/\s*\(\d{1,2}\/\d{1,2}\)$/, '');
 function labDrawsToday(p, d){
   const out = [], seen = new Set();
-  for(const f of p.follow || []) if(f.kind === 'lab' && f.due === d && !isStat(f.t)){ out.push(labLabel(f.t)); seen.add(f.src); }
-  for(const x of p.todos || []) if(x.kind === 'lab' && !x.done && x.due === d && !isStat(x.t) && !seen.has(x.id)) out.push(labLabel(x.t));
+  // today's draws, and on today's page also a draw from an earlier day that was never ticked (the same ones labDue counts)
+  const due = x => x.due === d || (d === today() && x.due && x.due < d);
+  const lbl = (x, t) => labLabel(t) + (x.due < d ? `（${md(x.due)} 未抽）` : '');
+  for(const f of p.follow || []) if(f.kind === 'lab' && !f.done && due(f) && !isStat(f.t)){ out.push(lbl(f, f.t)); seen.add(f.src); }
+  for(const x of p.todos || []) if(x.kind === 'lab' && !x.done && due(x) && !isStat(x.t) && !seen.has(x.id)) out.push(lbl(x, x.t));
   return [...new Set(out)];
 }
 // [{when, t, rep}] sorted by date: one-off draws still to come, and each standing order with its next day
@@ -1162,7 +1169,7 @@ function oneLineParts(p, d, opt){
 const LAB_CORE = [['WBC'], ['Hb'], ['BUN','Crea'], ['AST','ALT'], ['CRP']];
 const LAB_CORE_LABEL = {'BUN,Crea':'BUN/Cr', 'AST,ALT':'AST/ALT'};
 function labPanel(p, d){
-  const labs = p.labs || {}, dates = Object.keys(labs).filter(x => x <= d).sort();
+  const labs = p.labs || {}, dates = Object.keys(labs).filter(x => x <= d && Object.values(labs[x] || {}).some(has)).sort();   // a day with no values is not a draw
   const ld = dates[dates.length - 1]; if(!ld) return null;
   const item = k => {
     const kd = [...dates].reverse().find(x => has(labs[x][k])); if(!kd) return null;
@@ -1289,8 +1296,9 @@ function syncAuto(p, t){
     const b = p.board.find(x => x.ex && x.t && sameExam(x.ex, f.ex));
     if(b || exams.some(e => sameExam(e.text, f.ex))){ f.done = true; f.doneOn = t; changed = true; }
   }
-  for(const e of exams){
-    const b = p.board.find(x => x.ex === e.text);
+  for(const e of exams){   // a result follows its exam when the exam is rescheduled; older results get the exam's id once
+    const b = p.board.find(x => x.exId === e.id) || p.board.find(x => !x.exId && x.ex === e.text && (!x.exDate || x.exDate === e.date));
+    if(b && !b.exId){ b.exId = e.id; changed = true; }
     if(b && (b.exDate || null) !== (e.date || null)){ b.exDate = e.date || null; changed = true; }
   }
   return changed;

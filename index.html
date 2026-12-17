@@ -960,9 +960,10 @@ function consultReplySheet(p, f){
   });
 }
 function examResultSheet(p, f){
-  const ex = f.ex || f.t, x = (p.board || []).find(b => b.ex && (b.ex === ex || b.ex.startsWith(ex) || ex.startsWith(b.ex)));
+  const ex = f.ex || f.t, e = {id:f.exId, text:ex, date:f.due};
+  const x = (p.board || []).find(b => f.exId && b.exId === f.exId) || (p.board || []).find(b => !b.exId && exMatch(b, e));
   p.board = p.board || [];
-  boardEditSheet(p, x || {id:uid(), ex, exDate:f.due || today(), t:'', at:new Date().toISOString()});
+  boardEditSheet(p, x || {id:uid(), ex, exId:f.exId || undefined, exDate:f.due || today(), t:'', at:new Date().toISOString()});
 }
 // Order／用藥 window, over 晨間查房, 報告 or Order: the patient page's Order card (quick line, categories opening in place,
 // today's orders) and the medication list, each on its own tab so nothing needs scrolling to reach
@@ -3240,7 +3241,7 @@ document.addEventListener('click', e => {
   if(xd){ const [mrn, id] = xd.dataset.exdate2.split('|'), p = S.patients[mrn]; if(p) examSheet(p, id); return; }
   const xr = e.target.closest('[data-exres]');
   if(xr){ const [mrn, id] = xr.dataset.exres.split('|'), p = S.patients[mrn], ex = p && ((p.status || {}).exams || []).find(y => y.id === id);
-    if(ex) examResultSheet(p, {ex:ex.text, due:ex.date}); return; }
+    if(ex) examResultSheet(p, {ex:ex.text, exId:ex.id, due:ex.date}); return; }
   const fb = e.target.closest('[data-fok],[data-flab],[data-fexam],[data-fcon]');
   if(fb){
     if(fb.dataset.fok && fb.dataset.fok.includes('|ex:')){ const [mrn, id] = fb.dataset.fok.split('|ex:'), p = S.patients[mrn], ex = p && ((p.status || {}).exams || []).find(y => y.id === id);
