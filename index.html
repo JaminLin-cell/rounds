@@ -247,6 +247,18 @@ table.io .sub{display:block;font-size:11px;color:var(--muted);font-family:-apple
 .oslink{border:1px solid var(--line);background:none;border-radius:8px;padding:4px 10px;font-size:14px;color:var(--accent);margin-right:6px}
 .obmed{margin-left:8px;border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:13px;color:var(--accent);font-weight:400}
 .rabx{cursor:pointer}
+.rsech{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;color:var(--text);font-size:16px;padding:2px 0;text-align:left}
+.rsech .sum{flex:1;min-width:0;color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rsech i{font-style:normal;color:var(--accent);font-size:14px}
+.rsecb{margin-top:8px}.rsec #orders{border:0;box-shadow:none;padding:0;margin:0;background:none}.rsec #orders>h2{display:none}
+.rpsw{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;align-items:flex-start;transition:height .2s;overscroll-behavior-x:contain}
+.rpsw::-webkit-scrollbar{display:none}
+.rpp{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}
+.rpm{padding-left:14px;box-sizing:border-box}.rpmh{font-weight:600;margin:2px 0 4px}
+.rpdots{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:8px;cursor:pointer}
+.rpdots i{width:7px;height:7px;border-radius:50%;background:var(--line)}.rpdots i.on{background:var(--accent)}
+.rpdots span{font-size:12px;color:var(--faint);margin-left:6px}
+.rpoe{cursor:pointer;border-radius:8px}.rpoe:active{background:var(--bg)}.rpoed{font-size:12px;color:var(--accent);margin-top:2px}
+.fu .fnm{color:var(--muted);font-weight:400}
 .lother{border:0;background:none;color:var(--accent);font-size:14px;padding:6px 0 6px 10px}
 .mstale{color:var(--amber);font-weight:600}
 .rtodo{background:#fff3dc;color:#8a5a00;border-radius:8px;padding:6px 10px;font-size:14px;margin:6px 0 0}
@@ -869,14 +881,16 @@ const ICON = {
   cam:'<svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   down:'<svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
   round:'<svg class="i" viewBox="0 0 24 24"><path d="M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0M12 5v2.5M4.6 9.6l1.8 1.3M19.4 9.6l-1.8 1.3M8 21h8"/></svg>',
+  follow:'<svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M11 8v3.2l2.2 1.4"/></svg>',
   report:'<svg class="i" viewBox="0 0 24 24"><path d="M5 5.5h14v10H10l-4 3.5v-3.5H5z"/><path d="M8.5 9h7M8.5 12h4.5"/></svg>',
   more:'<svg class="i" viewBox="0 0 24 24" style="fill:currentColor"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>'
 };
 
 // ---------- tab bar ----------
 function tabbar(route){
-  const n = admittedOpenOrders().reduce((a, x) => a + x.items.length + x.follow.length, 0);
-  const tabs = [['#/round',ICON.round,'晨間查房',['round']],['#/',ICON.list,'病人',['','p']],['#/report',ICON.report,'報告',['report']],['#/todo',ICON.todo,`Order${n ? `<span class="tbn">${n}</span>` : ''}`,['todo']]];
+  const rows = admittedOpenOrders(), n = rows.reduce((a, x) => a + x.items.length, 0), nf = rows.reduce((a, x) => a + x.follow.length, 0);
+  const tabs = [['#/',ICON.list,'病人',['','p']],['#/round',ICON.round,'晨間查房',['round']],['#/follow',ICON.follow,`待追${nf ? `<span class="tbn">${nf}</span>` : ''}`,['follow']],
+    ['#/report',ICON.report,'報告',['report']],['#/todo',ICON.todo,`Order${n ? `<span class="tbn">${n}</span>` : ''}`,['todo']]];
   $('#tabbar').innerHTML = tabs.map(([h,i,l,rs]) => `<a href="${h}" class="${rs.includes(route)?'on':''}">${i}${l}</a>`).join('');
 }
 
@@ -915,21 +929,20 @@ function followLine(p, f, withBed){
     : f.examId ? `<button class="fb lab" data-exres="${p.mrn}|${f.examId}">寫結果</button><button class="fb" data-fok="${p.mrn}|${f.id}">已追</button>`
     : `<button class="fb lab" data-fexam="${p.mrn}|${f.id}">寫結果</button><button class="fb" data-fok="${p.mrn}|${f.id}">已追</button>`;
   const ex = f.examId && ((p.status || {}).exams || []).find(y => y.id === f.examId);
-  if(ex) return `<div class="fu"><span class="fw">Image</span><span class="ft">${withBed ? `<b>${esc(bedShort(p.bed))}</b> ` : ''}${esc(ex.text)} <span class="small faint">${wdate(ex.date, ex.time)}</span></span>${btn}</div>`;
-  return `<div class="fu"><span class="fw ${tag === 'STAT' ? 'stat' : ''}">${tag}</span><span class="ft">${withBed ? `<b>${esc(bedShort(p.bed))}</b> ` : ''}${esc(f.t)}${f.kind === 'consult' ? ' 待回覆' : ''}${f.due < today() ? ` <span class="small faint">${md(f.due)}</span>` : ''}</span>${btn}</div>`;
+  const who = withBed ? `<b>${esc(bedShort(p.bed))}</b> <span class="fnm">${esc(p.name || '')}</span> ` : '';
+  if(ex) return `<div class="fu"><span class="fw">Image</span><span class="ft">${who}${esc(ex.text)} <span class="small faint">${wdate(ex.date, ex.time)}</span></span>${btn}</div>`;
+  return `<div class="fu"><span class="fw ${tag === 'STAT' ? 'stat' : ''}">${tag}</span><span class="ft">${who}${esc(f.t)}${f.kind === 'consult' ? ' 待回覆' : ''}${f.due < today() ? ` <span class="small faint">${md(f.due)}</span>` : ''}</span>${btn}</div>`;
 }
 function viewTodo(){
   const t = today(), rows = admittedOpenOrders();
   const n = rows.reduce((a, x) => a + x.items.length, 0), nf = rows.reduce((a, x) => a + x.follow.length, 0);
   const nd = rows.reduce((a, x) => a + x.list.filter(y => y.done).length, 0);
-  let html = `<div class="top"><h1>Order 待辦</h1><span class="sp"></span><span class="small muted">${[n ? `${n} 項未開` : '', nf ? `待追 ${nf}` : '', nd ? `今天已開 ${nd}` : ''].filter(Boolean).join(' · ')}</span></div><div class="wrap">
-    <div class="small muted" style="margin:0 2px 8px">勾選＝已經在 HIS 開好。抽血、會診勾了之後，會在該追的那天排進「待追結果」；檢查在 Kardex 的檢查日排進來。</div>`;
-  const fol = rows.filter(x => x.follow.length);
-  if(fol.length) html += `<div class="sech">待追結果 <span>${nf}</span></div><div class="ob">${fol.map(({p, follow}) => follow.map(f => followLine(p, f, true)).join('')).join('')}</div>`;
+  let html = `<div class="top"><h1>Order 待辦</h1><span class="sp"></span><span class="small muted">${[n ? `${n} 項未開` : '', nd ? `今天已開 ${nd}` : ''].filter(Boolean).join(' · ')}</span></div><div class="wrap">
+    <div class="small muted" style="margin:0 2px 8px">勾選＝已經在 HIS 開好。抽血、會診勾了之後，會在該追的那天排進「待追」分頁。</div>`;
   // every admitted bed is listed, so a bed with nothing today reads as 「沒事」 rather than being missing
   const all = bedOrder(), byMrn = new Map(rows.map(x => [x.p.mrn, x]));
   if(!all.length) html += '<div class="card" style="text-align:center;padding:28px 12px"><div class="muted">今天沒有住院病人</div></div>';
-  else html += `<div class="sech">今天的 order <span>依床號${!n && !nf ? ' · 全部開好了 ✓' : ''}</span></div>`;
+  else html += `<div class="sech">今天的 order <span>依床號${!n ? ' · 全部開好了 ✓' : ''}</span></div>`;
   for(const p of all){
     const r = byMrn.get(p.mrn), list = r ? r.list : [], items = r ? r.items : [];
     const head = `<button class="obh" data-go="${p.mrn}"><b>${esc(bedShort(p.bed) || '—')}</b><span>${esc(p.name || '#' + p.mrn)}</span><span class="sp"></span>${list.length ? '' : '<span class="nil">今天沒有 order</span>'}${(p.meds || []).length ? `<span class="obmed" role="button" data-obmed="${p.mrn}">用藥</span>` : ''}<span class="ar">›</span></button>`;
@@ -941,6 +954,28 @@ function viewTodo(){
     const [mrn, id] = cb.dataset.otodo.split('|'), p = S.patients[mrn], x = p && p.todos.find(y => y.id === id); if(!x) return;
     act(`${bedShort(p.bed) || p.name}：${cb.checked ? '已開' : '改回未開'}`, () => { if(tickTodo(p, x, cb.checked, t) === 'next') toast(`下次 ${md(x.due)}（${wd(x.due)}）`); });
   };
+}
+
+// 報告 card body: swipe left for 用藥. The strip takes the height of the page in view; the dots and hint follow; a card left on 用藥 stays there.
+function initRpSwipe(){
+  document.querySelectorAll('[data-rpsw]').forEach(sw => {
+    const m = sw.dataset.rpsw, panes = sw.children, dots = document.querySelector(`[data-rpdots="${m}"]`);
+    const fit = () => { const i = sw.scrollLeft > sw.clientWidth / 2 ? 1 : 0; sw.style.height = panes[i].scrollHeight + 'px';
+      if(dots){ dots.children[0].classList.toggle('on', !i); dots.children[1].classList.toggle('on', !!i); dots.querySelector('span').textContent = i ? '‹ 往右滑回報告' : '往左滑看用藥 ›'; }
+      i ? rpMeds.add(m) : rpMeds.delete(m); };
+    if(rpMeds.has(m)) sw.scrollLeft = sw.clientWidth;
+    fit();
+    let tm; sw.addEventListener('scroll', () => { clearTimeout(tm); tm = setTimeout(fit, 90); }, {passive:true});
+  });
+}
+// ================= 待追: results to chase (lab, exam, consult), every bed with its name, in bed order =================
+function viewFollow(){
+  const t = today(), rows = admittedOpenOrders().filter(x => x.follow.length), nf = rows.reduce((a, x) => a + x.follow.length, 0);
+  let html = `<div class="top"><h1>待追</h1><span class="sp"></span><span class="small muted">${nf ? `${nf} 項` : ''}</span></div><div class="wrap">`;
+  html += nf ? `<div class="ob">${rows.map(({p, follow}) => follow.map(f => followLine(p, f, true)).join('')).join('')}</div>`
+    : '<div class="card" style="text-align:center;padding:28px 12px"><div class="muted">目前沒有要追的結果 ✓</div></div>';
+  html += `<div class="small muted" style="margin:10px 2px">抽血、會診在 Order 勾「已開」後，會在該追的那天出現在這裡；檢查到了 Kardex 排的那天出現，寫完結果就消失。</div>`;
+  $('#app').innerHTML = html + '</div>';
 }
 
 // ================= 報告模式: one line per bed + today's orders, to read to the attending =================
@@ -973,6 +1008,8 @@ function examResultSheet(p, f){
 // Order／用藥 window, over 晨間查房, 報告 or Order: the patient page's Order card (quick line, categories opening in place,
 // today's orders) and the medication list, each on its own tab so nothing needs scrolling to reach
 let osMrn = null, osTab = 'order', osRedraw = null;
+function qfFirst(root){ const card = root.querySelector('#orders'), qf = root.querySelector('#orders [data-form="todo"]'), qp = root.querySelector('#orders [data-qpv]');
+  if(card && qf){ if(qp) card.prepend(qp); card.prepend(qf); } }   // quick line first, then the categories
 function medsTab(p){
   if(!(p.meds || []).length) return '<div class="small faint" style="padding:12px 0">還沒有用藥資料（每天早上 TeamPro 匯入會帶進來）</div>';
   const diff = p.medDiff || {added:[], changed:[], stopped:[]}, abx = abxList(p), t = today();
@@ -997,8 +1034,7 @@ function orderSheet(p, tab){
       const inp = box.querySelector('[data-form="todo"] input'), typed = inp ? inp.value : '';
       el.querySelector('[data-ostitle]').innerHTML = `${osTab === 'med' ? '用藥' : 'Order'} <small>${esc(bedShort(p.bed) || '')} ${esc(p.name || '')}</small>`;
       box.innerHTML = osTab === 'med' ? medsTab(p) : CARD_RENDER.orders(p, t);
-      const card = box.querySelector('#orders'), qf = box.querySelector('[data-form="todo"]'), qp = box.querySelector('[data-qpv]');
-      if(card && qf){ if(qp) card.prepend(qp); card.prepend(qf); }   // quick line first, then the categories
+      qfFirst(box);
       const ni = box.querySelector('[data-form="todo"] input'); if(ni && typed) ni.value = typed;
       initWheels();
     };
@@ -1103,27 +1139,29 @@ function viewReport(){
     const todos = (p.todos || []).filter(x => (openTodos(p).includes(x) || (x.done && x.doneOn === t)) && !(mbd && x.kind === 'mbd')), fol = allFollows(p, t);
     const abx = abxList(p).map(a => `${a.name} D${dayDiff(a.start, t) + 1}`).join('、');
     html += `<div class="rp" data-rpo="${p.mrn}"><div class="rph"><b>${esc(bedShort(p.bed) || '—')}</b><span>${esc(p.name || '')}</span>${o.abx !== false ? `<span class="rabx ${abx ? '' : 'no'}">${esc(abx || 'No Abx')}</span>` : ''}<span class="sp"></span><button class="ar" data-go="${p.mrn}" aria-label="病人頁">›</button></div>
+      <div class="rpsw" data-rpsw="${p.mrn}"><div class="rpp">
       ${reportCase(p, t, o)}
-      ${todos.length || fol.length ? `<div class="rpo">${rrow('Order', todos.map(x => `<div>${x.done ? '<span class="ck">✓</span>' : '□'} ${esc(todoText(x, t))}</div>`).join('') + fol.map(f => `<div class="fuq">追 ${esc(f.t)}${f.kind === 'consult' ? ' 待回覆' : ''}</div>`).join(''))}</div>` : ''}
+      <div class="rpo rpoe" data-rpord="${p.mrn}">${rrow('Order', (todos.length || fol.length ? todos.map(x => `<div>${x.done ? '<span class="ck">✓</span>' : '□'} ${esc(todoText(x, t))}</div>`).join('') + fol.map(f => `<div class="fuq">追 ${esc(f.t)}${f.kind === 'consult' ? ' 待回覆' : ''}</div>`).join('') : '<div class="faint">今天沒有 order</div>') + '<div class="rpoed">點這裡改 order ›</div>')}</div>
       ${mbd ? `<div class="rpo rmbd">${rrow('出院', `<div>${mbdTodo ? (mbdTodo.done ? '<span class="ck">✓</span> ' : '□ ') : ''}${esc(mbd)}</div>`)}</div>` : ''}
-      <div class="rpb"><button data-rpmed="${p.mrn}" class="${rpMeds.has(p.mrn) ? 'on' : ''}">用藥 ${(p.meds || []).length || ''} ${rpMeds.has(p.mrn) ? '▴' : '▾'}</button><button data-rpord="${p.mrn}">＋ Order</button></div>
-      ${rpMeds.has(p.mrn) ? `<div class="rpm" data-rpmed="${p.mrn}">${medsTab(p)}</div>` : ''}</div>`;
+      </div><div class="rpp rpm"><div class="rpmh">用藥</div>${medsTab(p)}</div></div>
+      <div class="rpdots" data-rpdots="${p.mrn}"><i class="on"></i><i></i><span>${rpMeds.has(p.mrn) ? '‹ 往右滑回報告' : '往左滑看用藥 ›'}</span></div></div>`;
   }
   if(!list.length) html += '<div class="empty-state">今天沒有住院中的病人</div>';
-  $('#app').innerHTML = html + '<div class="small faint" style="text-align:center;line-height:1.6">□ 還沒在 HIS 開 · ✓ 已在 HIS 開好 · 追＝今天要追的結果<br>「用藥」在卡片裡展開、「＋ Order」記 VS 說的；› 病人資料</div></div>';
+  $('#app').innerHTML = html + '<div class="small faint" style="text-align:center;line-height:1.6">□ 還沒在 HIS 開 · ✓ 已在 HIS 開好 · 追＝今天要追的結果<br>點 Order 那一列改 order；卡片往左滑看用藥；› 病人資料</div></div>';
+  initRpSwipe();
   $('#app').onclick = e => {
     const c = e.target.closest('[data-rpo]');
-    // 用藥 opens inside the card (tap again, or on the list, to close); ＋ Order opens the Order window; the rest of the card does nothing
-    const rm = e.target.closest('[data-rpmed]') || (c && e.target.closest('.rabx') ? {dataset:{rpmed:c.dataset.rpo}} : null);
-    if(rm){ const m = rm.dataset.rpmed; rpMeds.has(m) ? rpMeds.delete(m) : rpMeds.add(m); focusMrn = m; const y = window.scrollY; render(); window.scrollTo(0, y); return; }
-    const ro = e.target.closest('[data-rpord]'); if(ro) return orderSheet(S.patients[ro.dataset.rpord]);
+    // the Order row opens the Order window; the Abx label or the dots flip the card to 用藥 and back
+    const flip = (c && e.target.closest('.rabx')) || e.target.closest('[data-rpdots]');
+    if(flip && c){ const sw = c.querySelector('[data-rpsw]'); sw.scrollTo({left: sw.scrollLeft > 10 ? 0 : sw.clientWidth, behavior:'smooth'}); return; }
+    const ro = e.target.closest('[data-rpord]'); if(ro){ focusMrn = ro.dataset.rpord; return orderSheet(S.patients[ro.dataset.rpord]); }
     const b = e.target.closest('[data-rfl]'); if(!b) return;
     const h = document.getElementById('fl-' + b.dataset.rfl), bar = document.querySelector('.rfl');
     if(h) window.scrollTo({top:h.getBoundingClientRect().top + window.scrollY - (bar ? bar.getBoundingClientRect().bottom : 100) - 4, behavior:'smooth'}); };
 }
 
 // ================= 晨間查房: one bed per page — Vital → I/O (yesterday) → Lab (today) → Kardex =================
-let roundUI = {i:0, back:null};
+let roundUI = {i:0, back:null, secs:new Set()};
 function viewRound(keep){
   const t = today(), yd = addDays(t, -1), list = bedOrder();
   const keepY = window.scrollY;   // a re-render of the same bed (a Kardex choice, an I/O toggle…) stays where the finger is
@@ -1149,7 +1187,7 @@ function viewRound(keep){
   const vits = vitWindow(p, t).sort((a, b) => b.at.localeCompare(a.at));
   const exams = visibleExams(p, t);
   $('#app').innerHTML = `<div class="top"><a class="ib" href="#/" aria-label="結束">‹</a><span class="sp"></span>
-    <button class="rob" data-rorder>Order</button><button class="rob" data-rmed>用藥</button><span class="sp"></span><span class="rhn"><span>${roundUI.i + 1} / ${list.length}</span></span></div>
+<span class="sp"></span><span class="rhn"><span>${roundUI.i + 1} / ${list.length}</span></span></div>
     <div class="rbeds">${list.map((x, j) => `<button data-rj="${j}" class="${j === roundUI.i ? 'on' : (x.ioSeen === t || ((x.labs || {})[t])) ? 'ok' : ''}">${esc(bedShort(x.bed) || '—')}${(n => n ? `<span class="badge">${n}</span>` : '')(todayTasks(x, t).length)}</button>`).join('')}</div>
     <div class="wrap">
     <div class="olc" data-go="${p.mrn}"><small>${esc(bedShort(p.bed))} ${esc(p.name || '')} · 點這裡改診斷／病史</small>${oneLineHtml(p, t, false, {lab:false})}</div>
@@ -1185,6 +1223,13 @@ function viewRound(keep){
       <div class="kxe"><span class="l">Exam</span><div class="exl">${exams.map(e => { const x = examLine(p, e, t);
         return `<div class="exr ${x.cls}"><span>${esc(x.t)}</span>${x.act === 'date' ? `<button data-exdate="${e.id}">${e.date ? '改' : '填日期'}</button>` : x.act === 'res' ? `<button data-exdate="${e.id}">改</button><button class="p" data-exres="${p.mrn}|${e.id}">寫結果</button>` : ''}</div>`; }).join('') || '<div class="exr"><span>—</span></div>'}
         <button class="exadd2" data-rkx="exam">＋ 已排的檢查</button></div></div></div>
+    ${(() => {   // Order and 用藥 under the Kardex: one summary line each, opened in place (they stay open from bed to bed)
+      const open = openTodos(p).length, doneT = (p.todos || []).filter(x => x.done && x.doneOn === t).length, diff = p.medDiff || {added:[], changed:[], stopped:[]};
+      const oSum = [open ? `待開 ${open}` : '', doneT ? `已開 ${doneT}` : ''].filter(Boolean).join(' · ') || '今天沒有 order';
+      const mSum = (p.meds || []).length ? [`${p.meds.length} 項`, diff.added.length ? `新增 ${diff.added.length}` : '', diff.stopped.length ? `停 ${diff.stopped.length}` : ''].filter(Boolean).join(' · ') : '沒有用藥資料';
+      const sec = (k, n, title, sum, body) => `<div class="card rs rsec ${roundUI.secs.has(k) ? 'open' : ''}"><button class="rsech" data-rsec="${k}"><span class="n">${n}</span><b>${title}</b><span class="sum">${esc(sum)}</span><i>${roundUI.secs.has(k) ? '收起' : '展開 ›'}</i></button>${roundUI.secs.has(k) ? `<div class="rsecb">${body()}</div>` : ''}</div>`;
+      return sec('order', 5, 'Order', oSum, () => CARD_RENDER.orders(p, t)) + sec('med', 6, '用藥', mSum, () => medsTab(p));
+    })()}
     <div class="rnav"><button data-rstep="-1" ${roundUI.i ? '' : 'disabled'}>‹ 上一床</button><button class="go" data-rstep="1">${roundUI.i === list.length - 1 ? '完成，看報告 ›' : '下一床 ›'}</button></div>
     <div class="small faint" style="text-align:center;margin-top:8px">數字一輸入就存好。I/O 三班或全天依主治（設定 → 三班報告的主治）。</div></div>`;
   const same = keep && roundUI.shown === p.mrn; roundUI.shown = p.mrn;
@@ -1228,16 +1273,18 @@ function viewRound(keep){
   };
   app.onkeydown = e => { if(e.key !== 'Enter' || !e.target.matches('[data-rio],[data-rbal],[data-rlab]')) return; e.preventDefault();
     const all = [...app.querySelectorAll('[data-rio],[data-rbal],[data-rlab]')], i = all.indexOf(e.target); if(all[i + 1]) all[i + 1].focus(); else e.target.blur(); };
+  qfFirst(app); if(roundUI.secs.has('order')) initWheels();
   app.onclick = e => {
+    const sc = e.target.closest('[data-rsec]');
+    if(sc){ const k = sc.dataset.rsec; roundUI.secs.has(k) ? roundUI.secs.delete(k) : roundUI.secs.add(k); render(); return; }
+    if(e.target.closest('.rsec #orders')) return detailClick(e, p);   // the Order card works here as in the Order window
     const sp = e.target.closest('.spanel [data-sset],.spanel [data-sivft]');
     if(sp){ const k = sp.dataset.sset; statusClick(p, sp);
       if(k && !['ivfpick','ngk','tube','tubeother'].includes(k)){ statusUI.open = null; render(); }   // a choice made: fold the panel (tubes stay open to toggle several)
       return; }
-    const b = e.target.closest('[data-rj],[data-rstep],[data-rvit],[data-rsg],[data-rkx],[data-rlabphoto],[data-rlabtype],[data-rio-more],[data-rnoio],[data-exdate],[data-rorder],[data-rmed],[data-rpo2],[data-rcx],[data-go]'); if(!b) return;
+    const b = e.target.closest('[data-rj],[data-rstep],[data-rvit],[data-rsg],[data-rkx],[data-rlabphoto],[data-rlabtype],[data-rio-more],[data-rnoio],[data-exdate],[data-rpo2],[data-rcx],[data-go]'); if(!b) return;
     const ds = b.dataset;
     if(ds.exdate) return examSheet(p, ds.exdate);
-    if(ds.rorder != null) return orderSheet(p);
-    if(ds.rmed != null) return orderSheet(p, 'med');
     if(ds.rcx != null) return cultureSheet(p);
     if(ds.rpo2){ if(ds.rpo2 === 'path') act(p.pathDone === p.opDate ? '病理改回未出' : '病理報告已出', () => { p.pathDone = p.pathDone === p.opDate ? null : p.opDate; });
       else act('術後', () => togglePostop(p, ds.rpo2, t), {toast:false}); return; }
@@ -1292,8 +1339,9 @@ function attendingsForMonth(m){
 // ⋯ on the patient list: the pages used once a day or less
 function moreSheet(){
   sheet(`<h3>更多<span class="sp"></span><button class="ib" data-close>關閉</button></h3>
-    <div class="menu"><a href="#/import">${ICON.import}匯入 TeamPro</a><a href="#/or">${ICON.cal}手術排程</a><a href="#/settings">${ICON.gear}設定</a></div>`, (el, close) => {
+    <div class="menu"><a href="#" data-addp>${ICON.plus}新增病人（手動）</a><a href="#/or">${ICON.cal}手術排程</a><a href="#/settings">${ICON.gear}設定</a></div>`, (el, close) => {
     el.querySelectorAll('.menu a').forEach(a => a.onclick = () => close());
+    el.querySelector('[data-addp]').onclick = e => { e.preventDefault(); close(); editPatient(null); };
   });
 }
 // ? on the patient list: what every color and mark means
@@ -1318,7 +1366,7 @@ function viewList(){
   let html = `<div class="top lhead"><button class="ib" data-date="${addDays(d, -1)}" aria-label="前一天">${ICON.back}</button>
     <h1><button class="dtog" data-calt aria-expanded="${calOpen}">${md(d)}（${wd(d)}）<span class="car">${calOpen ? '▴' : '▾'}</span></button><span class="sub">${pts.length} 位${d===t?'':d<t?' · 過去':' · 未來'}</span></h1>
     <button class="ib" data-date="${addDays(d, 1)}" aria-label="後一天">${ICON.fwd}</button>${d!==t?`<button class="ib today" data-date="${t}">今天</button>`:''}
-    <button class="ib q" data-legend aria-label="顏色說明">?</button><button class="ib" data-add aria-label="新增病人">${ICON.plus}</button><button class="ib" data-more aria-label="更多">${ICON.more}</button></div>
+    <button class="ib q" data-legend aria-label="顏色說明">?</button><a class="ib" href="#/import" aria-label="匯入 TeamPro">${ICON.import}</a><button class="ib" data-more aria-label="更多">${ICON.more}</button></div>
     ${calOpen ? `<div class="cal"><div class="calhead"><span class="m">${sd.getFullYear()} 年 ${sd.getMonth()+1} 月（點這裡選日期）<input type="date" id="jump" value="${d}"></span></div>${weekStrip(d, listDot)}<div class="calnote">圓點＝那天有到期的 order 或預約入院</div></div>` : ''}
 `;
   if(atts.length > 1) html += `<div class="seg">${['', ...atts].map(a => `<button data-filter="${esc(a)}" class="${a===f?'on':''}">${a?esc(a):'全部'}</button>`).join('')}</div>`;
@@ -1947,8 +1995,12 @@ function orderPanel(p, d){
         ${c.contrast ? `<div class="chips" style="margin-top:6px">${b('data-imgcon="+"', '+Contrast', u.imgContrast === '+' ? 'on' : '')}${b('data-imgcon="-"', '−Contrast', u.imgContrast === '-' ? 'on' : '')}</div>` : ''}
         <div class="lbl">備註</div>
         <div class="chips">${b('data-imgflag="urgent"', '急', u.imgUrgent ? 'on' : '')}${b('data-imgflag="self"', '自費', u.imgSelf ? 'on' : '')}</div>
-        <div class="inl">${keep('imgDate', '', 'date')}<button class="btn sm" data-o="exam">加入</button></div>`;
-      const pre = imageText({cat:c.k, items:its, other:u.imgOther, contrast:u.imgContrast, urgent:u.imgUrgent, self:u.imgSelf, date:u.imgDate});
+        <div class="lbl">何時？<span class="faint" style="font-weight:400"> 還不知道就選「待排」，之後在晨間查房 Kardex 補</span></div>
+        <div class="chips">${[['wait','待排'], ['today',`今天 ${md(today())}`], ['tom',`明天 ${md(addDays(today(), 1))}`], ['pick','選日期']].map(([k, l]) => b(`data-imgwhen="${k}"`, l, (u.imgWhen || 'wait') === k ? 'on' : '')).join('')}</div>
+        ${u.imgWhen === 'pick' ? `<div class="inl">${keep('imgDate', '', 'date')}</div>` : ''}
+        ${u.imgWhen && u.imgWhen !== 'wait' ? `<div class="inl">${keep('imgTime', '時間（可空白），例如 1400')}</div>` : ''}
+        <div class="row2"><button class="btn sm" data-o="exam">加入</button></div>`;
+      const pre = imageText({cat:c.k, items:its, other:u.imgOther, contrast:u.imgContrast, urgent:u.imgUrgent, self:u.imgSelf});
       if(pre) html += `<div class="lbl" style="margin-top:8px">將加入：<b style="color:var(--text)">Arrange ${esc(pre)}</b></div>`;
       return html;
     }
@@ -2045,7 +2097,7 @@ function detailClick(e, p){
     boardEditSheet(p, x);
     return;
   }
-  const el = e.target.closest('[data-act],[data-ocat],[data-o],[data-ivft],[data-labset],[data-imgcat],[data-imgitem],[data-imgcon],[data-imgflag],[data-tubemode],[data-rtcday],[data-drugself],[data-dcmeds],[data-sex],[data-delexam],[data-chk],[data-iodate],[data-labedit],[data-delflag]');
+  const el = e.target.closest('[data-act],[data-ocat],[data-o],[data-ivft],[data-labset],[data-imgcat],[data-imgitem],[data-imgcon],[data-imgflag],[data-imgwhen],[data-tubemode],[data-rtcday],[data-drugself],[data-dcmeds],[data-sex],[data-delexam],[data-chk],[data-iodate],[data-labedit],[data-delflag]');
   if(!el) return;
   const u = orderUI, ds = el.dataset;
   const panelVal = sel => { const x = document.querySelector(sel); return x ? x.value.trim() : ''; };
@@ -2087,6 +2139,7 @@ function detailClick(e, p){
   if(ds.imgitem){ u.imgItems = toggle(u.imgItems, ds.imgitem); render(); return; }
   if(ds.imgcon){ u.imgContrast = u.imgContrast === ds.imgcon ? null : ds.imgcon; render(); return; }
   if(ds.imgflag){ const k = ds.imgflag === 'urgent' ? 'imgUrgent' : 'imgSelf'; u[k] = !u[k]; render(); return; }
+  if(ds.imgwhen){ u.imgWhen = ds.imgwhen; render(); return; }
   if(ds.tubemode){ u.tubeMode = ds.tubemode; render(); return; }
   if(ds.rtcday){ u.rtcDay = u.rtcDay === ds.rtcday ? null : ds.rtcday; render(); return; }
   if(el.hasAttribute('data-drugself')){ const n = panelVal('[data-drugname]'); u.self = !u.self; render(); const x = document.querySelector('[data-drugname]'); if(x) x.value = n; return; }
@@ -2108,8 +2161,11 @@ function detailClick(e, p){
   if(o === 'exam'){
     const text = imageText({cat:u.imgCat, items:u.imgItems, other:u.imgOther, contrast:u.imgContrast, urgent:u.imgUrgent, self:u.imgSelf, date:u.imgDate});
     if(!text) return toast('先選檢查項目');
-    const date = u.imgDate || null;
-    return placeOrder(p, 'exam', {text, date}, {due:date});
+    const w = u.imgWhen || 'wait', date = w === 'today' ? today() : w === 'tom' ? addDays(today(), 1) : w === 'pick' ? (u.imgDate || null) : null;
+    if(w === 'pick' && !date) return toast('請選日期');
+    const time = date && (u.imgTime || '').trim() ? normTime(u.imgTime.trim()) : null;
+    Object.assign(u, {imgWhen:'wait', imgDate:'', imgTime:''});
+    return placeOrder(p, 'exam', {text, date, time}, {due:date});
   }
   if(o === 'tubeIn'){ const note = (u.tubeNote || '').trim(); return placeOrder(p, 'tubeIn', {name: ds.v + (note ? ` (${note})` : '')}); }
   if(o === 'tubeOut') return placeOrder(p, o, {name:ds.v});
@@ -3190,6 +3246,7 @@ function render(){
   else if(route === 'or') viewOR();
   else if(route === 'report'){ viewReport(); if(cameFrom.startsWith('p/')) restorePos('report', cameFrom); else if(tabSwitch) focusRow(focusMrn); }
   else if(route === 'round'){ if(tabSwitch && focusMrn) roundUI.mrn = focusMrn; viewRound(cameFrom === h); }
+  else if(route === 'follow') viewFollow();
   else if(route === 'todo'){ viewTodo(); if(cameFrom.startsWith('p/')) restorePos('todo', cameFrom); else if(tabSwitch) focusRow(focusMrn); }
   else if(route === 'import') viewImport();
   else if(route === 'settings') viewSettings();
@@ -3238,7 +3295,7 @@ function restorePos(route, cameFrom){
     box.classList.add('flash'); setTimeout(() => box.classList.remove('flash'), 1200);
   });
 }
-const curPatient = () => (osMrn && S.patients[osMrn]) || S.patients[decodeURIComponent(location.hash.split('/')[2] || '')];
+const curPatient = () => (osMrn && S.patients[osMrn]) || (location.hash.startsWith('#/round') && S.patients[roundUI.mrn]) || S.patients[decodeURIComponent(location.hash.split('/')[2] || '')];
 document.addEventListener('click', e => {
   if(e.target.closest('[data-calt]')){ S.settings.calOpen = !S.settings.calOpen; save(); render(); return; }
   if(e.target.closest('[data-legend]')) return legendSheet();

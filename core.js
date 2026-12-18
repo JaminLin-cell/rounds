@@ -643,7 +643,7 @@ function applyOrder(p, kind, data, d){
     case 'lab': t = data.rep ? `${data.set} ${data.label}` : `${data.set} on ${data.label} (${md(data.due)})`; break;
     case 'exam': {   // 「2D echo、Thallium」 is two exams: each gets its own Kardex date
       for(const x of splitExams(data.text)) st.exams.push({id:uid(), text:x, date:data.date || null, time:data.time || null});
-      t = 'Arrange ' + data.text; break;
+      t = 'Arrange ' + data.text + (data.date ? `（${wdate(data.date, data.time)}）` : ''); break;
     }
     case 'tubeOut': queueNext(st, {kind:'tubeOut', name:data.name}, d); t = `remove ${data.name}`; break;
     case 'tubeIn': queueNext(st, {kind:'tubeIn', name:data.name}, d); t = `on ${data.name}`; break;
