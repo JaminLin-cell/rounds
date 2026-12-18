@@ -82,6 +82,9 @@ function bedShort(b){
   const bed = num.slice(0,2) === pad(fl) ? num.slice(2) : num;
   return `${fl}${wing.toUpperCase()}${bed}${suf.toUpperCase()}`;
 }
+// Bed order: imported "S08F1010C" and hand-typed "8F10C" / "8f10c" sort as the same thing, numerically (8F before 10G); no bed last.
+const bedKey = b => bedShort(String(b || '').trim()).toUpperCase();
+const byBed = (a, b) => { const x = bedKey(a.bed), y = bedKey(b.bed); return (!x - !y) || x.localeCompare(y, 'en', {numeric:true}); };
 function mdToYmd(mo, d, ref){
   const y = +ref.slice(0,4);
   const s = `${y}-${pad(mo)}-${pad(d)}`;
@@ -258,7 +261,7 @@ function stayOn(p, d){
 function attOrder(p){ const i = S.attendings.indexOf(p.attending); return i < 0 ? 999 : i; }
 function patientsOn(d, filter){
   return Object.values(S.patients).filter(p => (!filter || p.attending === filter) && stayOn(p, d))
-    .sort((a,b) => attOrder(a) - attOrder(b) || String(a.bed||'~').localeCompare(String(b.bed||'~')));
+    .sort((a,b) => attOrder(a) - attOrder(b) || byBed(a, b));
 }
 const admittedNow = p => { if(isPending(p)) return false; const st = stayOn(p, today()); return !!(st && st.current); };
 

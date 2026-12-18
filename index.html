@@ -916,7 +916,6 @@ function tabbar(route){
 // admitted patients today in bed order (ward, then ICU)
 function bedOrder(){
   const t = today(), all = patientsOn(t, '').filter(p => stayOn(p, t).current && !isPending(p));
-  const bk = p => bedShort(p.bed) || '', byBed = (a, b) => (!bk(a) - !bk(b)) || bk(a).localeCompare(bk(b), 'en', {numeric:true});   // no bed yet: last
   return [...all.filter(p => !isICU(p)).sort(byBed), ...all.filter(isICU).sort(byBed)];
 }
 // today's orders per bed in bed order: open ones and ones ticked today stay where they were (creation order)
@@ -1424,7 +1423,7 @@ function viewList(){
     if(icu.length){
       if(open) html += '</div>';
       html += `<div class="group icu">加護病房（${icu.length}）</div><div class="list">`; open = true;
-      for(const p of icu.sort((a, b) => String(a.bed).localeCompare(String(b.bed)))) html += listRow(p, d, t);
+      for(const p of icu.sort(byBed)) html += listRow(p, d, t);
     }
     if(open) html += '</div>';
   }
