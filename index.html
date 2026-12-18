@@ -421,6 +421,10 @@ table.rio td.tt{font-weight:700}table.rio td small{font-weight:400;font-size:11p
 .rp{background:var(--card);border-radius:14px;padding:8px 12px 10px;margin-bottom:8px}
 .rph{display:flex;gap:8px;align-items:baseline;width:100%;border:0;background:none;padding:0;cursor:pointer;color:var(--text);text-align:left}.rph b{font:700 18px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap}.rph span{color:var(--muted);font-size:14px;white-space:nowrap}.rph .sp{flex:1}
 .rpt{font-size:16px;font-weight:700;line-height:1.4;margin-top:2px}
+.dxc{display:inline-block;font-size:12px;font-weight:500;color:var(--accent);margin-left:6px;white-space:nowrap;vertical-align:1px}
+.dxx{margin:4px 0 2px;padding:6px 10px 4px;border-left:3px solid var(--accent);border-radius:0;font-size:14px;line-height:1.5}
+.dxx .dxm{font-weight:600;margin-bottom:3px}.dxx .dxh{font-size:12px;color:var(--muted)}.dxx ul{margin:2px 0 0;padding-left:18px}
+.dxx .dxe{border:0;background:none;color:var(--accent);font-size:13px;padding:6px 0 2px;cursor:pointer}
 .rr{display:flex;gap:8px;font-size:14px;line-height:1.5;margin-top:3px}.rr>.k{flex:none;width:34px;color:var(--muted);font-size:12px;padding-top:2px}.rr>.c{flex:1;min-width:0}
 .rr .w{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--muted);margin-right:6px}.rr .w.old,.rr .old{color:var(--amber)}.rr .td,.rr .td .w{color:var(--amber);font-weight:600}
 .rr small{font-size:11px;color:var(--faint);margin-left:2px}.rr b.H{color:var(--red)}.rr b.L{color:var(--low)}.rr b.pos{color:var(--red)}.rr b.neg{color:var(--green)}.rr .li{white-space:nowrap;margin-right:4px}.rr .mu{color:var(--muted)}
@@ -971,7 +975,7 @@ function initRpSwipe(){
       if(dots){ dots.children[0].classList.toggle('on', !i); dots.children[1].classList.toggle('on', !!i); dots.querySelector('span').textContent = i ? '‹ 往右滑回報告' : '往左滑看用藥 ›'; }
       i ? rpMeds.add(m) : rpMeds.delete(m); };
     if(rpMeds.has(m)) sw.scrollLeft = sw.clientWidth;
-    fit();
+    sw._fit = fit; fit();
     let tm; sw.addEventListener('scroll', () => { clearTimeout(tm); tm = setTimeout(fit, 90); }, {passive:true});
   });
 }
@@ -1073,11 +1077,22 @@ function reportCase(p, t, o){
     `<span class="${k === 'today' ? 'td' : ''}">${k === 'wait' ? `<span class="w">待排</span>${esc(e.text)}` : `${w(e.date, k === 'report' ? null : e.time)}${esc(e.text)}${k === 'today' ? '（今天）' : k === 'report' ? ' · 已做，待報告' : ''}`}</span>`);
   const draws = labSchedule(p, t).map(x => `<span class="${x.when === t ? 'td' : ''}">${w(x.when)}${esc(x.t)}${x.when === t ? '（今天抽）' : ''}${x.next ? ` · 下次 ${wdate(x.next)}` : ''}</span>`);
   const board = (p.board || []).filter(x => x.t).sort((a, b) => b.at.localeCompare(a.at)).map(x => `<span class="w">${md((x.ex && x.exDate) || x.at.slice(0, 10))}</span>${x.ex ? `<b>${esc(x.ex)}</b>：` : ''}${esc(x.t)}`);
-  return `<div class="rpt">${esc(head.t)}</div>${vit.length ? `<div class="rpv">${esc(vit.map(x => x.t).join(' · '))}</div>` : ''}
+  const on = dxOpen.has(p.mrn);
+  return `<div class="rpt" data-rdx="${p.mrn}">${esc(head.t)}${dxTag(p, on)}</div><div data-rdxb="${p.mrn}" ${on ? '' : 'hidden'}>${dxExpand(p)}</div>${vit.length ? `<div class="rpv">${esc(vit.map(x => x.t).join(' · '))}</div>` : ''}
     ${reportIO(p, t, o)}${(() => { const l = labHtml(p, t); return l ? rrow('Lab', l) : ''; })()}${cxHtml(p) ? rrow('Cx', cxHtml(p)) : ''}${rrow('檢查', lines(exams))}${rrow('抽血', lines(draws))}${rrow('留言', lines(board))}`;
 }
 // one labelled row of the 報告 card: a narrow label on the left, the content in one line where it fits
 const rrow = (k, html) => html ? `<div class="rr"><span class="k">${k}</span><div class="c">${html}</div></div>` : '';
+// 報告卡 / 晨間查房: tap the diagnosis line to read the full 主診斷 and Underlying right there; 修改 › opens 病人資料
+let dxOpen = new Set();
+function dxCount(p){ const it = diagItems(p); return {hx:it.length - 1, more:!!it[0] && stripHash(it[0]) !== stripHash(p.short || '')}; }
+const dxTag = (p, on) => { const c = dxCount(p); return c.hx > 0 || c.more ? `<span class="dxc">${c.hx > 0 ? 'Hx ' + c.hx : '全文'} ${on ? '▴' : '▾'}</span>` : ''; };
+function dxExpand(p){
+  const [main, ...rest] = diagLines(p), c = dxCount(p);
+  return `<div class="dxx">${c.more ? `<div class="dxm">${esc(main.text)}</div>` : ''}
+    <div class="dxh">Underlying${rest.length ? ' · ' + rest.length : ''}</div>${rest.length ? `<ul>${rest.map(l => `<li>${esc(l.text)}</li>`).join('')}</ul>` : '<div class="faint">沒有填</div>'}
+    <button class="dxe" data-go="${p.mrn}">修改 ›</button></div>`;
+}
 // 報告 I/O, yesterday: IVF and every item in one flowing line; attendings who want shifts get a small 白／小夜／大夜／Total table
 function reportIO(p, t, o){
   const st = p.status || {}, diet = st.diet && st.diet.v;
@@ -1156,11 +1171,18 @@ function viewReport(){
   if(!list.length) html += '<div class="empty-state">今天沒有住院中的病人</div>';
   $('#app').innerHTML = html + '<div class="small faint" style="text-align:center;line-height:1.6">□ 還沒在 HIS 開 · ✓ 已在 HIS 開好 · 追＝今天要追的結果<br>點 Order 那一列改 order；卡片往左滑看用藥；› 病人資料</div></div>';
   initRpSwipe();
+  // the floor chips sit right under the header (its height differs by phone): no gap for the cards to show through
+  { const tp = $('#app .top'), fb = $('#app .rfl'); if(tp && fb) fb.style.top = (tp.getBoundingClientRect().height - 1) + 'px'; }
   $('#app').onclick = e => {
     const c = e.target.closest('[data-rpo]');
     // the Order row opens the Order window; the Abx label or the dots flip the card to 用藥 and back
     const flip = (c && e.target.closest('.rabx')) || e.target.closest('[data-rpdots]');
     if(flip && c){ const sw = c.querySelector('[data-rpsw]'); sw.scrollTo({left: sw.scrollLeft > 10 ? 0 : sw.clientWidth, behavior:'smooth'}); return; }
+    const rd = e.target.closest('[data-rdx],[data-rdxb]');
+    if(rd && !e.target.closest('[data-go]')){ const m = rd.dataset.rdx || rd.dataset.rdxb, bx = c.querySelector(`[data-rdxb="${m}"]`), on = !dxOpen.has(m);
+      on ? dxOpen.add(m) : dxOpen.delete(m); bx.hidden = !on;
+      const tg = c.querySelector(`[data-rdx="${m}"] .dxc`); if(tg) tg.textContent = tg.textContent.replace(/[▾▴]/, on ? '▴' : '▾');
+      const sw = c.querySelector('[data-rpsw]'); if(sw && sw._fit) sw._fit(); return; }
     const ro = e.target.closest('[data-rpord]'); if(ro){ focusMrn = ro.dataset.rpord; return orderSheet(S.patients[ro.dataset.rpord]); }
     const b = e.target.closest('[data-rfl]'); if(!b) return;
     const h = document.getElementById('fl-' + b.dataset.rfl), bar = document.querySelector('.rfl');
@@ -1197,7 +1219,7 @@ function viewRound(keep){
     <div class="rnav rnavt"><button data-rstep="-1" ${roundUI.i ? '' : 'disabled'}>‹ 上一床</button><span class="rpos">${roundUI.i + 1} / ${list.length}</span><button class="go" data-rstep="1">${roundUI.i === list.length - 1 ? '看報告 ›' : '下一床 ›'}</button></div></div>
     <div class="rbeds">${list.map((x, j) => `<button data-rj="${j}" class="${j === roundUI.i ? 'on' : (x.ioSeen === t || ((x.labs || {})[t])) ? 'ok' : ''}">${esc(bedShort(x.bed) || '—')}${(n => n ? `<span class="badge">${n}</span>` : '')(todayTasks(x, t).length)}</button>`).join('')}</div>
     <div class="wrap">
-    <div class="olc" data-go="${p.mrn}"><small>${esc(bedShort(p.bed))} ${esc(p.name || '')} · 點這裡改診斷／病史</small>${oneLineHtml(p, t, false, {lab:false})}</div>
+    <div class="olc" data-rdx="${p.mrn}"><small>${esc(bedShort(p.bed))} ${esc(p.name || '')}</small>${oneLineHtml(p, t, false, {lab:false})}${dxTag(p, dxOpen.has(p.mrn))}${dxOpen.has(p.mrn) ? dxExpand(p) : ''}</div>
     ${(() => { const td = todayTasks(p, t); return td.length ? `<div class="rtodo">今天要處理：${td.map(esc).join(' · ')}</div>` : ''; })()}
     <div class="card rs rvit"><span class="n">1</span><b>Vital</b><span class="sp"></span>
       ${vits.length ? '' : '<span class="vok">正常</span>'}<button data-rvit="rec" class="bad">＋ 記錄異常</button>
@@ -1286,14 +1308,15 @@ function viewRound(keep){
     if(sp){ const k = sp.dataset.sset; statusClick(p, sp);
       if(k && !['ivfpick','ngk','tube','tubeother'].includes(k)){ statusUI.open = null; render(); }   // a choice made: fold the panel (tubes stay open to toggle several)
       return; }
-    const b = e.target.closest('[data-rj],[data-rstep],[data-rvit],[data-rsg],[data-rkx],[data-rlabphoto],[data-rlabtype],[data-rio-more],[data-rnoio],[data-exdate],[data-rpo2],[data-rcx],[data-go]'); if(!b) return;
+    const b = e.target.closest('[data-rj],[data-rstep],[data-rvit],[data-rsg],[data-rkx],[data-rlabphoto],[data-rlabtype],[data-rio-more],[data-rnoio],[data-exdate],[data-rpo2],[data-rcx],[data-go],[data-rdx]'); if(!b) return;
     const ds = b.dataset;
     if(ds.exdate) return examSheet(p, ds.exdate);
     if(ds.rcx != null) return cultureSheet(p);
     if(ds.rpo2){ if(ds.rpo2 === 'path') act(p.pathDone === p.opDate ? '病理改回未出' : '病理報告已出', () => { p.pathDone = p.pathDone === p.opDate ? null : p.opDate; });
       else act('術後', () => togglePostop(p, ds.rpo2, t), {toast:false}); return; }
     if(ds.rnoio){ p.noIO = ds.rnoio === '1'; save(); render(); return; }
-    if(ds.go){ roundUI.back = p.mrn; return; }   // the global handler opens the patient page
+    if(ds.go){ roundUI.back = p.mrn; return; }
+    if(ds.rdx){ dxOpen.has(p.mrn) ? dxOpen.delete(p.mrn) : dxOpen.add(p.mrn); render(); return; }   // the global handler opens the patient page
     if(ds.rj != null){ roundUI.mrn = list[+ds.rj].mrn; render(); return; }
     if(ds.rstep){ const j = roundUI.i + +ds.rstep; if(j >= list.length){ roundUI.mrn = null; location.hash = '#/report'; return; } roundUI.mrn = list[Math.max(0, j)].mrn; render(); return; }
     if(ds.rvit === 'rec') return vitalSheet(p);
@@ -3412,7 +3435,6 @@ document.addEventListener('input', e => {
 window.addEventListener('hashchange', render);
 document.addEventListener('click', e => { if(infoFlush && !e.target.closest('[data-ieblk],[data-ie],.toast')){ infoFlush(true); setTimeout(render, 0); } }, true);
 document.addEventListener('visibilitychange', () => { if(document.hidden && infoFlush){ infoFlush(true); } });
-bindLongPress(document, '.olc[data-go]', el => orderSheet(S.patients[el.dataset.go]));
 document.addEventListener('click', e => { if(lpFired){ lpFired = false; e.stopPropagation(); e.preventDefault(); } }, true);
 let lastDay = today();
 document.addEventListener('visibilitychange', () => {   // new day while the app was in the background: jump to today
