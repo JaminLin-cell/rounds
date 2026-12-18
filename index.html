@@ -247,7 +247,8 @@ table.io .sub{display:block;font-size:11px;color:var(--muted);font-family:-apple
 .oslink{border:1px solid var(--line);background:none;border-radius:8px;padding:4px 10px;font-size:14px;color:var(--accent);margin-right:6px}
 .obmed{margin-left:8px;border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:13px;color:var(--accent);font-weight:400}
 .rabx{cursor:pointer}
-.rsech{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;color:var(--text);font-size:16px;padding:2px 0;text-align:left}
+.rsech{display:flex;align-items:center;gap:8px;width:100%;color:var(--text);font-size:16px;padding:2px 0}
+.rtop{gap:8px}.rnavt{flex:1;margin:0;align-items:center}.rnavt button{padding:8px 6px;min-height:40px;font-size:15px}.rpos{font-size:13px;color:var(--muted);white-space:nowrap;padding:0 2px}
 .rsech .sum{flex:1;min-width:0;color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rsech i{font-style:normal;color:var(--accent);font-size:14px}
 .rsecb{margin-top:8px}.rsec #orders{border:0;box-shadow:none;padding:0;margin:0;background:none}.rsec #orders>h2{display:none}
 .rpsw{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;align-items:flex-start;transition:height .2s;overscroll-behavior-x:contain}
@@ -1161,7 +1162,7 @@ function viewReport(){
 }
 
 // ================= 晨間查房: one bed per page — Vital → I/O (yesterday) → Lab (today) → Kardex =================
-let roundUI = {i:0, back:null, secs:new Set()};
+let roundUI = {i:0, back:null};
 function viewRound(keep){
   const t = today(), yd = addDays(t, -1), list = bedOrder();
   const keepY = window.scrollY;   // a re-render of the same bed (a Kardex choice, an I/O toggle…) stays where the finger is
@@ -1186,8 +1187,8 @@ function viewRound(keep){
   const prevLab = k => { const d2 = Object.keys(p.labs || {}).filter(x => x < t && has(p.labs[x][k])).sort().pop(); return d2 ? p.labs[d2][k] : null; };
   const vits = vitWindow(p, t).sort((a, b) => b.at.localeCompare(a.at));
   const exams = visibleExams(p, t);
-  $('#app').innerHTML = `<div class="top"><a class="ib" href="#/" aria-label="結束">‹</a><span class="sp"></span>
-<span class="sp"></span><span class="rhn"><span>${roundUI.i + 1} / ${list.length}</span></span></div>
+  $('#app').innerHTML = `<div class="top rtop"><a class="ib" href="#/" aria-label="結束">‹</a>
+    <div class="rnav rnavt"><button data-rstep="-1" ${roundUI.i ? '' : 'disabled'}>‹ 上一床</button><span class="rpos">${roundUI.i + 1} / ${list.length}</span><button class="go" data-rstep="1">${roundUI.i === list.length - 1 ? '看報告 ›' : '下一床 ›'}</button></div></div>
     <div class="rbeds">${list.map((x, j) => `<button data-rj="${j}" class="${j === roundUI.i ? 'on' : (x.ioSeen === t || ((x.labs || {})[t])) ? 'ok' : ''}">${esc(bedShort(x.bed) || '—')}${(n => n ? `<span class="badge">${n}</span>` : '')(todayTasks(x, t).length)}</button>`).join('')}</div>
     <div class="wrap">
     <div class="olc" data-go="${p.mrn}"><small>${esc(bedShort(p.bed))} ${esc(p.name || '')} · 點這裡改診斷／病史</small>${oneLineHtml(p, t, false, {lab:false})}</div>
@@ -1227,10 +1228,9 @@ function viewRound(keep){
       const open = openTodos(p).length, doneT = (p.todos || []).filter(x => x.done && x.doneOn === t).length, diff = p.medDiff || {added:[], changed:[], stopped:[]};
       const oSum = [open ? `待開 ${open}` : '', doneT ? `已開 ${doneT}` : ''].filter(Boolean).join(' · ') || '今天沒有 order';
       const mSum = (p.meds || []).length ? [`${p.meds.length} 項`, diff.added.length ? `新增 ${diff.added.length}` : '', diff.stopped.length ? `停 ${diff.stopped.length}` : ''].filter(Boolean).join(' · ') : '沒有用藥資料';
-      const sec = (k, n, title, sum, body) => `<div class="card rs rsec ${roundUI.secs.has(k) ? 'open' : ''}"><button class="rsech" data-rsec="${k}"><span class="n">${n}</span><b>${title}</b><span class="sum">${esc(sum)}</span><i>${roundUI.secs.has(k) ? '收起' : '展開 ›'}</i></button>${roundUI.secs.has(k) ? `<div class="rsecb">${body()}</div>` : ''}</div>`;
+      const sec = (k, n, title, sum, body) => `<div class="card rs rsec open"><div class="rsech"><span class="n">${n}</span><b>${title}</b><span class="sum">${esc(sum)}</span></div><div class="rsecb">${body()}</div></div>`;
       return sec('order', 5, 'Order', oSum, () => CARD_RENDER.orders(p, t)) + sec('med', 6, '用藥', mSum, () => medsTab(p));
     })()}
-    <div class="rnav"><button data-rstep="-1" ${roundUI.i ? '' : 'disabled'}>‹ 上一床</button><button class="go" data-rstep="1">${roundUI.i === list.length - 1 ? '完成，看報告 ›' : '下一床 ›'}</button></div>
     <div class="small faint" style="text-align:center;margin-top:8px">數字一輸入就存好。I/O 三班或全天依主治（設定 → 三班報告的主治）。</div></div>`;
   const same = keep && roundUI.shown === p.mrn; roundUI.shown = p.mrn;
   window.scrollTo(0, same ? keepY : 0);
@@ -1273,10 +1273,8 @@ function viewRound(keep){
   };
   app.onkeydown = e => { if(e.key !== 'Enter' || !e.target.matches('[data-rio],[data-rbal],[data-rlab]')) return; e.preventDefault();
     const all = [...app.querySelectorAll('[data-rio],[data-rbal],[data-rlab]')], i = all.indexOf(e.target); if(all[i + 1]) all[i + 1].focus(); else e.target.blur(); };
-  qfFirst(app); if(roundUI.secs.has('order')) initWheels();
+  qfFirst(app); initWheels();
   app.onclick = e => {
-    const sc = e.target.closest('[data-rsec]');
-    if(sc){ const k = sc.dataset.rsec; roundUI.secs.has(k) ? roundUI.secs.delete(k) : roundUI.secs.add(k); render(); return; }
     if(e.target.closest('.rsec #orders')) return detailClick(e, p);   // the Order card works here as in the Order window
     const sp = e.target.closest('.spanel [data-sset],.spanel [data-sivft]');
     if(sp){ const k = sp.dataset.sset; statusClick(p, sp);
