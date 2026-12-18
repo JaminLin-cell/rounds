@@ -1229,7 +1229,7 @@ function viewRound(keep){
       const oSum = [open ? `待開 ${open}` : '', doneT ? `已開 ${doneT}` : ''].filter(Boolean).join(' · ') || '今天沒有 order';
       const mSum = (p.meds || []).length ? [`${p.meds.length} 項`, diff.added.length ? `新增 ${diff.added.length}` : '', diff.stopped.length ? `停 ${diff.stopped.length}` : ''].filter(Boolean).join(' · ') : '沒有用藥資料';
       const sec = (k, n, title, sum, body) => `<div class="card rs rsec open"><div class="rsech"><span class="n">${n}</span><b>${title}</b><span class="sum">${esc(sum)}</span></div><div class="rsecb">${body()}</div></div>`;
-      return sec('order', 5, 'Order', oSum, () => CARD_RENDER.orders(p, t)) + sec('med', 6, '用藥', mSum, () => medsTab(p));
+      return sec('order', 5, 'Order', oSum, () => CARD_RENDER.orders(p, t)) + sec('med', 6, '用藥', '', () => medsTab(p));
     })()}
     <div class="small faint" style="text-align:center;margin-top:8px">數字一輸入就存好。I/O 三班或全天依主治（設定 → 三班報告的主治）。</div></div>`;
   const same = keep && roundUI.shown === p.mrn; roundUI.shown = p.mrn;
