@@ -421,6 +421,12 @@ table.rio td.tt{font-weight:700}table.rio td small{font-weight:400;font-size:11p
 .rp{background:var(--card);border-radius:14px;padding:8px 12px 10px;margin-bottom:8px}
 .rph{display:flex;gap:8px;align-items:baseline;width:100%;border:0;background:none;padding:0;cursor:pointer;color:var(--text);text-align:left}.rph b{font:700 18px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap}.rph span{color:var(--muted);font-size:14px;white-space:nowrap}.rph .sp{flex:1}
 .rpt{font-size:16px;font-weight:700;line-height:1.4;margin-top:2px}
+.rp .rph{width:auto;margin:-8px -12px 6px;padding:9px 12px 8px;background:var(--accent-soft);border-radius:14px 14px 0 0;align-items:center}
+.rp .rph b{font-size:22px;color:var(--accent)}
+.rp .rph .rnm{color:var(--text);font-size:18px;font-weight:700}
+.rnext{display:flex;justify-content:space-between;align-items:center;width:calc(100% + 24px);margin:8px -12px -10px;padding:10px 12px;border:0;border-top:1px dashed var(--line);background:none;color:var(--text);font-size:15px;cursor:pointer;text-align:left}
+.rnext>span:first-child{color:var(--muted);font-size:13px}.rnext b{font:700 17px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--accent)}
+.rnext.last{display:block;text-align:center;color:var(--faint);font-size:12px}
 .dxc{display:inline-block;font-size:12px;font-weight:500;color:var(--accent);margin-left:6px;white-space:nowrap;vertical-align:1px}
 .dxx{margin:4px 0 2px;padding:6px 10px 4px;border-left:3px solid var(--accent);border-radius:0;font-size:14px;line-height:1.5}
 .dxx .dxm{font-weight:600;margin-bottom:3px}.dxx .dxh{font-size:12px;color:var(--muted)}.dxx ul{margin:2px 0 0;padding-left:18px}
@@ -1154,26 +1160,30 @@ function viewReport(){
   const floors = [...new Set(list.map(floorOf))];
   if(floors.length > 1) html += `<div class="rfl">${floors.map(f => `<button data-rfl="${esc(f)}">${esc(f)}<span>${list.filter(p => floorOf(p) === f).length}</span></button>`).join('')}</div>`;
   let lastFl = null;
-  for(const p of list){
-    const fl = floorOf(p);
+  list.forEach((p, i) => {
+    const fl = floorOf(p), nx = list[i + 1];
     if(floors.length > 1 && fl !== lastFl){ html += `<div class="rfh" id="fl-${esc(fl)}">${esc(fl)}</div>`; lastFl = fl; }
     const mbd = mbdLabel(p, t), mbdTodo = mbd ? (p.todos || []).find(x => x.kind === 'mbd' && x.t.includes(md(p.mbd)) && (!x.done || x.doneOn === t)) : null;
     const todos = (p.todos || []).filter(x => (openTodos(p).includes(x) || (x.done && x.doneOn === t)) && !(mbd && x.kind === 'mbd')), fol = allFollows(p, t);
     const abx = abxList(p).map(a => `${a.name} D${dayDiff(a.start, t) + 1}`).join('、');
-    html += `<div class="rp" data-rpo="${p.mrn}"><div class="rph"><b>${esc(bedShort(p.bed) || '—')}</b><span>${esc(p.name || '')}</span>${o.abx !== false ? `<span class="rabx ${abx ? '' : 'no'}">${esc(abx || 'No Abx')}</span>` : ''}<span class="sp"></span><button class="ar" data-go="${p.mrn}" aria-label="病人頁">›</button></div>
+    html += `<div class="rp" data-rpo="${p.mrn}"><div class="rph"><b>${esc(bedShort(p.bed) || '—')}</b><span class="rnm">${esc(p.name || '')}</span>${o.abx !== false ? `<span class="rabx ${abx ? '' : 'no'}">${esc(abx || 'No Abx')}</span>` : ''}<span class="sp"></span><button class="ar" data-go="${p.mrn}" aria-label="病人頁">›</button></div>
       <div class="rpsw" data-rpsw="${p.mrn}"><div class="rpp">
       ${reportCase(p, t, o)}
       <div class="rpo rpoe" data-rpord="${p.mrn}">${rrow('Order', (todos.length || fol.length ? todos.map(x => `<div>${x.done ? '<span class="ck">✓</span>' : '□'} ${esc(todoText(x, t))}</div>`).join('') + fol.map(f => `<div class="fuq">追 ${esc(f.t)}${f.kind === 'consult' ? ' 待回覆' : ''}</div>`).join('') : '<div class="faint">今天沒有 order</div>') + '<div class="rpoed">點這裡改 order ›</div>')}</div>
       ${mbd ? `<div class="rpo rmbd">${rrow('出院', `<div>${mbdTodo ? (mbdTodo.done ? '<span class="ck">✓</span> ' : '□ ') : ''}${esc(mbd)}</div>`)}</div>` : ''}
       </div><div class="rpp rpm"><div class="rpmh">用藥</div>${medsTab(p)}</div></div>
-      <div class="rpdots" data-rpdots="${p.mrn}"><i class="on"></i><i></i><span>${rpMeds.has(p.mrn) ? '‹ 往右滑回報告' : '往左滑看用藥 ›'}</span></div></div>`;
-  }
+      <div class="rpdots" data-rpdots="${p.mrn}"><i class="on"></i><i></i><span>${rpMeds.has(p.mrn) ? '‹ 往右滑回報告' : '往左滑看用藥 ›'}</span></div>
+      ${nx ? `<button class="rnext" data-rnext="${nx.mrn}"><span>下一床</span><span><b>${esc(bedShort(nx.bed) || '—')}</b> ${esc(nx.name || '')} ↓</span></button>` : '<div class="rnext last">最後一床</div>'}</div>`;
+  });
   if(!list.length) html += '<div class="empty-state">今天沒有住院中的病人</div>';
   $('#app').innerHTML = html + '<div class="small faint" style="text-align:center;line-height:1.6">□ 還沒在 HIS 開 · ✓ 已在 HIS 開好 · 追＝今天要追的結果<br>點 Order 那一列改 order；卡片往左滑看用藥；› 病人資料</div></div>';
   initRpSwipe();
   // the floor chips sit right under the header (its height differs by phone): no gap for the cards to show through
   { const tp = $('#app .top'), fb = $('#app .rfl'); if(tp && fb) fb.style.top = (tp.getBoundingClientRect().height - 1) + 'px'; }
   $('#app').onclick = e => {
+    const nb = e.target.closest('[data-rnext]');   // 下一床: bring that card up under the header and floor chips
+    if(nb){ const n = document.querySelector(`.rp[data-rpo="${nb.dataset.rnext}"]`), bar = document.querySelector('.rfl') || document.querySelector('#app .top');
+      if(n){ focusMrn = nb.dataset.rnext; window.scrollTo({top:n.getBoundingClientRect().top + window.scrollY - bar.getBoundingClientRect().bottom - 6, behavior:'smooth'}); } return; }
     const c = e.target.closest('[data-rpo]');
     // the Order row opens the Order window; the Abx label or the dots flip the card to 用藥 and back
     const flip = (c && e.target.closest('.rabx')) || e.target.closest('[data-rpdots]');
