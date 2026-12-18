@@ -117,17 +117,22 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6;stro
 .abxr .grow{flex:1;min-width:0}
 .abxr input[type=date]{font-size:13px;border:1px solid var(--line);border-radius:6px;padding:2px 4px;background:var(--card)}
 ol.hx.ul{padding-left:20px;list-style:decimal}
-.dlist .er{align-items:center;background:var(--card);border-radius:8px}
-.dlist .er .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.dlist .er.main textarea{font-weight:600}
-.dlist .er .grow textarea{flex:none}   /* in the column box flex:1 would pin the height: let it grow with the text */
-.dtag{font-size:10px;color:var(--muted)}
+.ib2{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.ib2.ed{border-color:var(--accent);cursor:auto}
+.ilb{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted);min-height:20px}
+.ilb button{border:0;background:none;color:var(--accent);font-weight:700;font-size:15px;padding:6px 2px 6px 14px;margin:-6px 0;cursor:pointer}
+.idx{font-size:17px;font-weight:600;line-height:1.35;margin-top:2px}
+.ihx{margin:4px 0 0;padding-left:18px;line-height:1.5}
+.iadd{color:var(--accent);font-size:14px;margin-top:2px}
+.ikv{display:flex;gap:12px;justify-content:space-between;align-items:baseline;padding:10px 2px;border-top:1px solid var(--line);cursor:pointer}
+.ikv>span:first-child{color:var(--muted);flex:none;font-size:14px}
+.ikv>span:last-child{text-align:right;white-space:pre-line;min-width:0;overflow-wrap:anywhere}
+.ib2 textarea.t,.ib2 input.t{margin-top:6px;font-size:16px;resize:none;line-height:1.4;overflow:hidden}
+.ib2 .hint:empty{display:none}
+.imore{margin-top:4px;font-size:inherit}
 .ib.hsave{font-weight:700;margin-left:6px}
 details.more{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}details.more summary{font-size:14px;color:var(--accent);padding:8px 0;cursor:pointer}
-.er.main .dtag{color:var(--accent)}
-.hdl{flex:none;width:24px;height:38px;display:flex;align-items:center;justify-content:center;font-size:20px;color:var(--faint);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .xb{flex:none;border:0;background:none;color:var(--faint);font-size:18px;width:28px;height:38px;cursor:pointer}
-.er.dragging{box-shadow:0 4px 16px rgba(0,0,0,.18);position:relative;z-index:2;opacity:.95}
 .mid{flex:1;min-width:0}
 .dx{min-width:0;font-size:15px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
 .dx.empty{color:var(--faint);font-size:13px}
@@ -610,13 +615,14 @@ function act(label, fn, opts){
   const r = fn();
   save();
   UNDO.unshift({label, before, at:new Date()}); if(UNDO.length > 20) UNDO.pop();
-  render();
+  if(!opts || opts.render !== false) render();
   if(!opts || opts.toast !== false) toast(label, {label:'復原', fn:() => undoAt(0)});
   return r;
 }
 function undoAt(i){
   const u = UNDO[i]; if(!u) return;
   document.querySelectorAll('.sheetbg').forEach(s => s.remove());
+  infoFlush = null; infoUI.open = null;   // an open 病人資料 block is dropped, not saved on top of the restored data
   S = migrate(JSON.parse(u.before)); UNDO.splice(0, i + 1); save(); render(); toast('已復原：' + u.label);
 }
 
@@ -1465,7 +1471,6 @@ function viewDetail(mrn){
   let html = `<div class="top ptop">
     <button class="ib" data-back aria-label="返回">${ICON.back}</button>
     <h1>${esc(bedShort(p.bed) || (isPending(p) ? '預約' : ''))} ${esc(p.name || '#' + p.mrn)}</h1>
-    <button class="ib hsave" data-hsave>儲存</button>
   </div><div class="wrap">`;
   if(roundUI.back === p.mrn) html += `<button class="rback" data-rback>‹ 回晨間查房</button>`;
   const hd = p.adm ? dayDiff(p.adm, d) + 1 : '';
@@ -1473,7 +1478,7 @@ function viewDetail(mrn){
   html += `<section id="c-board">${CARD_RENDER.board(p, d)}</section>`;
   html += `<details class="more pend"><summary>出院／刪除</summary><div class="row2"><button class="btn sec sm" data-act="rmlist">從 ${md(d)} 起移出清單（出院）</button></div><div class="dangerzone"><button data-act="purge">永久刪除這位病人的所有資料</button></div></details></div>`;
   $('#app').innerHTML = html;
-  editPatient(p, $('#app [data-pinfo]'));
+  infoPanel(p, $('#app [data-pinfo]'));
   $('#app').onclick = e => detailClick(e, p);
 }
 
@@ -1852,7 +1857,7 @@ function swipeNav(prevP, nextP){
   const app = $('#app');
   let x0, y0, t0, dx = 0, horiz = null, wrap = null;
   const start = e => {
-    if(e.touches.length !== 1 || e.target.closest('input,textarea,select,.wheel,.dlist')){ x0 = null; return; }
+    if(e.touches.length !== 1 || e.target.closest('input,textarea,select,.wheel,.ib2.ed')){ x0 = null; return; }
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); dx = 0; horiz = null; wrap = app.querySelector('.wrap');
   };
   const move = e => {
@@ -2208,22 +2213,22 @@ function opDateSheet(p){
       const clr = el.querySelector('[data-oclr]'); if(clr) clr.onclick = () => save('');
     });
 }
-function editPatient(p, inline){
+function editPatient(p){
   const isNew = !p;
   const v = p || {};
   const base = selDate;
-  const lines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
+  const items = isNew ? [] : diagItems(v);
   const head = `<h3>${isNew ? '新增病人' : '編輯'}<span class="sp"></span><button class="ib" data-close>取消</button><button class="ib hsave" data-hsave>儲存</button></h3>${isNew ? '' : ptBar(p)}`;
   const F = {
     raw: `<label class="f">貼上重點，按「整理」自動分類</label>
       <textarea class="t" rows="3" data-raw placeholder="Robotic Lt' partial Nx POD 2&#10;70F, Hx: DM, CAD s/p PCI on aspirin"></textarea>
       <div class="row2" style="margin-top:6px"><button type="button" class="btn sec sm" data-org>整理</button></div>
       <div class="small muted" data-status style="margin-top:4px"></div>`,
-    dx: inline ? `<label class="f">主診斷 · Underlying／Past history <span class="faint">（按住 ≡ 拖曳排序）</span></label><div data-dxed></div>`
-      : `<label class="f">診斷（第一項＝主診斷，其餘是 Underlying；按住 ≡ 拖曳排序）</label><div data-dxed></div>`,
-    short: `<label class="f">清單顯示${inline ? '' : '（簡短，跟著主診斷的第一行，可以再縮短）'}</label><input class="t" name="short" value="${esc(v.short)}" placeholder="Lt RAPN、Lt APN urosepsis Abx、Bladder UC · GC C3D1">
+    dx: `<label class="f">主診斷</label><textarea class="t ag" name="dx" rows="1" data-one placeholder="Lt RCC, s/p RAPN 12/10">${esc(items[0] || '')}</textarea>
+      <label class="f">Underlying <span class="faint">（一行一項，貼上多行會自動拆開）</span></label><textarea class="t ag" name="hx" rows="2" placeholder="DM on insulin&#10;HTN">${esc(items.slice(1).join('\n'))}</textarea>`,
+    short: `<label class="f">清單顯示（簡短，跟著主診斷，可以再縮短）</label><input class="t" name="short" value="${esc(v.short)}" placeholder="Lt RAPN、Lt APN urosepsis Abx、Bladder UC · GC C3D1">
       <div class="hint" data-shorthint></div>`,
-    op: `<label class="f">手術日${inline ? '' : '：可輸入 POD1、11/5、今天、昨天'}</label><input class="t" name="op" value="${esc(v.opDate ? md(v.opDate) : '')}" placeholder="POD1、11/5、今天、昨天" autocomplete="off">
+    op: `<label class="f">手術日：可輸入 POD1、11/5、今天、昨天</label><input class="t" name="op" value="${esc(v.opDate ? md(v.opDate) : '')}" placeholder="POD1、11/5、今天、昨天" autocomplete="off">
       <div class="hint" data-ophint></div>`,
     bed: `<div class="grid2"><div><label class="f">床號</label><input class="t" name="bed" value="${esc(v.bed)}" placeholder="3F21A"></div><div><label class="f">姓名</label><input class="t" name="name" value="${esc(v.name)}"></div></div>`,
     newIds: isNew ? `<div class="grid2">
@@ -2232,22 +2237,19 @@ function editPatient(p, inline){
     att: `<label class="f">主治</label><input class="t" name="attending" list="attl" value="${esc(v.attending || S.settings.filter || '')}"><datalist id="attl">${S.attendings.map(a => `<option value="${esc(a)}">`).join('')}</datalist>`,
     note: `<label class="f">備註</label><textarea class="t" name="note" rows="2">${esc(v.note)}</textarea>`,
     pre: `<label class="f">術前評估</label><input class="t" name="preEval" value="${esc(v.preEval)}">`,
-    anti: `<label class="f">抗凝／抗血小板停藥天數 <span class="faint">（例如 Aspirin 7；空白＝常見天數）</span></label><input class="t" name="anti" value="${esc((v.anti||[]).map(a => a.drug + (a.holdDays ? ' ' + a.holdDays : '')).join(', '))}">`,
+    anti: `<label class="f">抗凝／抗血小板停藥天數 <span class="faint">（例如 Aspirin 7；空白＝常見天數）</span></label><input class="t" name="anti" value="${esc(antiText(v))}">`,
   };
-  const body = inline
-    ? `<form data-f>${F.dx}${F.short}${F.op}${F.anti}${F.note}
-      <details class="more"><summary>更多（床號、主治、術前評估…）</summary>${F.bed}${F.att}${F.pre}${F.raw}</details>
-    </form>`
-    : `<form data-f>
+  const body = `<form data-f>
       ${isNew ? F.raw : ''}${F.dx}${F.short}${F.op}${F.bed}${F.newIds}${F.att}${F.note}
       <details class="more" ${v.preEval || (v.anti || []).length ? 'open' : ''}><summary>更多：術前評估、抗凝停藥天數${isNew ? '' : '、貼上重點整理'}</summary>
       ${isNew ? '' : F.raw}${F.pre}${F.anti}
       </details>
       <div class="row2"><button class="btn">儲存</button></div>
     </form>`;
-  const mount = (el, close) => {
+  sheet(head + body, (el, close) => {
       const form = el.querySelector('[data-f]'), status = el.querySelector('[data-status]'), hint = el.querySelector('[data-ophint]');
-      const hs = el.querySelector('[data-hsave]') || document.querySelector('#app [data-hsave]'); if(hs) hs.onclick = () => form.requestSubmit();
+      const hs = el.querySelector('[data-hsave]'); if(hs) hs.onclick = () => form.requestSubmit();
+      growAreas(form);
       let opDate = v.opDate || '';
       const showOp = () => {
         const raw = form.op.value.trim();
@@ -2258,17 +2260,20 @@ function editPatient(p, inline){
         hint.textContent = `→ ${md(r)}（${wd(r)}）手術 · ${md(base)} 顯示 ${podLabel(r, base)}`;
       };
       form.op.oninput = showOp; if(v.opDate) showOp();
-      // The list label follows the first dx line when it changes, unless the label was typed by hand.
-      let shortTouched = false;
+      // The list label follows 主診斷 while it is typed, unless the label was typed by hand.
+      let shortTouched = !!v.short && stripHash(v.short) !== stripHash(firstLine(v.dx));
       form.short.oninput = () => { shortTouched = true; el.querySelector('[data-shorthint]').textContent = ''; };
-      const dxEd = diagEditor(el.querySelector('[data-dxed]'), isNew ? [] : diagItems(v), first => {
-        if(shortTouched || !first) return;
-        form.short.value = first;
-        el.querySelector('[data-shorthint]').textContent = '已改成新的第一行，可再縮短';
+      form.dx.addEventListener('input', () => {
+        if(shortTouched) return;
+        form.short.value = oneLine(form.dx.value);
+        el.querySelector('[data-shorthint]').textContent = form.short.value ? '跟著主診斷，可再縮短' : '';
       });
       const fillInfo = info => {
         if(info.short || info.dx) form.short.value = info.short || firstLine(info.dx);
-        if(info.dx || (info.hx && info.hx.length)) dxEd.set([...lines(info.dx), ...(info.hx || [])]);
+        if(info.dx) form.dx.value = oneLine(info.dx);
+        const more = [...splitLines(info.dx).slice(1), ...(info.hx || [])];
+        if(more.length) form.hx.value = more.join('\n');
+        growAreas(form);
         if(info.preEval) form.preEval.value = info.preEval;
         if(info.opDate){ form.op.value = md(info.opDate); showOp(); }
         if(info.anti && info.anti.length) form.anti.value = info.anti.map(a => a.drug + (a.holdDays ? ' ' + a.holdDays : '')).join(', ');
@@ -2301,70 +2306,110 @@ function editPatient(p, inline){
           }
           const before = isNew ? null : JSON.parse(JSON.stringify(q));
           for(const k of ['bed','name','attending','short','note']) q[k] = g(k);
-          setDiag(q, dxEd.get());
+          q.dx = stripHash(oneLine(g('dx'))); q.hx = hxClean(g('hx')).join('\n');
           q.preEval = g('preEval');
           q.opDate = opDate;
           q.short = stripHash(q.short || firstLine(q.dx));
           if(before) lockEdited(q, before);
           const cyc = parseCycle(q.short, base); q.cycle = cyc || null;
-          q.anti = g('anti') ? g('anti').split(/[,，、]/).map(s => s.trim()).filter(Boolean).map(s => { const m = s.match(/^(.*?)\s*(\d+)\s*天?$/); return m ? {drug:m[1], holdDays:+m[2]} : {drug:s, holdDays:null}; }) : [];
+          q.anti = parseAntiText(g('anti'));
           const extra = fillInfo.extra; if(extra){ if(extra.sex) q.sex = extra.sex; applyInfo(q, {exams:extra.exams, cultures:extra.cultures}); }
           if(q.attending && !S.attendings.includes(q.attending)) S.attendings.push(q.attending);
           if(isNew) location.hash = '#/';
         });
       };
-    };
-  if(inline){ inline.innerHTML = body; mount(inline, () => {}); } else sheet(head + body, mount);
+    });
 }
-// One diagnosis list: first item = main dx, the rest = Underlying. Edit each item, drag the ≡ handle to reorder.
-function diagEditor(root, init, onFirstChange){
-  let L = [...init];
-  const grow = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
-  const draw = () => {
-    root.innerHTML = `<div class="dlist">${L.map((t, i) => `<div class="er ${i ? '' : 'main'}" data-i="${i}">
-        <span class="hdl" aria-label="拖曳排序">≡</span>
-        <div class="grow"><span class="dtag">${i ? 'U' + i : '主診斷'}</span><textarea rows="1" class="et" placeholder="${i ? '疾病' : '主診斷'}">${esc(t)}</textarea></div>
-        <button type="button" class="xb" data-rm aria-label="刪除">×</button>
-      </div>`).join('')}</div><button type="button" class="addrow" data-addline>＋ 新增一項</button>`;
-    const all = () => root.querySelectorAll('textarea.et').forEach(grow);
-    all(); requestAnimationFrame(all); setTimeout(all, 350);   // again once the sheet is laid out: a long dx shows every line
+const oneLine = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean).join(' ');
+// Underlying typed or pasted as lines: one item per line, list marks ("-", "•", "1.") dropped
+const hxClean = s => String(s || '').split('\n').map(x => stripHash(x.replace(/^\s*(?:[-•·*‧●▪]|\d{1,2}[.)、])\s+/, '').trim())).filter(Boolean);
+const antiText = v => (v.anti || []).map(a => a.drug + (a.holdDays ? ' ' + a.holdDays : '')).join(', ');
+const parseAntiText = t => t ? t.split(/[,，、]/).map(s => s.trim()).filter(Boolean).map(s => { const m = s.match(/^(.*?)\s*(\d+)\s*天?$/); return m ? {drug:m[1], holdDays:+m[2]} : {drug:s, holdDays:null}; }) : [];
+const growArea = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
+function growAreas(root){
+  const all = () => root.querySelectorAll('textarea.ag').forEach(growArea);
+  all(); requestAnimationFrame(all); setTimeout(all, 350);   // again once a sheet is laid out
+  root.addEventListener('input', e => { if(e.target.matches('textarea.ag')) growArea(e.target); });
+  root.addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.matches('textarea[data-one]')) e.preventDefault(); });
+}
+
+// 病人資料: read first. Tap a block to change it right there; 完成, or tapping anywhere else, saves it (with 復原).
+let infoUI = {mrn:null, open:null, more:false};
+let infoFlush = null;   // saves the open block; render() calls it first, so nothing typed is lost to a redraw
+const INFO_F = {   // key → label, kind (one = Enter saves, lines = one item per line)
+  dx:['主診斷','one'], hx:['Underlying','lines'], short:['清單顯示','one'], op:['手術日','one'], anti:['抗凝停藥天數','one'], note:['備註','area'],
+  bed:['床號','one'], name:['姓名','one'], attending:['主治','one'], preEval:['術前評估','one'],
+};
+function infoPanel(p, root){
+  if(infoUI.mrn !== p.mrn) infoUI = {mrn:p.mrn, open:null, more:false};
+  const d = selDate, items = diagItems(p), dx = items[0] || '', hx = items.slice(1);
+  const cur = {dx, hx:hx.join('\n'), short:p.short || '', op:p.opDate ? md(p.opDate) : '', anti:antiText(p), note:p.note || '',
+    bed:p.bed || '', name:p.name || '', attending:p.attending || '', preEval:p.preEval || ''};
+  const open = infoUI.open;
+  const none = '<span class="faint">—</span>';
+  const editBox = k => {
+    const [label, kind] = INFO_F[k];
+    const tip = {hx:'一行一項 · 貼上多行會自動拆開', op:'POD1、12/10、今天', anti:'例如 Aspirin 7', short:'空白＝跟著主診斷'}[k];
+    const ph = {dx:'主診斷', hx:'DM on insulin\nHTN', short:oneLine(dx), op:'POD1、12/10、今天', anti:'Aspirin 7, Plavix 5'}[k] || '';
+    const field = k === 'hx' || k === 'note' || k === 'dx'
+      ? `<textarea class="t ag" data-iin ${kind === 'one' ? 'data-one' : ''} rows="${k === 'hx' ? 3 : 1}" placeholder="${esc(ph)}">${esc(cur[k])}</textarea>`
+      : `<input class="t" data-iin value="${esc(cur[k])}" placeholder="${esc(ph)}" autocomplete="off" ${k === 'attending' ? 'list="attl"' : ''} ${k === 'op' ? 'enterkeyhint="done"' : ''}>${k === 'attending' ? `<datalist id="attl">${S.attendings.map(a => `<option value="${esc(a)}">`).join('')}</datalist>` : ''}`;
+    return `<div class="ib2 ed" data-ieblk="${k}"><div class="ilb"><span>${label}${tip ? ` <span class="faint">· ${tip}</span>` : ''}</span><button type="button" data-idone>完成</button></div>${field}<div class="hint" data-ihint></div></div>`;
   };
-  root.addEventListener('focusin', e => { if(e.target.matches('textarea.et')) grow(e.target); });
-  const changed = first => { if(L[0] !== first && onFirstChange) onFirstChange((L[0] || '').trim()); };
-  root.addEventListener('input', e => { const r = e.target.closest('.er'); if(!r) return; const first = L[0]; L[+r.dataset.i] = e.target.value; grow(e.target); if(r.dataset.i === '0') changed(first); });
-  root.addEventListener('click', e => {
-    e.stopPropagation();   // keep the page-level [data-*] handlers out of the editor
-    const b = e.target.closest('button'); if(!b) return;
-    const first = L[0];
-    if(b.hasAttribute('data-addline')){ L.push(''); draw(); const ts = root.querySelectorAll('textarea'); ts[ts.length - 1].focus(); return; }
-    if(b.hasAttribute('data-rm')){ L.splice(+b.closest('.er').dataset.i, 1); draw(); changed(first); }
-  });
-  // drag: hold the handle, move up/down; rows swap as the finger passes their middle
-  root.addEventListener('pointerdown', e => {
-    const h = e.target.closest('.hdl'); if(!h) return;
-    e.preventDefault();
-    const row = h.closest('.er'), list = row.parentElement;
-    const first = L[0];
-    row.classList.add('dragging');
-    // listen on window: moving the row in the DOM drops pointer capture on the handle
-    const move = ev => {
-      if(ev.pointerId !== e.pointerId) return;
-      const y = ev.clientY;
-      for(let sib; (sib = row.previousElementSibling) && y < sib.getBoundingClientRect().top + sib.offsetHeight / 2;) list.insertBefore(row, sib);
-      for(let sib; (sib = row.nextElementSibling) && y > sib.getBoundingClientRect().top + sib.offsetHeight / 2;) list.insertBefore(sib, row);
-    };
-    const up = ev => {
-      if(ev.pointerId !== e.pointerId) return;
-      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
-      L = [...list.children].map(r => L[+r.dataset.i]);
-      draw(); changed(first);
-    };
-    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
-  });
-  draw();
-  return {
-    get: () => L.flatMap(s => String(s).split('\n')).map(s => s.trim()).filter(Boolean),
-    set: list => { L = [...list]; draw(); }
+  const row = (k, val) => open === k ? editBox(k) : `<div class="ikv" data-ie="${k}"><span>${INFO_F[k][0]}</span><span>${val || none}</span></div>`;
+  const pod = p.opDate ? podLabel(p.opDate, d) : '';
+  const moreHas = ['bed','name','attending','preEval'].includes(open);
+  root.innerHTML = (open === 'dx' ? editBox('dx') : `<div class="ib2" data-ie="dx"><div class="ilb"><span>主診斷${p.inferred ? ' <span class="mk warn">從用藥推測</span>' : ''}</span></div><div class="idx">${dx ? esc(dx) : '<span class="faint" style="font-weight:400">尚未填寫</span>'}</div></div>`)
+    + (open === 'hx' ? editBox('hx') : `<div class="ib2" data-ie="hx"><div class="ilb"><span>Underlying${hx.length ? ' · ' + hx.length : ''}</span></div>${hx.length ? `<ul class="ihx">${hx.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '<div class="iadd">＋ 新增</div>'}</div>`)
+    + row('short', esc(p.short || ''))
+    + row('op', p.opDate ? `${md(p.opDate)}${pod ? ' · ' + pod : ''}` : '')
+    + row('anti', esc(cur.anti))
+    + row('note', esc(p.note || ''))
+    + `<details class="more imore" data-imore ${infoUI.more || moreHas ? 'open' : ''}><summary>更多（床號、主治、術前評估、貼上重點整理）</summary>
+        ${row('bed', esc(p.bed || ''))}${row('name', esc(p.name || ''))}${row('attending', esc(p.attending || ''))}${row('preEval', esc(p.preEval || ''))}
+        <div class="row2" style="margin-top:8px"><button type="button" class="btn sec sm" data-ipaste>貼上重點整理</button></div></details>`;
+  root.querySelector('[data-imore]').ontoggle = e => { infoUI.more = e.target.open; };
+  root.onclick = e => {
+    const t = e.target;
+    if(t.closest('[data-idone]')){ e.stopPropagation(); if(infoFlush) infoFlush(); return; }
+    if(t.closest('[data-ipaste]')){ e.stopPropagation(); if(infoFlush) infoFlush(); pastePatient(S.patients[p.mrn] || p); return; }
+    const b = t.closest('[data-ie]');
+    if(b){ e.stopPropagation(); if(infoFlush) infoFlush(true); infoUI.open = b.dataset.ie; render(); return; }
+    if(t.closest('[data-ieblk],summary')) e.stopPropagation();
+  };
+  infoFlush = null;
+  if(!open) return;
+  const box = root.querySelector('[data-ieblk]'), inp = box.querySelector('[data-iin]'), hintEl = box.querySelector('[data-ihint]');
+  growAreas(box);
+  if(open === 'op'){ const show = () => { const raw = inp.value.trim(), r = parseOpInput(raw, d);
+      hintEl.className = 'hint' + (raw && r === null ? ' bad' : ''); hintEl.textContent = !raw ? '' : r === null ? '看不懂這個日期' : `→ ${md(r)}（${wd(r)}）手術 · ${podLabel(r, d)}`; };
+    inp.addEventListener('input', show); show(); }
+  inp.addEventListener('keydown', e => { if(e.key === 'Enter' && INFO_F[open][1] === 'one'){ e.preventDefault(); if(infoFlush) infoFlush(); } });
+  inp.focus(); const n = inp.value.length; try{ inp.setSelectionRange(n, n); }catch(_){}
+  // quiet = called from inside render(): save without drawing again
+  infoFlush = quiet => {
+    const k = infoUI.open; infoFlush = null; infoUI.open = null;
+    const q = S.patients[p.mrn]; if(!q || !k){ if(!quiet) render(); return; }
+    const raw = inp.value;
+    if(k === 'op' && raw.trim() && parseOpInput(raw, d) === null){ toast('手術日看不懂，沒有改'); if(!quiet) render(); return; }
+    const norm = {dx:x => stripHash(oneLine(x)), hx:x => hxClean(x).join('\n'), short:x => stripHash(x.trim()), anti:x => antiText({anti:parseAntiText(x.trim())})}[k] || (x => x.trim());
+    const val = norm(raw);
+    if(val === norm(cur[k])){ if(!quiet) render(); return; }
+    act(`${ptName(q)}：${INFO_F[k][0]} 已更新`, () => {
+      const before = JSON.parse(JSON.stringify(q));
+      if(k === 'dx'){
+        const auto = !q.short || stripHash(q.short) === stripHash(firstLine(dx));   // the list label was following 主診斷: keep following
+        q.dx = val; q.hx = hx.join('\n');
+        if(auto) q.short = stripHash(firstLine(val));
+      }
+      else if(k === 'hx'){ if(splitLines(q.dx).length > 1) q.dx = dx; else if(!q.dx && dx) q.dx = dx; q.hx = val; }
+      else if(k === 'short') q.short = val || stripHash(firstLine(q.dx));
+      else if(k === 'op') q.opDate = val ? parseOpInput(val, d) : '';
+      else if(k === 'anti') q.anti = parseAntiText(val);
+      else { q[k] = val; if(k === 'attending' && val && !S.attendings.includes(val)) S.attendings.push(val); }
+      if(k === 'dx' || k === 'short') q.cycle = parseCycle(q.short, d) || null;
+      lockEdited(q, before);
+    }, quiet ? {render:false} : undefined);
   };
 }
 // "貼上" on the patient page: add info to an existing patient.
@@ -3225,6 +3270,7 @@ function viewSettings(){
 
 // ================= router & global events =================
 function render(){
+  if(infoFlush) infoFlush(true);
   // queued diet / IVF / tube orders switch over when their day comes (the app may stay open overnight)
   // and automatic reminders (抗凝血劑 stop / resume, exam result entries) are brought up to date
   let switched = false; for(const p of Object.values(S.patients)){ if(applyNext(p, today())) switched = true; if(syncAuto(p, today())) switched = true; }
@@ -3364,6 +3410,8 @@ document.addEventListener('input', e => {
   box.innerHTML = q.length ? '<em>會記成</em>' + q.map(o => `<span class="${o.kind === 'text' ? 'tx' : ''}">${esc(o.show)}${o.kind === 'text' ? '' : o.kind === 'lab' ? (o.lab === 'stat' ? '（今天追）' : '（明早抽）') : ''}</span>`).join('') : '';
 });
 window.addEventListener('hashchange', render);
+document.addEventListener('click', e => { if(infoFlush && !e.target.closest('[data-ieblk],[data-ie],.toast')){ infoFlush(true); setTimeout(render, 0); } }, true);
+document.addEventListener('visibilitychange', () => { if(document.hidden && infoFlush){ infoFlush(true); } });
 bindLongPress(document, '.olc[data-go]', el => orderSheet(S.patients[el.dataset.go]));
 document.addEventListener('click', e => { if(lpFired){ lpFired = false; e.stopPropagation(); e.preventDefault(); } }, true);
 let lastDay = today();
