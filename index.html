@@ -369,7 +369,7 @@ table.io tr.sum td.t{color:var(--text)}
 .vsw button{width:50px;height:30px;border-radius:15px;border:0;background:var(--line);position:relative;cursor:pointer;flex:none}
 .vsw button::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
 .vsw button.on{background:var(--green)}.vsw button.on::after{left:23px}
-.bnew{display:flex;gap:6px;align-items:flex-end;margin-bottom:2px}
+.bnew{display:flex;gap:6px;align-items:flex-end;margin:8px 0 2px}
 .bnew textarea{flex:1;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;font-size:14px;line-height:1.35;resize:none;background:var(--bg);color:var(--text);height:34px;min-height:34px;max-height:140px;overflow:auto}
 .bnew .btn{height:34px;padding:0 12px}
 .bitem{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);padding:3px 0;min-height:32px}
@@ -1082,7 +1082,7 @@ function reportCase(p, t, o){
   const exams = visibleExams(p, t).map(e => [e, examState(p, e, t).k]).filter(([, k]) => !['done','seen'].includes(k)).map(([e, k]) =>
     `<span class="${k === 'today' ? 'td' : ''}">${k === 'wait' ? `<span class="w">待排</span>${esc(e.text)}` : `${w(e.date, k === 'report' ? null : e.time)}${esc(e.text)}${k === 'today' ? '（今天）' : k === 'report' ? ' · 已做，待報告' : ''}`}</span>`);
   const draws = labSchedule(p, t).map(x => `<span class="${x.when === t ? 'td' : ''}">${w(x.when)}${esc(x.t)}${x.when === t ? '（今天抽）' : ''}${x.next ? ` · 下次 ${wdate(x.next)}` : ''}</span>`);
-  const board = (p.board || []).filter(x => x.t).sort((a, b) => b.at.localeCompare(a.at)).map(x => `<span class="w">${md((x.ex && x.exDate) || x.at.slice(0, 10))}</span>${x.ex ? `<b>${esc(x.ex)}</b>：` : ''}${esc(x.t)}`);
+  const board = (p.board || []).filter(x => x.t).sort(byBoardTime).map(x => `<span class="w">${md(boardDay(x))}</span>${x.ex ? `<b>${esc(x.ex)}</b>：` : ''}${esc(x.t)}`);
   const on = dxOpen.has(p.mrn);
   return `<div class="rpt" data-rdx="${p.mrn}">${esc(head.t)}${dxTag(p, on)}</div><div data-rdxb="${p.mrn}" ${on ? '' : 'hidden'}>${dxExpand(p)}</div>${vit.length ? `<div class="rpv">${esc(vit.map(x => x.t).join(' · '))}</div>` : ''}
     ${reportIO(p, t, o)}${(() => { const l = labHtml(p, t); return l ? rrow('Lab', l) : ''; })()}${cxHtml(p) ? rrow('Cx', cxHtml(p)) : ''}${rrow('檢查', lines(exams))}${rrow('抽血', lines(draws))}${rrow('留言', lines(board))}`;
@@ -1581,14 +1581,14 @@ const CARD_RENDER = {
       ${surgItems(s).map(c => `<label class="chk"><input type="checkbox" data-chk="${s.id}:${c.id}" ${(s.checks||{})[c.id]?'checked':''}>${esc(c.label)}<span class="when">${(s.checks||{})[c.id] ? md(s.checks[c.id]) : `期限 ${md(addDays(s.date,-PREOP_DAYS))}`}</span></label>`).join('')}</div>`;
   },
   board(p){
-    const list = (p.board || []).filter(x => !(x.ex && !x.t)).sort((a, b) => b.at.localeCompare(a.at));
+    const list = (p.board || []).filter(x => !(x.ex && !x.t)).sort(byBoardTime);
     const when = at => { const x = new Date(at); return `${x.getMonth() + 1}/${x.getDate()}`; };
-    // compact: one line per entry (text · date · ×), a one-line box that grows while typing, latest 4 unless expanded
-    const shown = statusUI.boardAll ? list : list.slice(0, 4);
+    // compact: one line per entry (text · date · ×), oldest at the top; the latest 4 unless expanded, then the box for a new one
+    const shown = statusUI.boardAll ? list : list.slice(-4);
     return `<div class="card" id="board"><h2>留言板${list.length ? ` <span class="faint small">${list.length}</span>` : ''}</h2>
-      <div class="bnew"><textarea data-bnew rows="1" placeholder="記錄給自己看的事情…" oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea><button class="btn sm" data-act="bpost">記錄</button></div>
+      ${list.length > 4 ? `<button class="hxmore" data-ball>${statusUI.boardAll ? '收起較早的' : `顯示較早的 ${list.length - 4} 則`}</button>` : ''}
       ${shown.map(x => `<div class="bitem"><div class="bt" data-bedit="${x.id}">${x.ex ? `<b>${esc(x.ex)}</b>：${x.t ? esc(x.t) : '<span class="faint">點這裡寫結果</span>'}` : esc(x.t)}</div><span class="bw">${x.ex ? (x.exDate ? md(x.exDate) : '') : when(x.at)}</span><button class="xbtn" data-bdel="${x.id}" aria-label="刪除這則">×</button></div>`).join('')}
-      ${list.length > 4 ? `<button class="hxmore" data-ball>${statusUI.boardAll ? '收起' : `顯示全部（還有 ${list.length - 4} 則）`}</button>` : ''}</div>`;
+      <div class="bnew"><textarea data-bnew rows="1" placeholder="記錄給自己看的事情…" oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea><button class="btn sm" data-act="bpost">記錄</button></div></div>`;
   },
   // Vital sign: only abnormal readings are recorded; collapses to one line when there are none
   tpr(p, d){

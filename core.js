@@ -75,6 +75,10 @@ const uid = () => Math.random().toString(36).slice(2,10);
 const has = v => v !== null && v !== undefined && v !== '';
 const stripHash = s => String(s||'').replace(/^\s*#\s*/, '');
 // S03F0321A -> 3F21A, S10G1072A -> 10G72A (wing letter kept), S05F2599 -> 5F2599 (bed number doesn't repeat the floor)
+// 留言板 oldest first: an exam result goes by the exam's date, anything else by when it was written
+const boardDay = x => (x.ex && x.exDate) || (x.at ? ymd(new Date(x.at)) : '');   // local day: 'at' is stored in UTC
+const boardKey = x => boardDay(x) + (x.at || '');
+const byBoardTime = (a, b) => boardKey(a).localeCompare(boardKey(b));
 function bedShort(b){
   const m = String(b||'').match(/^[A-Z]*?0*(\d+)([A-Z])(\d{4})([A-Z]?)$/i);
   if(!m) return b || '';
@@ -928,7 +932,10 @@ function ioClean(it, mode){
 // ---------- follow-up marks on the list: I/O, Lab, 燒, 影, 病理, 會 ----------
 const TRACK = [['io','I/O'],['lab','Lab'],['fever','燒'],['vs','VS'],['img','影'],['path','病理'],['consult','會']];
 const TUBE_IO_RE = /VB|JP|Foley|NG|PCN|pigtail|cystostomy|drain|hemovac|T.?tube|PTCD|PTGBD|ENBD|chest tube|penrose/i;
-const visibleExams = (p, d) => ((p.status || {}).exams || []).filter(e => !e.date || e.date >= addDays(d, -1) || !['done','seen'].includes(examState(p, e, d).k));
+// Exams are listed top to bottom in the order they happen: by date, then time (a day's untimed ones after its timed ones); 待排 last.
+const examKey = e => (e.date || '9999-99-99') + ' ' + (e.time || '99:99');
+const byExamTime = (a, b) => examKey(a).localeCompare(examKey(b));
+const visibleExams = (p, d) => ((p.status || {}).exams || []).filter(e => !e.date || e.date >= addDays(d, -1) || !['done','seen'].includes(examState(p, e, d).k)).sort(byExamTime);
 // Each mark: shown (grey) when the rule or a manual "追蹤" says so; red when it needs doing today.
 function trackFlags(p, d){
   const t = today(), tr = p.track || {}, st = p.status || {};
@@ -1095,7 +1102,7 @@ function examState(p, e, d){
   return {k:e.date === d ? 'today' : 'report'};
 }
 // 待追結果: an exam from its day on, until a result is written or 已追
-const examFollowsDue = (p, d) => ((p.status || {}).exams || []).filter(e => e.date && e.date <= d && !examResult(p, e) && !e.seen);
+const examFollowsDue = (p, d) => ((p.status || {}).exams || []).filter(e => e.date && e.date <= d && !examResult(p, e) && !e.seen).sort(byExamTime);
 
 // ---------- 抽血: what is drawn today (晨間查房 ⏰ 追 Lab) and the schedule (報告) — STAT is left to 待追結果 ----------
 const labLabel = t => String(t || '').replace(/\s*\(\d{1,2}\/\d{1,2}\)$/, '');
