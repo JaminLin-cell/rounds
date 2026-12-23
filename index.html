@@ -425,8 +425,6 @@ table.rio td.tt{font-weight:700}table.rio td small{font-weight:400;font-size:11p
 .rp .rph{width:auto;margin:-8px -12px 6px;padding:5px 8px 4px 12px;background:var(--accent-soft);border-radius:14px 14px 0 0;align-items:center}
 .rp .rph b{font-size:22px;color:var(--accent)}
 .rp .rph .rnm{color:var(--text);font-size:18px;font-weight:700}
-.rp .rph .rpdots{display:inline-flex;margin:0 2px 0 0;gap:5px;padding:8px 4px;align-self:center}
-.rp .rph .rpdots i{width:6px;height:6px}
 .rpoe .k{color:var(--accent)!important}
 .rpoe .rr{position:relative;padding-right:14px}.rpoe .rr::after{content:'›';position:absolute;right:0;top:0;color:var(--accent);font-size:17px}
 .dxc{display:inline-block;font-size:12px;font-weight:500;color:var(--accent);margin-left:6px;white-space:nowrap;vertical-align:1px}
@@ -1167,7 +1165,7 @@ function viewReport(){
     const mbd = mbdLabel(p, t), mbdTodo = mbd ? (p.todos || []).find(x => x.kind === 'mbd' && x.t.includes(md(p.mbd)) && (!x.done || x.doneOn === t)) : null;
     const todos = (p.todos || []).filter(x => (openTodos(p).includes(x) || (x.done && x.doneOn === t)) && !(mbd && x.kind === 'mbd')), fol = allFollows(p, t);
     const abx = abxList(p).map(a => `${a.name} D${dayDiff(a.start, t) + 1}`).join('、');
-    html += `<div class="rp" data-rpo="${p.mrn}"><div class="rph"><b>${esc(bedShort(p.bed) || '—')}</b><span class="rnm">${esc(p.name || '')}</span>${o.abx !== false ? `<span class="rabx ${abx ? '' : 'no'}">${esc(abx || 'No Abx')}</span>` : ''}<span class="sp"></span><span class="rpdots" data-rpdots="${p.mrn}" aria-label="報告／用藥"><i class="on"></i><i></i></span><button class="ar" data-go="${p.mrn}" aria-label="病人頁">›</button></div>
+    html += `<div class="rp" data-rpo="${p.mrn}"><div class="rph"><b>${esc(bedShort(p.bed) || '—')}</b><span class="rnm">${esc(p.name || '')}</span>${o.abx !== false ? `<span class="rabx ${abx ? '' : 'no'}">${esc(abx || 'No Abx')}</span>` : ''}<span class="sp"></span><button class="ar" data-go="${p.mrn}" aria-label="病人頁">›</button></div>
       <div class="rpsw" data-rpsw="${p.mrn}"><div class="rpp">
       ${reportCase(p, t, o)}
       <div class="rpo rpoe" data-rpord="${p.mrn}">${rrow('Order', todos.length || fol.length ? todos.map(x => `<div>${x.done ? '<span class="ck">✓</span>' : '□'} ${esc(todoText(x, t))}</div>`).join('') + fol.map(f => `<div class="fuq">追 ${esc(f.t)}${f.kind === 'consult' ? ' 待回覆' : ''}</div>`).join('') : '<div class="faint">今天沒有</div>')}</div>
