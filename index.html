@@ -134,6 +134,7 @@ ol.hx.ul{padding-left:20px;list-style:decimal}
 details.more{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}details.more summary{font-size:14px;color:var(--accent);padding:8px 0;cursor:pointer}
 .xb{flex:none;border:0;background:none;color:var(--faint);font-size:18px;width:28px;height:38px;cursor:pointer}
 .mid{flex:1;min-width:0}
+.labx{font-size:13px;color:var(--green);font-weight:600;margin-top:1px;line-height:1.3}
 .dx{min-width:0;font-size:15px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
 .dx.empty{color:var(--faint);font-size:13px}
 .side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
@@ -1442,6 +1443,7 @@ function listRow(p, d, t){
   const flags = st.current ? trackFlags(p, d) : [];
   const reds = flags.filter(x => x.red).length;
   const open = st.current ? openTodos(p).length : 0;
+  const abx = st.current ? abxList(p).filter(a => a.start <= d).map(a => `${a.name} D${dayDiff(a.start, d) + 1}`).join('、') : '';   // antibiotics and their day, under the diagnosis
   const marks = [];
   if(st.current && isPending(p)) marks.push('<span class="mk">預約</span>');
   else if(st.current && p.adm && dayDiff(p.adm, d) >= 0 && dayDiff(p.adm, d) <= 1) marks.push('<span class="mk">新</span>');
@@ -1449,7 +1451,7 @@ function listRow(p, d, t){
   return `<div class="srow">
     <div class="row" data-go="${p.mrn}">
     <div class="who"><div class="b ${moved?'moved':''}">${esc(bedShort(p.bed) || '—')}</div><div class="nm">${esc(p.name || '#' + p.mrn)}</div></div>
-    <div class="mid"><div class="dx ${dx?'':'empty'}">${dx ? esc(dx) : '點此填主診斷'}</div>
+    <div class="mid"><div class="dx ${dx?'':'empty'}">${dx ? esc(dx) : '點此填主診斷'}</div>${abx ? `<div class="labx">${esc(abx)}</div>` : ''}
 </div>
     ${pod || marks.length ? `<div class="side">${pod?`<span class="pod">${pod}</span>`:''}${marks.join('')}</div>` : ''}</div></div>`;
 }
