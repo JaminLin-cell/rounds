@@ -690,7 +690,7 @@ function examLine(p, e, d){
   if(s.k === 'wait') return {t:`⏰ ${e.text} 待排`, cls:'al', act:'date'};
   if(s.k === 'set') return {t:`${e.text} ${e.date === addDays(d, 1) ? '明天 ' : ''}${w}`, cls:'', act:'date'};
   if(s.k === 'today') return {t:`⏰ 今天${e.time ? ' ' + e.time : ''} ${e.text}`, cls:'al', act:'res'};
-  if(s.k === 'report') return {t:`⏰ 追 ${e.text} 報告（${wdate(e.date)} 已做）`, cls:'al', act:'res'};
+  if(s.k === 'report') return {t:`⏰ 追 ${e.text} 報告（${wdate(e.date)} 已做）`, cls:'al', act:'done'};
   if(s.k === 'seen') return {t:`✓ ${e.text}（${wdate(e.date)}）已追`, cls:'ok', act:''};
   return {t:`✓ ${e.text}${e.date ? `（${wdate(e.date)}）` : ''}：${s.r.t}`, cls:'ok', act:''};
 }
@@ -935,7 +935,8 @@ const TUBE_IO_RE = /VB|JP|Foley|NG|PCN|pigtail|cystostomy|drain|hemovac|T.?tube|
 // Exams are listed top to bottom in the order they happen: by date, then time (a day's untimed ones after its timed ones); 待排 last.
 const examKey = e => (e.date || '9999-99-99') + ' ' + (e.time || '99:99');
 const byExamTime = (a, b) => examKey(a).localeCompare(examKey(b));
-const visibleExams = (p, d) => ((p.status || {}).exams || []).filter(e => !e.date || e.date >= addDays(d, -1) || !['done','seen'].includes(examState(p, e, d).k)).sort(byExamTime);
+// 不用記 (seen without a result) takes an exam off at once; one with a result stays a day so it can be read back
+const visibleExams = (p, d) => ((p.status || {}).exams || []).filter(e => !e.seen && (!e.date || e.date >= addDays(d, -1) || examState(p, e, d).k !== 'done')).sort(byExamTime);
 // Each mark: shown (grey) when the rule or a manual "追蹤" says so; red when it needs doing today.
 function trackFlags(p, d){
   const t = today(), tr = p.track || {}, st = p.status || {};
