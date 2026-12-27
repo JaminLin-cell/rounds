@@ -473,6 +473,14 @@ table.rio td.tt{font-weight:700}table.rio td small{font-weight:400;font-size:11p
 .qpv{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 2px}.qpv:empty{display:none}.qpv span{font-size:12px;border-radius:7px;padding:3px 8px;background:var(--accent-soft);color:var(--accent)}.qpv span.tx{color:var(--muted);background:var(--chip)}.qpv em{font-style:normal;font-size:12px;color:var(--muted);align-self:center}
 textarea.paste{width:100%;min-height:180px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);font:13px/1.4 ui-monospace,Menlo,monospace}
 label.f{display:block;font-size:12px;color:var(--muted);margin:10px 0 3px}
+/* 匯入 page: everything a size up, easier to read while checking the parse */
+.seg.imp button{font-size:16px;padding:6px 14px}
+.imp label.f{font-size:16px;line-height:1.5;color:var(--text)}
+.imp textarea.paste{font-size:16px;line-height:1.5;min-height:240px}
+.imp .btn{font-size:16px;padding:11px 6px;white-space:nowrap;display:flex;align-items:center;justify-content:center}
+.imp .card,.imp details.card.small{font-size:16px;line-height:1.6}
+.imp .card h2{font-size:19px}
+.imp code{font-size:15px}
 input.t,select.t,textarea.t{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg)}
 .hint{font-size:12px;color:var(--accent);margin-top:3px;min-height:16px}
 .hint.bad{color:var(--red)}
@@ -3059,8 +3067,8 @@ let pendingImport = null;
 function viewImport(){
   const mode = S.settings.importMode || 'teampro';
   $('#app').innerHTML = `<div class="top"><a class="ib" href="#/" aria-label="回病人">${ICON.back}</a><h1>匯入</h1></div>
-    <div class="seg"><button data-imode="teampro" class="${mode==='teampro'?'on':''}">TeamPro 匯入</button><button data-imode="supp" class="${mode==='supp'?'on':''}">補充資料</button></div>
-    <div class="wrap">${mode === 'teampro' ? `
+    <div class="seg imp"><button data-imode="teampro" class="${mode==='teampro'?'on':''}">TeamPro 匯入</button><button data-imode="supp" class="${mode==='supp'?'on':''}">補充資料</button></div>
+    <div class="wrap imp">${mode === 'teampro' ? `
     <label class="f">貼上 TeamPro 傳來的文字。每位主治前放一行代號（例如 MA1234）；每一段都視為該主治的<b>完整名單</b>。</label>
     <textarea class="paste" id="paste" placeholder="MA1234&#10;病歷號:6012345 姓名:… 年齡:60   S99Z9999A 入院日期:2026/11/03&#10;Lt RAPN POD2&#10;F, Hx: DM, CAD s/p PCI on aspirin&#10;Repaglinide 1mg/tab   1PC TID&#10;…"></textarea>
     <div class="row2"><label class="btn sec" style="text-align:center">選擇 txt 檔<input type="file" accept=".txt,text/plain" hidden id="txtfile"></label><button class="btn sec" id="clip">從剪貼簿貼上</button><button class="btn" id="parse">解析</button></div>
