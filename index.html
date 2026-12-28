@@ -134,6 +134,9 @@ ol.hx.ul{padding-left:20px;list-style:decimal}
 details.more{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}details.more summary{font-size:14px;color:var(--accent);padding:8px 0;cursor:pointer}
 .xb{flex:none;border:0;background:none;color:var(--faint);font-size:18px;width:28px;height:38px;cursor:pointer}
 .mid{flex:1;min-width:0}
+.rsay{display:flex;gap:6px;align-items:flex-end;margin:8px 0 2px}.rsay textarea{flex:1;font-size:16px;min-height:42px;line-height:1.35;resize:none;overflow:hidden}.rsay .btn{height:42px}
+.rsayp{margin-bottom:4px}.sc{display:inline-block;margin:4px 5px 0 0;padding:3px 9px;border-radius:13px;background:var(--chip);font-size:15px;border:0;color:var(--text)}.sc.H{color:var(--red);font-weight:600}.sc.L{color:var(--low);font-weight:600}.sc.sus{background:color-mix(in srgb,var(--amber) 22%,transparent);color:var(--amber);font-weight:600}.sc.unk{background:none;border:1px dashed var(--muted);color:var(--muted)}
+.sayopts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .labx{font-size:13px;color:var(--green);font-weight:600;margin-top:1px;line-height:1.3}
 .dx{min-width:0;font-size:15px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
 .dx.empty{color:var(--faint);font-size:13px}
@@ -1205,6 +1208,67 @@ function viewReport(){
 
 // ================= 晨間查房: one bed per page — Vital → I/O (yesterday) → Lab (today) → Kardex =================
 let roundUI = {i:0, back:null};
+// ---- 唸 Lab (round step 3): what was said or typed for this bed, kept until it is saved ----
+let sayUI = {mrn:null, date:null, text:'', saved:'', ok:new Set()};   // ok: "k=v" the user kept although it looked misheard
+const sayDraft = mrn => sayUI.mrn === mrn ? sayUI.text : '';
+const sayItems = () => parseLabSpeech(sayUI.text, S.settings.labAlias || {});
+const sayLabel = k => (LAB_KEYS.find(x => x[0] === k) || [k, k])[1];
+function sayPreview(p, d){
+  if(sayUI.mrn !== p.mrn || !sayUI.text.trim()) return '';
+  const it = sayItems(); if(!it.length) return '<span class="faint small">還沒聽到數字</span>';
+  return it.map((x, i) => {
+    if(!x.k) return `<button class="sc unk" data-rsayfix="${i}">？${esc(x.raw || '（沒有名稱）')} ${x.v}</button>`;
+    if(x.sus && !sayUI.ok.has(x.k + '=' + x.v)) return `<button class="sc sus" data-rsayacc="${i}">⚠ ${esc(sayLabel(x.k))} ${x.v}？</button>`;
+    const def = LAB_KEYS.find(y => y[0] === x.k), f = def && def[2] != null && x.v < def[2] ? 'L' : def && def[3] != null && x.v > def[3] ? 'H' : '';
+    return `<span class="sc ${f}">${esc(sayLabel(x.k))} ${x.v}</span>`;
+  }).join('') + (it.some(x => !x.k || (x.sus && !sayUI.ok.has(x.k + '=' + x.v))) ? '<div class="faint small" style="margin-top:3px">黃色＝數字看起來怪，點一下仍要存；虛線＝聽不懂的名稱，點一下告訴我是哪一項</div>' : '');
+}
+// save what is understood into that day's Lab; misheard-looking or unnamed values wait in the box
+function sayFix(x){
+  const raw = (x.raw || '').trim(), n = SAY_NORM(raw);
+  const opts = LAB_KEYS.map(([k, l]) => `<button class="btn sec sm" data-sk="${k}">${esc(l)}</button>`).join('');
+  sheet(`<h3>「${esc(raw || '沒有名稱')} ${x.v}」是哪一項？<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+    <div class="sayopts">${opts}</div>
+    ${raw && /^[a-z][a-z0-9-]{0,7}$/i.test(raw) ? `<button class="btn sec" data-sk="__new" style="width:100%;margin-top:10px">新項目「${esc(raw)}」</button>` : ''}
+    <button class="btn sec" data-sk="__skip" style="width:100%;margin-top:8px">不是 Lab，刪掉這段</button>
+    ${raw ? '<div class="small muted" style="margin-top:10px">選了之後會記住：下次聽到「' + esc(raw) + '」就直接認得</div>' : ''}`, (el, close) => {
+    el.onclick = e => { const b = e.target.closest('[data-sk]'); if(!b) return; const k = b.dataset.sk;
+      if(k === '__skip'){ const re = new RegExp(raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*' + String(x.v).replace('.', '\\.'));
+        sayUI.text = sayUI.text.replace(re, ' ').replace(/\s{2,}/g, ' ').trim(); }
+      else if(n){ S.settings.labAlias = {...(S.settings.labAlias || {}), [n]: k === '__new' ? raw : k}; save(); }
+      close(); sayUI.saved = ''; sayCommit(); render(); };
+  });
+}
+// one set of listeners for the whole app (the round page is redrawn often): typing updates the preview in place
+document.addEventListener('input', e => {
+  const b = e.target.closest && e.target.closest('[data-rsay]'); if(!b) return;
+  const mrn = b.dataset.mrn, p = S.patients[mrn]; if(!p) return;
+  if(sayUI.mrn !== mrn) sayUI = {mrn, date:today(), text:'', saved:'', ok:new Set()};
+  sayUI.text = b.value; const pv = document.querySelector('[data-rsayp]'); if(pv) pv.innerHTML = sayPreview(p, sayUI.date);
+});
+document.addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.matches && e.target.matches('[data-rsay]')){ e.preventDefault(); sayUI.saved = ''; sayCommit(); } });
+document.addEventListener('click', e => {
+  if(!e.target.closest) return;
+  if(e.target.closest('[data-rsayok]')){ e.stopPropagation(); sayUI.saved = ''; sayCommit(); return; }
+  const a = e.target.closest('[data-rsayacc]');
+  if(a){ e.stopPropagation(); const x = sayItems()[+a.dataset.rsayacc]; if(x) sayUI.ok.add(x.k + '=' + x.v); sayUI.saved = ''; sayCommit(); return; }
+  const f = e.target.closest('[data-rsayfix]');
+  if(f){ e.stopPropagation(); const x = sayItems()[+f.dataset.rsayfix]; if(x) sayFix(x); }
+}, true);
+function sayCommit(quiet){
+  const p = S.patients[sayUI.mrn], d = sayUI.date; if(!p || !d || sayUI.text === sayUI.saved) return;
+  const it = sayItems(), good = it.filter(x => x.k && !(x.sus && !sayUI.ok.has(x.k + '=' + x.v)));
+  const left = it.length - good.length;
+  sayUI.saved = sayUI.text;
+  if(!good.length) return;
+  act(`Lab ${md(d)}：${good.map(x => sayLabel(x.k) + ' ' + x.v).join(' · ')}${left ? `（還有 ${left} 項待確認）` : ''}`, () => {
+    p.labs = p.labs || {}; p.labFlags = p.labFlags || {};
+    const rec = {...(p.labs[d] || {})}, fl = {...(p.labFlags[d] || {})};
+    for(const x of good){ rec[x.k] = x.v; if(isKnownLab(x.k)) delete fl[x.k]; else fl[x.k] = '?'; }
+    p.labs[d] = rec; p.labFlags[d] = fl; markLabsDone(p, d);
+  }, quiet ? {render:false} : undefined);
+  if(!left){ sayUI.text = ''; sayUI.saved = ''; sayUI.ok = new Set(); }
+}
 function viewRound(keep){
   const t = today(), yd = addDays(t, -1), list = bedOrder();
   const keepY = window.scrollY;   // a re-render of the same bed (a Kardex choice, an I/O toggle…) stays where the finger is
@@ -1245,7 +1309,9 @@ function viewRound(keep){
         <input data-rbal inputmode="numeric" enterkeyhint="next" placeholder="HIS" value="${has(bal) ? Math.abs(bal) : ''}"></div>
       <button class="vold" data-rio-more>完整 I/O 輸入（顏色、其他項目）</button></div>`}
     <div class="card rs"><h2><span class="n">3</span>Lab<span class="sp"></span>
-      <label class="rcam">${ICON.cam} 拍照<input type="file" accept="image/*" multiple hidden data-rlabcam></label><button data-rlabtype>${roundUI.labOpen ? '收起' : '手動輸入'}</button></h2>
+      <label class="rcam">${ICON.cam} 拍照<input type="file" accept="image/*" multiple hidden data-rlabcam></label><button data-rlabtype>${roundUI.labOpen ? '收起' : '格子輸入'}</button></h2>
+      <div class="rsay"><textarea class="t" data-rsay data-mrn="${p.mrn}" rows="1" oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'" placeholder="🎤 唸或打：WBC 7.2 Hb 10.1 CRP 49" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">${esc(sayDraft(p.mrn))}</textarea><button class="btn sm" data-rsayok>存</button></div>
+      <div class="rsayp" data-rsayp>${sayPreview(p, t)}</div>
       ${(() => {   // ⏰ 追 Lab on a draw day (STAT stays in 待追結果); otherwise the next draw, quietly
         const dr = labDrawsToday(p, t);
         if(dr.length) return (p.labs || {})[t] ? `<div class="rdue ok">✓ 已輸入（今天抽血：${esc(dr.join('、'))}）</div>` : `<div class="rdue al">⏰ 追 Lab：今天抽血（${esc(dr.join('、'))}）</div>`;
@@ -3320,6 +3386,7 @@ function viewSettings(){
 // ================= router & global events =================
 function render(){
   if(infoFlush) infoFlush(true);
+  if(sayUI.text && sayUI.text !== sayUI.saved) sayCommit(true);
   // queued diet / IVF / tube orders switch over when their day comes (the app may stay open overnight)
   // and automatic reminders (抗凝血劑 stop / resume, exam result entries) are brought up to date
   let switched = false; for(const p of Object.values(S.patients)){ if(applyNext(p, today())) switched = true; if(syncAuto(p, today())) switched = true; }

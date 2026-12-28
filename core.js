@@ -793,6 +793,44 @@ function labKey(name){
   return hit ? hit[0] : LAB_ALIAS[lo] || n;
 }
 const isKnownLab = k => LAB_KEYS.some(x => x[0] === k);
+
+// ---- 唸 Lab: one line from iPhone dictation (or typed), e.g. 「W B C 7.2H B 10.1C R P 49B N 11Creating 0.76那136 +5.6」 ----
+// Every number takes the words in front of it as its name. Dictation mangles the names but not the numbers, so names go through
+// the table below (and through what the user taught the app: S.settings.labAlias); "BUN/Cr 22/0.89" fills both.
+const SAY_NORM = s => String(s || '').toLowerCase().replace(/[\s.,，、:：;；=·'’"「」()（）的是]/g, '');
+const SAY_ALIAS = {
+  WBC:['wbc','白血球'], Hb:['hb','hgb','hemoglobin','血色素','hbg'], Plt:['plt','platelet','platelets','plate','plates','血小板'], CRP:['crp'],
+  BUN:['bun','bn','bum','b u n'], Crea:['crea','cr','creating','creatine','creatinine','cre','肌酸酐','korea','clear'],
+  Na:['na','那','納','鈉','娜','拿'], K:['k','+','加','鉀','凱','kay'],
+  AST:['ast','st','got','est'], ALT:['alt','lt','gpt','all t','alte'], ALKP:['alkp','alp','acp','alk','alkalinephosphatase','akp','alkaline'],
+  GGT:['ggt','gt','rgt','γgt'], Alb:['alb','albumin','album','liming','白蛋白','阿布'], INR:['inr'], Lac:['lac','lactate','乳酸'],
+  Lipase:['lipase','lip','來ps'], Amylase:['amylase','amy'],
+};
+const SAY_TABLE = (() => { const m = {}; for(const [k, xs] of Object.entries(SAY_ALIAS)) for(const x of xs) m[SAY_NORM(x)] = k; return m; })();
+// what a real value can be; outside this the number was probably misheard (Hb 101, K 56)
+const SAY_RANGE = {WBC:[0.1,150], Hb:[2,25], Plt:[1,2000], CRP:[0,700], BUN:[1,300], Crea:[0.1,25], Na:[90,190], K:[1,10], AST:[1,30000], ALT:[1,30000],
+  ALKP:[5,5000], GGT:[1,5000], BilT:[0.05,60], BilD:[0,40], Alb:[0.5,7], INR:[0.5,20], Lac:[0.1,30]};
+function sayKey(raw, learned){
+  const n = SAY_NORM(raw); if(!n) return null;
+  if(learned && learned[n]) return learned[n];
+  if(SAY_TABLE[n]) return SAY_TABLE[n];
+  if(/ruby|rubin|bili|膽紅素|bil/.test(n)) return /direct|dared|^d|red|直接|dbil|bild|bil?d$/.test(n) ? 'BilD' : 'BilT';
+  const k = labKey(raw.trim()); return isKnownLab(k) ? k : null;
+}
+function parseLabSpeech(text, learned){
+  const s = String(text || ''), out = [], re = /\d+(?:\.\d+)?/g;
+  let m, last = 0, pair = null;
+  while((m = re.exec(s))){
+    const raw = s.slice(last, m.index).replace(/^\s+|\s+$/g, ''), v = +m[0]; last = re.lastIndex;
+    if(pair && /^\/?$/.test(raw)){ out.push({raw:pair.raw, k:pair.k2, v}); pair = null; continue; }   // second half of BUN/Cr 22/0.89
+    pair = null;
+    const sl = raw.match(/^(.+?)\s*\/\s*(.+)$/);
+    if(sl){ const a = sayKey(sl[1], learned), b = sayKey(sl[2], learned); if(a && b){ out.push({raw, k:a, v}); pair = {raw, k2:b}; continue; } }
+    out.push({raw, k:raw ? sayKey(raw, learned) : null, v});
+  }
+  for(const x of out){ const r = SAY_RANGE[x.k]; x.sus = !!(r && (x.v < r[0] || x.v > r[1])); }
+  return out;
+}
 // 「ANC 800, Seg 85 H」 or one per line → [{k, v, f}]
 function parseLabExtra(text){
   const out = [];
