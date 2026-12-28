@@ -619,16 +619,23 @@ function applyImport(parsed, dischargeMrns, mergePairs){
   }
   for(const mrn of dischargeMrns){ const p = S.patients[mrn]; if(p) p.dischargedOn = t; }
 }
-// Lines starting with a bed number add info to patients already on today's list ("3F21A Hx: DM").
+// Each section adds info to a patient already on today's list. A section starts with a bed number ("3F21A Hx: DM")
+// or with a TeamPro patient line ("病歷號:6012345 姓名:… 年齡:74  S10F1010B 入院日期:…"), which is matched by 病歷號.
+const SUPP_BED = /^([A-Z]?\d{1,2}[FG]\d{2,4}[A-Z]?)\s*[:：]?\s*(.*)$/i;
 function parseSupplement(text){
   const groups = []; let cur = null;
   for(const raw of String(text).split(/\r?\n/)){
-    const m = raw.trim().match(/^([A-Z]?\d{1,2}[FG]\d{2,4}[A-Z]?)\s*[:：]?\s*(.*)$/i);
+    const line = raw.trim();
+    const tp = line.match(/病歷號\s*[:：]?\s*(\d{4,})/);
+    if(tp){ const b = line.match(/\b([A-Z]?\d{1,2}[FG]\d{2,4}[A-Z]?)\b/i);
+      cur = {bed:b ? b[1].toUpperCase() : '', mrn:tp[1], lines:[]}; groups.push(cur); continue; }
+    const m = line.match(SUPP_BED);
     if(m){ cur = {bed:m[1].toUpperCase(), lines:m[2] ? [m[2]] : []}; groups.push(cur); continue; }
     if(cur) cur.lines.push(raw);
   }
   const pts = patientsOn(today(), '');
-  return groups.map(g => ({...g, patient: pts.find(p => bedShort(p.bed).toUpperCase() === bedShort(g.bed).toUpperCase() || String(p.bed).toUpperCase() === g.bed) || null}));
+  const sameBed = (p, g) => g.bed && (bedShort(p.bed).toUpperCase() === bedShort(g.bed).toUpperCase() || String(p.bed).toUpperCase() === g.bed);
+  return groups.map(g => ({...g, patient: (g.mrn && pts.find(p => p.mrn === g.mrn)) || pts.find(p => sameBed(p, g)) || null}));
 }
 
 // ---------- current status & orders ----------

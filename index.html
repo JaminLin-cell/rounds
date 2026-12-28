@@ -3085,7 +3085,7 @@ function viewImport(){
       <b>只補一位新病人</b>請用病人頁右上角「＋」，不要只貼一段 TeamPro（不然同主治的其他病人會被判定出院）。<br>
       <b>預約入院</b>：<code>病歷號:6012345 姓名:王ＯＯ 11/4</code>（日期＝入院日），下一行寫 <code>RARP OP 11/5</code>。
       </div></details>` : `
-    <label class="f">每段用床號開頭，補充到今天清單上的病人：</label>
+    <label class="f">每段用床號開頭，或直接貼 TeamPro 的「病歷號:… 姓名:…」那一行，補充到今天清單上的病人：</label>
     <textarea class="paste" id="supp" placeholder="3F21A Lt RAPN POD2&#10;3F13 Hx: CAD s/p PCI, on aspirin&#10;  DM, HTN&#10;8F20A U/C: E. coli"></textarea>
     <div class="row2"><button class="btn" id="suppparse">整理</button></div>
     <div id="preview"></div>`}</div>`;
@@ -3165,11 +3165,11 @@ async function parseTeamProUI(){
 async function parseSuppUI(){
   const groups = parseSupplement($('#supp').value);
   const prev = $('#preview');
-  if(!groups.length){ prev.innerHTML = '<div class="card small">每段要用床號開頭，例如 <code>3F21A Lt RAPN POD2</code></div>'; return; }
+  if(!groups.length){ prev.innerHTML = '<div class="card small">每段要用床號開頭（例如 <code>3F21A Lt RAPN POD2</code>），或直接貼 TeamPro 的「病歷號:… 姓名:…」那一行</div>'; return; }
   const ok = groups.filter(g => g.patient);
   prev.innerHTML = `<div class="card small muted">${S.settings.apiKey ? '<span class="spin"></span> 整理中…' : ''}</div>`;
   const r = await organize(ok.map(g => ({key:g.patient.mrn, text:g.lines.join('\n')})));
-  prev.innerHTML = `<div class="card">${groups.map(g => g.patient ? `<div style="margin-bottom:8px"><b>${esc(bedShort(g.patient.bed))} ${esc(g.patient.name)}</b>${infoSummary(r.info[g.patient.mrn] || {})}</div>` : `<div class="faint" style="margin-bottom:8px">${esc(g.bed)}：今天清單上找不到這床</div>`).join('')}
+  prev.innerHTML = `<div class="card">${groups.map(g => g.patient ? `<div style="margin-bottom:8px"><b>${esc(bedShort(g.patient.bed))} ${esc(g.patient.name)}</b>${infoSummary(r.info[g.patient.mrn] || {})}</div>` : `<div class="faint" style="margin-bottom:8px">${esc(bedShort(g.bed) || '病歷號 ' + g.mrn)}：今天清單上找不到這位病人</div>`).join('')}
     ${r.err ? `<div class="faint small">Claude 整理失敗，改用基本規則（${esc(r.err)}）</div>` : ''}
     <div class="row2"><button class="btn" id="suppok" ${ok.length?'':'disabled'}>套用</button></div></div>`;
   $('#suppok').onclick = () => act(`已補充 ${ok.length} 位病人`, () => { for(const g of ok) if(r.info[g.patient.mrn]) mergeInfo(S.patients[g.patient.mrn], r.info[g.patient.mrn]); });
