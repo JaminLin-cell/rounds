@@ -1213,18 +1213,23 @@ let sayUI = {mrn:null, date:null, text:'', saved:'', ok:new Set()};   // ok: "k=
 const sayDraft = mrn => sayUI.mrn === mrn ? sayUI.text : '';
 const sayItems = () => parseLabSpeech(sayUI.text, S.settings.labAlias || {});
 const sayLabel = k => (LAB_KEYS.find(x => x[0] === k) || [k, k])[1];
-function sayPreview(p, d){
-  if(sayUI.mrn !== p.mrn || !sayUI.text.trim()) return '';
-  const it = sayItems(); if(!it.length) return '<span class="faint small">還沒聽到數字</span>';
+// chips under a 唸 Lab box; attr names the buttons (data-<attr>acc / data-<attr>fix) so each box handles its own
+function sayChips(it, ok, attr){
+  if(!it.length) return '<span class="faint small">還沒聽到數字</span>';
   return it.map((x, i) => {
-    if(!x.k) return `<button class="sc unk" data-rsayfix="${i}">？${esc(x.raw || '（沒有名稱）')} ${x.v}</button>`;
-    if(x.sus && !sayUI.ok.has(x.k + '=' + x.v)) return `<button class="sc sus" data-rsayacc="${i}">⚠ ${esc(sayLabel(x.k))} ${x.v}？</button>`;
+    if(!x.k) return `<button type="button" class="sc unk" data-${attr}fix="${i}">？${esc(x.raw || '（沒有名稱）')} ${x.v}</button>`;
+    if(x.sus && !ok.has(x.k + '=' + x.v)) return `<button type="button" class="sc sus" data-${attr}acc="${i}">⚠ ${esc(sayLabel(x.k))} ${x.v}？</button>`;
     const def = LAB_KEYS.find(y => y[0] === x.k), f = def && def[2] != null && x.v < def[2] ? 'L' : def && def[3] != null && x.v > def[3] ? 'H' : '';
     return `<span class="sc ${f}">${esc(sayLabel(x.k))} ${x.v}</span>`;
-  }).join('') + (it.some(x => !x.k || (x.sus && !sayUI.ok.has(x.k + '=' + x.v))) ? '<div class="faint small" style="margin-top:3px">黃色＝數字看起來怪，點一下仍要存；虛線＝聽不懂的名稱，點一下告訴我是哪一項</div>' : '');
+  }).join('') + (it.some(x => !x.k || (x.sus && !ok.has(x.k + '=' + x.v))) ? '<div class="faint small" style="margin-top:3px">黃色＝數字看起來怪，點一下仍要存；虛線＝聽不懂的名稱，點一下告訴我是哪一項</div>' : '');
+}
+const sayCut = (text, x) => text.replace(new RegExp((x.raw || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*' + String(x.v).replace('.', '\\.')), ' ').replace(/\s{2,}/g, ' ').trim();
+function sayPreview(p, d){
+  if(sayUI.mrn !== p.mrn || !sayUI.text.trim()) return '';
+  return sayChips(sayItems(), sayUI.ok, 'rsay');
 }
 // save what is understood into that day's Lab; misheard-looking or unnamed values wait in the box
-function sayFix(x){
+function sayFix(x, done){
   const raw = (x.raw || '').trim(), n = SAY_NORM(raw);
   const opts = LAB_KEYS.map(([k, l]) => `<button class="btn sec sm" data-sk="${k}">${esc(l)}</button>`).join('');
   sheet(`<h3>「${esc(raw || '沒有名稱')} ${x.v}」是哪一項？<span class="sp"></span><button class="ib" data-close>取消</button></h3>
@@ -1233,10 +1238,8 @@ function sayFix(x){
     <button class="btn sec" data-sk="__skip" style="width:100%;margin-top:8px">不是 Lab，刪掉這段</button>
     ${raw ? '<div class="small muted" style="margin-top:10px">選了之後會記住：下次聽到「' + esc(raw) + '」就直接認得</div>' : ''}`, (el, close) => {
     el.onclick = e => { const b = e.target.closest('[data-sk]'); if(!b) return; const k = b.dataset.sk;
-      if(k === '__skip'){ const re = new RegExp(raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*' + String(x.v).replace('.', '\\.'));
-        sayUI.text = sayUI.text.replace(re, ' ').replace(/\s{2,}/g, ' ').trim(); }
-      else if(n){ S.settings.labAlias = {...(S.settings.labAlias || {}), [n]: k === '__new' ? raw : k}; save(); }
-      close(); sayUI.saved = ''; sayCommit(); render(); };
+      if(k !== '__skip' && n){ S.settings.labAlias = {...(S.settings.labAlias || {}), [n]: k === '__new' ? raw : k}; save(); }
+      close(); done(k === '__skip'); };
   });
 }
 // one set of listeners for the whole app (the round page is redrawn often): typing updates the preview in place
@@ -1253,7 +1256,7 @@ document.addEventListener('click', e => {
   const a = e.target.closest('[data-rsayacc]');
   if(a){ e.stopPropagation(); const x = sayItems()[+a.dataset.rsayacc]; if(x) sayUI.ok.add(x.k + '=' + x.v); sayUI.saved = ''; sayCommit(); return; }
   const f = e.target.closest('[data-rsayfix]');
-  if(f){ e.stopPropagation(); const x = sayItems()[+f.dataset.rsayfix]; if(x) sayFix(x); }
+  if(f){ e.stopPropagation(); const x = sayItems()[+f.dataset.rsayfix]; if(x) sayFix(x, skip => { if(skip) sayUI.text = sayCut(sayUI.text, x); sayUI.saved = ''; sayCommit(); render(); }); }
 }, true);
 function sayCommit(quiet){
   const p = S.patients[sayUI.mrn], d = sayUI.date; if(!p || !d || sayUI.text === sayUI.saved) return;
@@ -2642,6 +2645,8 @@ function labForm(p, date, files, preset){
     <div data-pastebox hidden><textarea class="t" rows="5" data-pastetext placeholder="貼上 HIS 檢驗報告複製出來的文字"></textarea><div class="row2"><button class="btn sec" data-parse>用 Claude 判讀</button></div></div>
     <div class="small muted" data-status style="margin:8px 0"></div>
     <form data-f>
+      <div class="rsay" style="margin-top:0"><textarea class="t" data-lsay rows="1" placeholder="🎤 唸或打：WBC 7.2 Hb 10.1 CRP 49" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea></div>
+      <div class="rsayp" data-lsayp></div>
       <label class="f">檢驗日期</label>
       <div class="chips" data-ldays>${[[today(), '今天'], [addDays(today(), -1), '昨天'], [addDays(today(), -2), '前天']].map(([x, l]) => `<button type="button" data-ld="${x}">${l} ${md(x)}</button>`).join('')}<button type="button" data-ld="pick">選日期</button></div>
       <input class="t" type="date" name="date" value="${date}" max="${today()}" style="margin-top:6px">
@@ -2675,6 +2680,26 @@ function labForm(p, date, files, preset){
         if(b.dataset.ld === 'pick'){ el.querySelectorAll('[data-ld]').forEach(x => x.classList.toggle('on', x === b)); form.date.style.display = ''; form.date.focus(); return; }
         showDate(b.dataset.ld, true); };
       form.date.onchange = () => { if(form.date.value && form.date.value !== shown) showDate(form.date.value, true); };
+      // 唸 Lab: what is said fills the boxes below (known items) and 其他項目 (the rest); saving is the usual 儲存
+      const sayBox = el.querySelector('[data-lsay]'), sayP = el.querySelector('[data-lsayp]'), sayOk = new Set();
+      let sayBase = null, gridBase = null;   // 其他項目 and the boxes as they were before anything was said: what is no longer said goes back to them
+      const sayFill = () => {
+        const it = parseLabSpeech(sayBox.value, S.settings.labAlias || {});
+        sayP.innerHTML = sayBox.value.trim() ? sayChips(it, sayOk, 'ls') : '';
+        if(sayBase === null){ sayBase = form.labextra.value; gridBase = Object.fromEntries(LAB_KEYS.map(([k]) => [k, form[k].value])); }
+        const ext = {}, got = {};
+        for(const x of it){ if(!x.k || (x.sus && !sayOk.has(x.k + '=' + x.v))) continue; if(isKnownLab(x.k)) got[x.k] = x.v; else ext[x.k] = x.v; }
+        for(const [k] of LAB_KEYS) form[k].value = k in got ? got[k] : gridBase[k];
+        const base = parseLabExtra(sayBase).filter(y => !(y.k in ext)).map(y => `${y.k} ${y.v}${y.f ? ' ' + y.f : ''}`);
+        form.labextra.value = [...base, ...Object.entries(ext).map(([k, v]) => `${k} ${v}`)].join(', ');
+      };
+      sayBox.addEventListener('input', sayFill);
+      sayBox.addEventListener('keydown', ev => { if(ev.key === 'Enter'){ ev.preventDefault(); sayBox.blur(); } });
+      sayP.addEventListener('click', ev => {
+        const it = parseLabSpeech(sayBox.value, S.settings.labAlias || {});
+        const a = ev.target.closest('[data-lsacc]'); if(a){ const x = it[+a.dataset.lsacc]; if(x) sayOk.add(x.k + '=' + x.v); sayFill(); return; }
+        const f = ev.target.closest('[data-lsfix]'); if(f){ const x = it[+f.dataset.lsfix]; if(x) sayFix(x, skip => { if(skip) sayBox.value = sayCut(sayBox.value, x); sayFill(); }); }
+      });
       form.addEventListener('keydown', ev => { if(ev.key !== 'Enter' || !LAB_KEYS.some(([k]) => k === ev.target.name)) return; ev.preventDefault();
         const all = LAB_KEYS.map(([k]) => form[k]), i = all.indexOf(ev.target); if(all[i + 1]) all[i + 1].focus(); else ev.target.blur(); });
       const fill = res => {
