@@ -1259,6 +1259,51 @@ function labPanel(p, d){
   const other = [...LAB_KEYS.map(([k]) => k).filter(k => !coreKeys.includes(k)), ...extraKeys].map(item).filter(x => x && (x.f || handTyped(x)));
   return {date:ld, core, other};
 }
+// ---- 報告卡 Lab, the short version: only what is worth saying out loud ----
+// line 1 blood (WBC Hb Plt), line 2 chemistry (CRP first, pairs kept together). WBC, Hb and CRP always; anything else only when it is
+// newly abnormal, changed a lot, critical or typed in by hand. The value before is shown only when the change is big.
+// Not drawn this time: abnormal (and the three core items) go to a grey line with their date; stable abnormal go there as 穩定.
+const LAB_GROUPS = [['WBC', 'Hb', 'Plt'], ['CRP', ['BUN','Crea'], ['Na','K'], ['AST','ALT'], ['BilT','BilD'], 'ALKP', 'GGT', 'Alb', 'INR', 'Lac']];
+const LAB_PAIR_LABEL = {'BUN,Crea':'BUN/Cr', 'Na,K':'Na/K', 'AST,ALT':'AST/ALT', 'BilT,BilD':'Bil T/D'};
+const LAB_BRIEF_CORE = ['WBC', 'Hb', 'CRP'];
+const LAB_CRIT = {K:[2.8, 6], Na:[125, 155], Hb:[7, null], Plt:[50, null], WBC:[2, 25]};   // provisional, until the hospital's own critical values
+const LAB_BIG_ABS = {Crea:0.3, Hb:2, K:1, Na:6};   // a change this size matters even when it is under the % threshold
+const sig3 = v => { const a = Math.abs(v); return String(+(a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2))); };
+function labBrief(p, d){
+  const labs = p.labs || {}, dates = Object.keys(labs).filter(x => x <= d && Object.values(labs[x] || {}).some(has)).sort();
+  const ld = dates[dates.length - 1]; if(!ld) return null;
+  const item = k => {
+    const kd = [...dates].reverse().find(x => has(labs[x][k])); if(!kd) return null;
+    const v = +labs[kd][k], f = labFlagOf(p, kd, k), pd = [...dates].reverse().find(x => x < kd && has(labs[x][k]));
+    const pv = pd ? +labs[pd][k] : null, pf = pd ? labFlagOf(p, pd, k) : '';
+    const core = LAB_BRIEF_CORE.includes(k), c = LAB_CRIT[k];
+    const big = pv != null && (Math.abs(v - pv) >= Math.abs(pv) * (core ? 0.15 : 0.3) || (LAB_BIG_ABS[k] != null && Math.abs(v - pv) >= LAB_BIG_ABS[k])) && v !== pv;
+    return {k, v, f, d:kd, pv, big, newAb:!!(f && f !== '?' && (pd == null || !pf)), crit:!!(c && ((c[0] != null && v < c[0]) || (c[1] != null && v > c[1]))),
+      typed:((p.labFlags || {})[kd] || {})[k] === '?'};
+  };
+  const extra = [...new Set(dates.flatMap(x => Object.keys(labs[x]).filter(k => !isKnownLab(k))))];
+  const groups = [LAB_GROUPS[0], [...LAB_GROUPS[1], ...extra]];
+  const lines = [], gray = [];
+  for(const g of groups){
+    const line = [];
+    for(const e of g){
+      const keys = Array.isArray(e) ? e : [e];
+      const its = keys.map(item).filter(Boolean); if(!its.length) continue;
+      const now = its.filter(x => x.d === ld), core = keys.some(k => LAB_BRIEF_CORE.includes(k));
+      const nameOf = xs => xs.length === keys.length && keys.length > 1 ? LAB_PAIR_LABEL[keys.join(',')] : xs.map(x => (LAB_KEYS.find(y => y[0] === x.k) || [x.k, x.k])[1]).join('/');
+      const label = nameOf(now.length ? now : its);
+      if(now.length){
+        const show = core || now.some(x => x.crit || x.typed || (x.f && (x.newAb || x.big)));
+        if(show){ const big = now.some(x => x.big);
+          line.push({label, its:now, crit:now.some(x => x.crit), prev:big && now.every(x => x.pv != null) ? now.map(x => x.pv) : null,
+            arrow:big ? (now.some(x => x.big && x.v > x.pv) ? '↑' : '↓') : ''}); }
+        else if(now.some(x => x.f && x.f !== '?')) gray.push({label, its:now, stable:true});
+      } else if(core || its.some(x => x.f && x.f !== '?')) gray.push({label, its, date:its[0].d});
+    }
+    if(line.length) lines.push(line);
+  }
+  return {date:ld, lines, gray};
+}
 const oneLineText = (p, d, opt) => oneLineParts(p, d, opt).map(x => x.t).join(' · ');
 
 // ---------- 床邊快速記 order: "CXR, STAT CBC, 改 NPO, remove Foley, DC TPN, 會診腎臟科" ----------

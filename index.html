@@ -122,6 +122,7 @@ ol.hx.ul{padding-left:20px;list-style:decimal}
 .ilb{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted);min-height:20px}
 .ilb button{border:0;background:none;color:var(--accent);font-weight:700;font-size:15px;padding:6px 2px 6px 14px;margin:-6px 0;cursor:pointer}
 .idx{font-size:17px;font-weight:600;line-height:1.35;margin-top:2px}
+.idx2{font-size:15px;line-height:1.4;margin-top:2px}
 .ihx{margin:4px 0 0;padding-left:18px;line-height:1.5}
 .iadd{color:var(--accent);font-size:14px;margin-top:2px}
 .ikv{display:flex;gap:12px;justify-content:space-between;align-items:baseline;padding:10px 2px;border-top:1px solid var(--line);cursor:pointer}
@@ -550,7 +551,14 @@ table.io tr.sum td.t.pos{color:var(--red)}table.io tr.sum td.t.neg{color:var(--g
 .toast span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .toast button{border:0;background:none;color:#5aa8ff;font-weight:600;padding:0;flex:none}
 .sum li{margin:2px 0}
-table.hist{border-collapse:collapse;font-size:12px;width:100%}
+table.hist{border-collapse:separate;border-spacing:0;font-size:14px;width:max-content;min-width:100%}
+table.hist td:first-child,table.hist th:first-child{position:sticky;left:0;background:var(--card);z-index:1;font-weight:600}
+table.hist th small{display:block;font-size:10px;color:var(--muted);font-weight:400}
+table.hist th.tod{background:var(--accent-soft)}
+table.hist tr.sec td{position:static;font-size:11px;color:var(--muted);text-align:left;padding:10px 6px 3px;border-bottom:0;font-weight:400}
+table.hist td.H{color:var(--red);font-weight:600} table.hist td.L{color:var(--low);font-weight:600}
+.lbrief{cursor:pointer}.lbrief>div{line-height:1.55}.lbrief .li{margin-right:8px}
+.lgray{color:var(--muted);font-size:13px;margin-top:2px}.lall{color:var(--accent);font-size:13px;margin-top:2px}.lcrit{color:var(--red);margin-right:2px}
 table.hist th,table.hist td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 table.hist th{color:var(--accent);cursor:pointer}
 table.hist th:first-child,table.hist td:first-child{text-align:left;color:inherit}
@@ -1096,7 +1104,7 @@ function reportCase(p, t, o){
   const board = (p.board || []).filter(x => x.t).sort(byBoardTime).map(x => `<span class="w">${md(boardDay(x))}</span>${x.ex ? `<b>${esc(x.ex)}</b>：` : ''}${esc(x.t)}`);
   const on = dxOpen.has(p.mrn);
   return `<div class="rpt" data-rdx="${p.mrn}">${esc(head.t)}${dxTag(p, on)}</div><div data-rdxb="${p.mrn}" ${on ? '' : 'hidden'}>${dxExpand(p)}</div>${vit.length ? `<div class="rpv">${esc(vit.map(x => x.t).join(' · '))}</div>` : ''}
-    ${reportIO(p, t, o)}${(() => { const l = labHtml(p, t); return l ? rrow('Lab', l) : ''; })()}${cxHtml(p) ? rrow('Cx', cxHtml(p)) : ''}${rrow('檢查', lines(exams))}${rrow('抽血', lines(draws))}${rrow('留言', lines(board))}`;
+    ${reportIO(p, t, o)}${(() => { const l = labBriefHtml(p, t); return l ? rrow('Lab', l) : ''; })()}${cxHtml(p) ? rrow('Cx', cxHtml(p)) : ''}${rrow('檢查', lines(exams))}${rrow('抽血', lines(draws))}${rrow('留言', lines(board))}`;
 }
 // one labelled row of the 報告 card: a narrow label on the left, the content in one line where it fits
 const rrow = (k, html) => html ? `<div class="rr"><span class="k">${k}</span><div class="c">${html}</div></div>` : '';
@@ -1150,6 +1158,18 @@ function labHtml(p, t){
   const ago = dayDiff(P.date, t);
   return `<div class="lcore"><span class="w${ago > 1 ? ' old' : ''}">${md(P.date)}${ago > 1 ? `（${ago}天前）` : ''}</span>${core}</div>${other ? `<div class="loth"><span class="w">異常</span>${other}</div>` : ''}`;
 }
+// 報告卡: the short Lab (labBrief); tapping it opens the full table
+function labBriefHtml(p, t){
+  const B = labBrief(p, t); if(!B) return '';
+  const num = x => `<b class="${x.f === 'H' ? 'lh' : x.f === 'L' ? 'll' : ''}">${sig3(x.v)}</b>`;
+  const ent = e => `<span class="li">${e.crit ? '<span class="lcrit">⚠</span>' : ''}${esc(e.label)} ${e.its.map(num).join('/')}${e.arrow}${e.prev ? ` <small class="ltr">(${e.prev.map(sig3).join('/')})</small>` : ''}</span>`;
+  const ago = dayDiff(B.date, t);
+  const old = B.gray.filter(e => e.date), stable = B.gray.filter(e => e.stable);
+  const g = [old.length ? '舊：' + old.map(e => `${esc(e.label)} ${e.its.map(x => sig3(x.v)).join('/')} · ${md(e.date)}`).join('　') : '',
+             stable.length ? '穩定：' + stable.map(e => `${esc(e.label)} ${e.its.map(x => sig3(x.v)).join('/')}`).join('、') : ''].filter(Boolean).join('　');
+  return `<div class="lbrief" data-labfull="${p.mrn}">${B.lines.map((l, i) => `<div>${i === 0 ? `<span class="w${ago > 1 ? ' old' : ''}">${md(B.date)}${ago > 1 ? `（${ago}天前）` : ''}</span>` : ''}${l.map(ent).join(' ')}</div>`).join('') || `<div><span class="w">${md(B.date)}</span><span class="faint">沒有要特別看的</span></div>`}
+    ${g ? `<div class="lgray">${g}</div>` : ''}<div class="lall">全部 Lab ›</div></div>`;
+}
 const cxHtml = p => ((p.status || {}).cultures || []).map(c => `<span class="li">${esc(c.site)} ${esc(c.org)}</span>`).join(' · ');
 let rpMeds = new Set();   // 報告 cards whose medication list is open
 function reportLabs(p, t){
@@ -1195,6 +1215,7 @@ function viewReport(){
     // the Order row opens the Order window; the Abx label or the dots flip the card to 用藥 and back
     const flip = (c && e.target.closest('.rabx')) || e.target.closest('[data-rpdots]');
     if(flip && c){ const sw = c.querySelector('[data-rpsw]'); sw.scrollTo({left: sw.scrollLeft > 10 ? 0 : sw.clientWidth, behavior:'smooth'}); return; }
+    const lf = e.target.closest('[data-labfull]'); if(lf){ const q = S.patients[lf.dataset.labfull]; if(q) labHistory(q); return; }
     const rd = e.target.closest('[data-rdx],[data-rdxb]');
     if(rd && !e.target.closest('[data-go]')){ const m = rd.dataset.rdx || rd.dataset.rdxb, bx = c.querySelector(`[data-rdxb="${m}"]`), on = !dxOpen.has(m);
       on ? dxOpen.add(m) : dxOpen.delete(m); bx.hidden = !on;
@@ -2477,9 +2498,10 @@ function infoPanel(p, root){
   const row = (k, val) => open === k ? editBox(k) : `<div class="ikv" data-ie="${k}"><span>${INFO_F[k][0]}</span><span>${val || none}</span></div>`;
   const pod = p.opDate ? podLabel(p.opDate, d) : '';
   const moreHas = ['bed','name','attending','preEval'].includes(open);
-  root.innerHTML = (open === 'dx' ? editBox('dx') : `<div class="ib2" data-ie="dx"><div class="ilb"><span>主診斷${p.inferred ? ' <span class="mk warn">從用藥推測</span>' : ''}</span></div><div class="idx">${dx ? esc(dx) : '<span class="faint" style="font-weight:400">尚未填寫</span>'}</div></div>`)
+  // 清單顯示 on top (what the lists and cards show), then the full 主診斷 and Underlying
+  root.innerHTML = (open === 'short' ? editBox('short') : `<div class="ib2" data-ie="short"><div class="ilb"><span>清單顯示</span></div><div class="idx">${p.short ? esc(p.short) : dx ? esc(oneLine(dx)) : '<span class="faint" style="font-weight:400">尚未填寫</span>'}</div></div>`)
+    + (open === 'dx' ? editBox('dx') : `<div class="ib2" data-ie="dx"><div class="ilb"><span>主診斷${p.inferred ? ' <span class="mk warn">從用藥推測</span>' : ''}</span></div><div class="idx2">${dx ? esc(dx) : '<span class="faint">尚未填寫</span>'}</div></div>`)
     + (open === 'hx' ? editBox('hx') : `<div class="ib2" data-ie="hx"><div class="ilb"><span>Underlying${hx.length ? ' · ' + hx.length : ''}</span></div>${hx.length ? `<ul class="ihx">${hx.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '<div class="iadd">＋ 新增</div>'}</div>`)
-    + row('short', esc(p.short || ''))
     + row('op', p.opDate ? `${md(p.opDate)}${pod ? ' · ' + pod : ''}` : '')
     + row('anti', esc(cur.anti))
     + row('note', esc(p.note || ''))
@@ -2744,11 +2766,19 @@ function labForm(p, date, files, preset){
     });
 }
 function labHistory(p){
-  const dates = Object.keys(p.labs).sort().reverse();
-  sheet(`<h3>Lab 歷史<span class="sp"></span><button class="ib" data-close>關閉</button></h3>${ptBar(p)}
-    <div class="small muted">點日期可以編輯或刪除那一天</div>
-    <div class="histwrap"><table class="hist"><tr><th></th>${dates.map(d => `<th data-d="${d}">${md(d)}</th>`).join('')}</tr>
-    ${[...LAB_KEYS, ...[...new Set(dates.flatMap(d => Object.keys(p.labs[d]).filter(k => !isKnownLab(k))))].map(k => [k, k, null, null])].map(([k,l,lo,hi]) => `<tr><td>${esc(l)}</td>${dates.map(d => { const v = p.labs[d][k], hl = ((p.labFlags || {})[d] || {})[k]; return `<td class="${has(v) ? (hl === 'H' || hl === 'L' ? hl : flag(+v,lo,hi)) : ''}">${has(v)?fmtNum(+v):''}</td>`; }).join('')}</tr>`).join('')}
+  const dates = Object.keys(p.labs || {}).filter(d => Object.values(p.labs[d] || {}).some(has)).sort().reverse();
+  const extra = [...new Set(dates.flatMap(d => Object.keys(p.labs[d]).filter(k => !isKnownLab(k))))];
+  const sections = [['血液', ['WBC', 'Hb', 'Plt']], ['生化', ['CRP', 'BUN', 'Crea', 'Na', 'K', 'AST', 'ALT', 'BilT', 'BilD', 'ALKP', 'GGT', 'Alb', 'INR', 'Lac']],
+    ['其他', [...LAB_KEYS.map(x => x[0]).filter(k => !['WBC','Hb','Plt','CRP','BUN','Crea','Na','K','AST','ALT','BilT','BilD','ALKP','GGT','Alb','INR','Lac'].includes(k)), ...extra]]];
+  const row = k => { const def = LAB_KEYS.find(x => x[0] === k) || [k, k, null, null];
+    if(!dates.some(d => has(p.labs[d][k]))) return '';   // never drawn: no row
+    return `<tr><td>${esc(def[1])}</td>${dates.map(d => { const v = p.labs[d][k], f = has(v) ? labFlagOf(p, d, k) : '';
+      return `<td class="${f === 'H' ? 'H' : f === 'L' ? 'L' : ''}">${has(v) ? sig3(+v) : ''}</td>`; }).join('')}</tr>`; };
+  const t = today();
+  sheet(`<h3>全部 Lab<span class="sp"></span><button class="ib" data-close>關閉</button></h3>${ptBar(p)}
+    <div class="small muted">新的在左；點日期可以修改那一天</div>
+    <div class="histwrap"><table class="hist"><tr><th></th>${dates.map(d => `<th data-d="${d}" class="${d === t ? 'tod' : ''}">${md(d)}<small>${'日一二三四五六'[new Date(d + 'T00:00').getDay()]}</small></th>`).join('')}</tr>
+    ${sections.map(([name, ks]) => { const rows = ks.map(row).join(''); return rows ? `<tr class="sec"><td colspan="${dates.length + 1}">${name}</td></tr>${rows}` : ''; }).join('')}
     </table></div>`, (el, close) => {
       el.querySelectorAll('[data-d]').forEach(th => th.onclick = () => { close(); labForm(p, th.dataset.d); });
     });
