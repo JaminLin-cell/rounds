@@ -465,6 +465,7 @@ function bedNote(p, opts){
     if(f === 'other'){ if(v) L.push(v); continue; }
     if(v || (opts && opts.blanks)) L.push(`${label}: ${v}`);
   }
+  const cu = culturesLine(p, opts && opts.d); if(cu) L.push(`Culture: ${cu}`);
   const key = keyWithRates(p, opts && opts.d); if(key) L.push(`重點藥物: ${key}`);
   if(m.eye && !(opts && opts.handoff)) L.push(`眼藥: ${m.eye}`);
   if(m.temp) L.push(`今日臨時: ${m.temp}`);
@@ -756,6 +757,21 @@ function labsFromLine(p, d, text){
   return {n:addLabs(p, d, vals), unknown};
 }
 
+// ---------- cultures: p.cultures = [{id, site, d (sent), org ('' = pending), note}] ----------
+const CULTURE_KEEP = 30, CULTURE_DAYS = 30;
+const NO_GROWTH = /no growth|negative|normal flora|contaminat/i;
+function addCulture(p, c){ p.cultures = [...(p.cultures || []), {id:uid(), site:c.site, d:c.d, org:c.org || '', note:c.note || ''}].slice(-CULTURE_KEEP); }
+function setCulture(p, id, patch){ p.cultures = (p.cultures || []).map(x => x.id === id ? {...x, ...patch} : x); }
+function removeCulture(p, id){ p.cultures = (p.cultures || []).filter(x => x.id !== id); }
+const cultureText = c => `${c.site}(${md(c.d)}): ${c.org || 'pending'}${c.note ? ' ' + c.note : ''}`;
+// Newest first; results older than a month drop off (pending ones stay).
+function culturesOf(p, d = fieldDay()){
+  const from = addDays(d, -CULTURE_DAYS);
+  return (p.cultures || []).filter(c => !c.org || c.d >= from).sort((a, b) => b.d.localeCompare(a.d));
+}
+const culturesLine = (p, d) => culturesOf(p, d).map(cultureText).join('; ');
+const hasBug = (p, d) => culturesOf(p, d).some(c => c.org && !NO_GROWTH.test(c.org));
+
 // ---------- the handoff window: one card per bed, in the order the user speaks ----------
 const vnum = s => parseFloat(String(s || '').replace(/[^\d.]/g, ''));
 // This shift's latest monitor reading and T; stable = nothing out of range and no "?".
@@ -789,7 +805,8 @@ function handoffRows(p, d){
   R.push(['Feeding', fo('feeding'), '']);
   if(fo('ivf')) R.push(['IVF', fo('ivf'), '']);
   const abx = fo('abx');
-  if(abx) R.push(['Abx', abx + (ICU_CULTURE_RE.test(abx + '\n' + hist) ? '' : '（empirical）'), 'abx']);
+  if(abx) R.push(['Abx', abx + (hasBug(p, d) || ICU_CULTURE_RE.test(abx + '\n' + hist) ? '' : '（empirical）'), 'abx']);
+  const cu = culturesLine(p, d); if(cu) R.push(['Culture', cu, /pending/.test(cu) ? 'pend' : '']);
   R.push(['Lab', labText(p, d), '']);
   const ho = ((p.handoff || {})[d] || '').trim(); if(ho) R.push(['交班', ho, 'ho']);
   if(fo('other')) R.push(['其他', fo('other'), '']);
