@@ -471,6 +471,38 @@ pre.raw{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,M
 .seg1{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
 .seg1 button{border:0;background:none;padding:4px 10px;font-size:13px;color:var(--muted);cursor:pointer}
 .seg1 button.on{background:var(--text);color:var(--bg)}
+.acts2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.hbar{position:sticky;top:44px;z-index:4;background:var(--bg);display:grid;grid-template-columns:repeat(8,1fr);gap:4px;padding:4px 10px 8px}
+.hbar button,.hbar .e{font-size:11.5px;padding:5px 0;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--text);text-align:center}
+.hbar .e{color:var(--faint);background:none}
+.hcard{padding:0;overflow:hidden;cursor:pointer}
+.hhd{display:flex;align-items:baseline;gap:8px;padding:8px 12px;background:var(--hdr,#0c447c);color:#fff}
+.hhd b{font-size:18px}.hhd .hn{flex:1}.hhd .dnr{background:#fff;color:#b91c1c}
+.hhl{padding:6px 12px 2px;font-weight:600}
+.hrw{display:flex;gap:10px;padding:5px 12px;border-top:1px solid var(--line);font-size:14px;line-height:1.45}
+.hrw:first-of-type{border-top:0}
+.hrw .k{flex:none;width:52px;color:var(--muted);font-size:12px;padding-top:2px}
+.hrw .v{flex:1;min-width:0}
+.hrw.sub .v{color:var(--muted);font-size:13px}
+.hrw.bad .v{color:#dc2626;font-weight:600}
+.hrw.ho .v{font-weight:600}
+.labv{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px;margin:2px 0 6px}
+.labv small{color:var(--muted);font-size:11px;margin:0 1px}
+.labv .bad b,.labv .bad small:last-child{color:#dc2626}
+.labh{margin-top:6px}
+.sexhint{color:#dc2626;font-size:12px}
+#printArea{display:none}
+@media print{
+  body > *:not(#printArea){display:none !important}
+  #printArea{display:block;color:#000;font:10.5pt/1.35 -apple-system,"PingFang TC",sans-serif}
+  #printArea h3{margin:0 0 6px;font-size:13pt}
+  .pgrid{column-count:2;column-gap:6mm}
+  .pbed{break-inside:avoid;border:1px solid #888;border-radius:4px;padding:5px 7px;margin:0 0 5mm}
+  .pbed h4{margin:0;font-size:11.5pt}.phl{font-weight:600;margin:1px 0 2px}
+  .pr{display:flex;gap:5px}.pr .k{flex:none;width:44px;color:#555}.pr .v{flex:1}
+  .pr .v.line{border-bottom:1px solid #999;min-height:1.3em}
+  @page{margin:10mm}
+}
 .hopick .hor{display:flex;align-items:center;gap:8px;padding:7px 2px;border-top:1px solid var(--line)}
 .hopick .hor:first-child{border-top:0}
 .hopick .hor .n{flex:1;min-width:0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -522,6 +554,7 @@ pre.raw{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,M
 <body>
 <div id="app"></div>
 <nav class="tabbar" id="tabbar"></nav>
+<div id="printArea"></div>
 <script src="../core.js"></script>
 <script src="icu-core.js"></script>
 <script>
@@ -576,15 +609,16 @@ const ICON = {
   list:'<svg class="i" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>',
   import:'<svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg>',
   gear:'<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>',
-  back:'<svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>'
+  back:'<svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  hand:'<svg class="i" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM8.5 11h7M8.5 15h5"/></svg>'
 };
 function tabbar(route){
-  const tabs = [['#/',ICON.list,'交班單',['','p']],['#/import',ICON.import,'貼上',['import']],['#/settings',ICON.gear,'設定',['settings']]];
+  const tabs = [['#/',ICON.list,'交班單',['','p']],['#/handoff',ICON.hand,'交班',['handoff']],['#/import',ICON.import,'貼上',['import']],['#/settings',ICON.gear,'設定',['settings']]];
   $('#tabbar').innerHTML = tabs.map(([h,i,l,rs]) => `<a href="${h}" class="${rs.includes(route)?'on':''}">${i}${l}</a>`).join('');
 }
 const nameOf = mrn => { const p = I.patients[mrn]; return p ? p.name : '#' + mrn; };
 const curShift = () => { const ds = shiftDates(); if(viewDate && I.shifts[viewDate]) return viewDate; return I.shifts[shiftDate()] ? shiftDate() : ds[ds.length - 1] || null; };
-const fieldLabel = f => (ICU_FIELDS.find(x => x[0] === f) || [])[1] || f;
+const fieldLabel = f => f === 'bp' ? '升壓劑' : (ICU_FIELDS.find(x => x[0] === f) || [])[1] || f;
 const lines = s => esc(s).replace(/\n/g, '<br>');
 
 // ================= Claude =================
@@ -610,24 +644,45 @@ async function askClaude(content, schema, system){
   if(res.stop_reason === 'refusal') throw new Error('Claude 無法處理這份內容');
   return JSON.parse(res.content.filter(b => b.type === 'text').map(b => b.text).join(''));
 }
-async function draftHistory(mrns){
+async function draftHistory(mrns, quiet){
   mrns = mrns.filter(m => I.patients[m] && (I.patients[m].raw || []).length && !BUSY.has(m));
-  if(!mrns.length){ toast('沒有可以整理的病歷原文（要先貼 HIS 病歷）'); return; }
-  if(!I.settings.apiKey){ toast('請先到「設定」輸入 Claude API key'); return; }
-  let done = 0, fail = 0;
+  if(!mrns.length){ if(!quiet) toast('沒有可以整理的病歷原文（要先貼 HIS 病歷）'); return; }
+  if(!I.settings.apiKey){ if(!quiet) toast('請先到「設定」輸入 Claude API key'); return; }
+  let done = 0, fail = 0, stop = false;
   mrns.forEach(m => BUSY.add(m)); render();
-  for(const mrn of mrns){
-    const p = I.patients[mrn];
-    toast(`Claude 整理中… ${done + fail + 1}/${mrns.length}（${p.bed}）`, null, 60000);
-    try{
-      const draft = await askClaude(hxPrompt(p, today()), HX_SCHEMA, HX_SYSTEM);
-      act(`${p.bed} Claude 整理好了`, () => { curateWith(p, draft); p.draft = true; p.warnings = draft.warnings || []; }, {toast:false});
-      done++;
-    }catch(err){ fail++; toast(`${p.bed}：${err.message}`, null, 4000); await new Promise(r => setTimeout(r, 1500)); if(/key|餘額|網路/.test(err.message)) break; }
-    finally{ BUSY.delete(mrn); }
-  }
+  toast(`Claude 整理 ${mrns.length} 床病史中…`, null, 60000);
+  const queue = [...mrns];
+  const worker = async () => {
+    while(queue.length && !stop){
+      const mrn = queue.shift(), p = I.patients[mrn];
+      try{
+        const draft = await askClaude(hxPrompt(p, today()), HX_SCHEMA, HX_SYSTEM);
+        act(`${p.bed} Claude 整理好了`, () => { curateWith(p, draft); p.draft = true; p.warnings = draft.warnings || []; }, {toast:false});
+        done++;
+      }catch(err){ fail++; toast(`${p.bed}：${err.message}`, null, 4000); if(/key|餘額|網路/.test(err.message)) stop = true; }
+      finally{ BUSY.delete(mrn); render(); }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);   // three beds at a time
+  mrns.forEach(m => BUSY.delete(m));
   render();
   toast(fail ? `整理完 ${done} 床，${fail} 床失敗` : `整理完 ${done} 床，請逐床確認`, null, 3500);
+}
+// Lab report photos for one patient.
+async function readLabPhoto(mrn, files){
+  const p = I.patients[mrn]; if(!p || !files.length) return;
+  if(!I.settings.apiKey){ toast('請先到「設定」輸入 Claude API key'); return; }
+  toast('Claude 讀取 Lab 中…', null, 60000);
+  let res;
+  try{
+    const imgs = [];
+    for(const f of files.slice(0, 4)) imgs.push({type:'image', source:{type:'base64', media_type:'image/jpeg', data:await fileToB64(f, 2000)}});
+    res = await askClaude([...imgs, {type:'text', text:'請擷取檢驗數值。'}], ICU_LAB_SCHEMA, ICU_LAB_SYSTEM);
+  }catch(err){ toast('讀取失敗：' + err.message, null, 4000); return; }
+  document.querySelectorAll('.toast').forEach(t => t.remove());
+  let r; act(`${p.bed} Lab`, () => { r = labsFromPhoto(p, res); }, {toast:false});
+  if(r.mrnBad) toast(`照片上的病歷號是 ${res.mrn}，不是這床（${p.mrn}），沒有存`, null, 5000);
+  else toast(r.n ? `已存 ${r.dates.map(md).join('、')} 共 ${r.n} 項` : '照片裡沒有讀到檢驗數值', null, 3500);
 }
 
 // ================= central monitor photo =================
@@ -669,19 +724,18 @@ async function readMonitor(file){
 }
 
 // ================= the shift sheet (main view) =================
+const uiLabel = (f, l) => f === 'bp' ? '升壓劑' : l;   // the notes still say BP:, the screen says what the line is for
 function fieldHtml(p, f, label, compact){
-  const v = fieldOut(p, f);
-  if(f === 'bp' && !v.v && v.state !== 'changed') return compact ? '' : `<div class="fr" data-field="bp"><span class="fl">BP</span><div class="fv faint">—</div></div>`;
-  let body;
-  if(v.state === 'changed') body = `<span class="pw">${v.v ? esc(v.v) : '（現在沒有）'}</span> <span class="chgb">用藥有變</span>${v.prev ? `<div class="prev">之前：${esc(v.prev.replace(/\n/g, '；'))}</div>` : ''}`;
-  else if(v.state === 'auto') body = `<span class="pw">${esc(v.v)}</span> <span class="since">從用藥</span>`;
-  else if(v.v) body = `<span class="pw">${esc(v.v)}</span>`;
-  else body = '<span class="faint">—</span>';
+  label = uiLabel(f, label);
+  const v = fieldOut(p, f), old = v.state !== 'set' && v.old && v.old.v !== v.v ? v.old : null;
+  if(f === 'bp' && !v.v && (compact || !old)) return compact ? '' : `<div class="fr" data-field="bp"><span class="fl">${label}</span><div class="fv faint">—</div></div>`;
   if(compact){
-    if(!v.v && v.state !== 'changed') return f === 'other' ? '' : `<div class="ln"><span class="k">${label}</span><span class="faint">—</span></div>`;
-    return `<div class="ln"><span class="k">${label}</span><span class="lv"><span class="pw">${v.v ? esc(v.v) : '（現在沒有）'}</span>${v.state === 'changed' ? ' <span class="chgb">用藥有變</span>' : ''}</span></div>`;
+    if(!v.v) return f === 'other' ? '' : `<div class="ln"><span class="k">${label}</span><span class="faint">—</span></div>`;
+    return `<div class="ln"><span class="k">${label}</span><span class="lv"><span class="pw">${esc(v.v)}</span></span></div>`;
   }
-  const keep = v.state === 'changed' && v.prev ? `<button class="cf" data-keep="${f}">用之前的</button>` : '';
+  let body = v.state === 'auto' ? `<span class="pw">${esc(v.v)}</span> <span class="since">從用藥</span>` : v.v ? `<span class="pw">${esc(v.v)}</span>` : '<span class="faint">—</span>';
+  if(old) body += `<div class="prev">上次 ${md(old.d)}：${esc(old.v.replace(/\n/g, '；'))}</div>`;
+  const keep = old ? `<button class="cf" data-keep="${f}">沿用</button>` : '';
   return `<div class="fr" data-field="${f}"><span class="fl">${label}</span><div class="fv">${body}</div>${keep}</div>`;
 }
 function historyHtml(p, compact){
@@ -699,7 +753,6 @@ function badges(p){
   else if(!p.curated && (p.raw || []).length) b.push('<span class="bd">未整理</span>');
   else if(p.draft) b.push('<span class="bd">草稿待確認</span>');
   if((p.rawNew || []).length) b.push(`<span class="bd">病歷新增 ${p.rawNew.length} 行</span>`);
-  if(ICU_MED_FIELDS.some(f => icuField(p, f).state === 'changed')) b.push('<span class="bd amber">用藥有變</span>');
   if(!(p.meds || []).length) b.push('<span class="bd gray">沒有用藥資料</span>');
   return b.join('');
 }
@@ -713,7 +766,7 @@ function rowTags(p){
   const m = icuMeds(p.meds), t = [];
   if(p.dnr) t.push(`<span class="tg dnr">${esc(p.dnr)}</span>`);
   const on = m.pressors.filter(x => !dripOff(p, x.name));
-  if(on.length) t.push(`<span class="tg bp">${esc(on.map(x => { const r = rateNow(p, x.name); return r ? `${x.name} ${r.v}` : x.name; }).join(' + '))}</span>`);
+  if(on.length) t.push(`<span class="tg bp">${esc(on.map(x => { const r = rateOn(p, x.name); return r ? `${x.name} ${r.v}` : x.name; }).join(' + '))}</span>`);
   const o2 = o2Mode(p); if(o2 && HIGH_O2.test(o2)) t.push(`<span class="tg">${esc(o2)}</span>`);
   for(const a of [...new Set(m.abxList)]) t.push(`<span class="tg">${esc(a)}</span>`);
   return t.join('');
@@ -742,7 +795,7 @@ function viewSheet(){
       <div class="navs">${i > 0 ? `<button class="ib" data-shift="${ds[i-1]}" aria-label="上一班">‹</button>` : ''}${i < ds.length - 1 ? `<button class="ib" data-shift="${ds[i+1]}" aria-label="下一班">›</button>` : ''}</div></div>
     ${bedBar(roster)}
     <div class="wrap">
-    <div class="acts"><button class="btn sec" data-out="teampro">交班</button><button class="btn sec" data-out="full">複製完整版</button><label class="btn sec mon">拍監視器<input type="file" accept="image/*" capture="environment" hidden data-monitor></label></div>`;
+    <div class="acts"><label class="btn sec mon">拍監視器（整班 V/S）<input type="file" accept="image/*" capture="environment" hidden data-monitor></label></div>`;
   if(d !== shiftDate() && !I.shifts[shiftDate()]) html += `<div class="card small">這是 ${md(d)} 的名單。今天（${md(shiftDate())}）還沒貼名單。<a href="#/import" class="lnk">貼上</a></div>`;
   if(todo.length) html += `<div class="card small">${todo.length} 床的病史還沒整理。${I.settings.apiKey ? `<button class="btn sm" data-draftall>用 Claude 整理這 ${todo.length} 床</button>` : '到「設定」填入 Claude API key 就能自動整理；也可以點進每床，從病歷原文點選。'}</div>`;
   if(viewMode() === 'compact'){
@@ -755,7 +808,7 @@ function viewSheet(){
   for(const {bed, p} of occ){
     const m = icuMeds(p.meds), ho = (p.handoff || {})[d];
     html += `<div class="card blk" data-go="${p.mrn}">
-      <div class="bh"><b>[${bed}]</b> ${esc(sexAge(p))} ${esc(p.name)}${p.headline ? ` <span class="hl">${esc(p.headline)}</span>` : ''}${isNewPatient(p, d) ? ' <span class="mk">新</span>' : ''}</div>
+      <div class="bh"><b>[${bed}]</b> ${esc(sexAge(p))} ${esc(p.name)}${p.headline ? ` <span class="hl">${esc(p.headline)}</span>` : ''}</div>
       ${badges(p) ? `<div class="bds">${badges(p)}</div>` : ''}
       ${historyHtml(p, true)}
       ${(() => { const vs = vsLine(p, d); return vs && !vs.old ? `<div class="ln"><span class="k">V/S</span><span class="lv">${esc(vs.text)} <span class="since">${esc(vs.at)}</span></span></div>` : ''; })()}
@@ -769,6 +822,39 @@ function viewSheet(){
   html += '</div>';
   $('#app').innerHTML = html;
 }
+// ================= 交班: one card per bed in the order the user speaks; print / copy for the next shift =================
+function viewHandoff(){
+  const d = curShift();
+  if(!d){ $('#app').innerHTML = `<div class="top"><h1>交班</h1></div><div class="wrap"><div class="empty-state">還沒有名單<div class="row2" style="justify-content:center"><a class="btn" href="#/import">貼上名單</a></div></div></div>`; return; }
+  const roster = icuRoster(d), occ = roster.filter(x => x.p), type = icuTypeName((I.shifts[d] || {}).type);
+  let html = `<div class="top"><h1>交班<span class="sub">${md(d)}（${wd(d)}）${type} · ${occ.length} 床</span></h1></div>
+    <div class="hbar">${roster.map(x => x.p ? `<button data-hjump="${x.bed}">${x.bed}</button>` : `<span class="e">${x.bed}</span>`).join('')}</div>
+    <div class="wrap">
+    <div class="acts2"><button class="btn" data-hprint>列印交班單</button><button class="btn sec" data-hcopy>複製交班單</button><button class="btn sec" data-out="teampro">TeamPro 短版</button><button class="btn sec" data-out="full">複製完整版</button></div>`;
+  for(const {bed, p} of occ){
+    html += `<div class="card hcard" id="hc-${bed}" data-go="${p.mrn}">
+      <div class="hhd"><b>${bed}</b><span>${esc(sexAge(p)) || ''}</span><span class="hn">${esc(p.name)}</span>${p.dnr ? `<span class="dnr">${esc(p.dnr)}</span>` : ''}${BUSY.has(p.mrn) ? '<span class="spin"></span>' : ''}</div>
+      ${p.headline ? `<div class="hhl">${esc(p.headline)}</div>` : ''}
+      ${handoffRows(p, d).map(([k, v, c]) => `<div class="hrw ${c}"><span class="k">${k}</span><span class="v pw">${v ? esc(v) : '<span class="faint">—</span>'}</span></div>`).join('')}
+    </div>`;
+  }
+  html += '</div>';
+  $('#app').innerHTML = html;
+  $('#app').onclick = e => {
+    const j = e.target.closest('[data-hjump]'); if(j){ const c = document.getElementById('hc-' + j.dataset.hjump), bar = document.querySelector('.hbar');
+      if(c) window.scrollTo({top:c.getBoundingClientRect().top + window.scrollY - (bar ? bar.getBoundingClientRect().bottom : 100) - 6, behavior:'smooth'}); return; }
+    if(e.target.closest('[data-hprint]')){ printHandoff(d); return; }
+    if(e.target.closest('[data-hcopy]')){ const t = handoffText(d); copyText(t).then(ok => toast(ok ? '已複製交班單' : '無法自動複製，請改用列印')); return; }
+  };
+}
+function printHandoff(d){
+  const r = (icuRoster(d) || []).filter(x => x.p), type = icuTypeName((I.shifts[d] || {}).type);
+  $('#printArea').innerHTML = `<h3>${md(d)}（${wd(d)}）${type} 交班</h3><div class="pgrid">${r.map(({bed, p}) => `<div class="pbed">
+    <h4>${bed}　${esc(sexAge(p))} ${esc(p.name)}${p.dnr ? `　${esc(p.dnr)}` : ''}</h4>${p.headline ? `<div class="phl">${esc(p.headline)}</div>` : ''}
+    ${handoffRows(p, d).filter(x => x[1] && x[0] !== 'Phx').map(([k, v]) => `<div class="pr"><span class="k">${k}</span><span class="v">${esc(v).replace(/\n/g, '<br>')}</span></div>`).join('')}
+    <div class="pr"><span class="k">接班</span><span class="v line"></span></div></div>`).join('')}</div>`;
+  setTimeout(() => window.print(), 50);
+}
 function outputSheet(kind){
   const d = curShift(); if(!d) return;
   if(kind === 'full'){
@@ -780,9 +866,9 @@ function outputSheet(kind){
   }
   const r = (icuRoster(d) || []).filter(x => x.p);
   const pick = () => sheet(`<h3>${md(d)} 交班：哪幾床交完整版<span class="sp"></span><button class="ib" data-close>取消</button></h3>
-    <div class="small muted" style="margin-bottom:6px">New patient 已先選「完整」。完整的床會在交班那行下面接著這床的完整筆記。</div>
+    <div class="small muted" style="margin-bottom:6px">要交完整版的床點「完整」，會在交班那行下面接著這床的完整筆記。</div>
     <div class="hopick">${r.map(x => { const f = handoffFull(x.p, d);
-      return `<div class="hor"><b>${x.bed}</b><span class="n">${esc(x.p.name)} ${esc(sexAge(x.p))}${isNewPatient(x.p, d) ? ' <span class="mk">新</span>' : ''}</span><span class="seg1"><button data-hof="${x.p.mrn}" data-on="0" class="${f ? '' : 'on'}">簡短</button><button data-hof="${x.p.mrn}" data-on="1" class="${f ? 'on' : ''}">完整</button></span></div>`; }).join('')}</div>
+      return `<div class="hor"><b>${x.bed}</b><span class="n">${esc(x.p.name)} ${esc(sexAge(x.p))}</span><span class="seg1"><button data-hof="${x.p.mrn}" data-on="0" class="${f ? '' : 'on'}">簡短</button><button data-hof="${x.p.mrn}" data-on="1" class="${f ? 'on' : ''}">完整</button></span></div>`; }).join('')}</div>
     <div class="row2"><button class="btn sec" data-allshort>全部簡短</button><button class="btn" data-next>下一步：預覽</button></div>`, (el, close) => {
       const mark = (mrn, on) => el.querySelectorAll(`[data-hof="${mrn}"]`).forEach(b => b.classList.toggle('on', (b.dataset.on === '1') === on));
       el.querySelector('.hopick').onclick = e => { const b = e.target.closest('[data-hof]'); if(!b) return;
@@ -819,7 +905,7 @@ function viewBed(mrn){
     ${i >= 0 ? `<div class="pnav">${prevP ? `<button data-go="${prevP.mrn}"><span class="ar">‹</span><b>${prevP.bed}</b> ${esc(prevP.name)}</button>` : '<span class="end">第一床</span>'}
       ${nextP ? `<button data-go="${nextP.mrn}" class="nx">${esc(nextP.name)} <b>${nextP.bed}</b><span class="ar">›</span></button>` : '<span class="end">最後一床</span>'}</div>` : ''}
     <div class="wrap">
-    <div class="pinfo">${esc(p.age ?? '')} <span class="sexsw"><button data-sex="M" class="${p.sex==='M'?'on':''}">M</button><button data-sex="F" class="${p.sex==='F'?'on':''}">F</button></span> · #${esc(p.mrn)}${p.adm ? ` · 入院 ${md(p.adm)}` : ''}</div>
+    <div class="pinfo">${esc(p.age ?? '')} <span class="sexsw"><button data-sex="M" class="${p.sex==='M'?'on':''}">M</button><button data-sex="F" class="${p.sex==='F'?'on':''}">F</button></span>${p.sex ? '' : ' <span class="sexhint">← 點選性別</span>'} · #${esc(p.mrn)}${p.adm ? ` · 入院 ${md(p.adm)}` : ''}</div>
     ${p.out ? `<div class="card small warn">${md(p.out)} 起不在名單上（已轉出）</div>` : ''}`;
   if(BUSY.has(mrn)) html += `<div class="card small"><span class="spin"></span> Claude 整理中…</div>`;
   else if(!p.curated && (p.raw || []).length) html += `<div class="card small">病史還沒整理。${I.settings.apiKey ? '<button class="btn sm" data-draft>用 Claude 整理</button>' : ''} 也可以在下面「病歷原文」點選要保留的行。</div>`;
@@ -834,9 +920,13 @@ function viewBed(mrn){
     ${p.items.map(x => `<div class="fr item"><button class="ccsw ${x.cc ? 'on' : ''}" data-cc="${x.id}">${x.cc ? 'CC' : '#.'}</button><div class="fv pw" data-item="${x.id}">${esc(x.t)}</div></div>`).join('')}
     <form class="addline" data-form="item"><input name="t" placeholder="新增 problem" autocomplete="off"><button class="btn sm sec">加入</button></form>
   </div>`;
+  if(p.prevHx && (p.prevHx.items || []).length) html += `<details class="card"><summary class="mgh">上次整理的版本${p.prevHx.d ? `（${md(p.prevHx.d)}）` : ''}，只供參考</summary>
+    ${p.prevHx.headline ? `<div class="small"><b>${esc(p.prevHx.headline)}</b></div>` : ''}${p.prevHx.hx ? `<div class="small muted">Phx: ${esc(p.prevHx.hx)}</div>` : ''}
+    ${p.prevHx.items.map(x => `<div class="small pw">${x.cc ? 'CC: ' : '#. '}${esc(x.t)}</div>`).join('')}</details>`;
   // bedside
   const vs = vsLine(p, d);
-  html += `<div class="card"><h2>Bedside<span class="sp"></span><span class="small faint">點一下修改</span></h2>
+  const olds = ICU_FIELDS.filter(([f]) => { const v = icuField(p, f, d); return v.state !== 'set' && v.old && v.old.v !== v.v; });
+  html += `<div class="card"><h2>Bedside<span class="sp"></span>${olds.length ? `<button data-keepall>沿用上次 ${olds.length} 項</button>` : '<span class="small faint">點一下修改</span>'}</h2>
     <div class="fr" data-vs><span class="fl">V/S</span><div class="fv ${vs && vs.old ? 'faint' : ''}">${vs ? `${esc(vs.text)} <span class="since">${vs.old ? md(vs.d) + ' ' : ''}${esc(vs.at)}</span>` : '<span class="faint">—　交班單「拍監視器」帶入，T 點這裡輸入</span>'}</div></div>
     ${ICU_FIELDS.map(([f, l]) => fieldHtml(p, f, l, false)).join('')}</div>`;
   // pump drips: rate at the bedside
@@ -846,6 +936,13 @@ function viewBed(mrn){
       return `<div class="fr" data-rate="${esc(k)}"><div class="fv"><b>${esc(medName(m))}</b> <span class="small muted">${esc(drugRecipe(m).replace(/\s*(run\s*[\d.]+\s*ml\/hr|run as order|as order)\b.*$/i, '').replace(/--ivf\s*[\d.]+\s*ml\/hr/i, ''))}</span>
         ${today.length > 1 ? `<div class="small faint">${today.map(x => `${x.at} ${x.v}`).join(' → ')}</div>` : ''}</div>
         <div class="rv ${r && r.d !== d ? 'old' : ''}">${r ? `<b>${esc(r.v)}</b> ml/hr<div class="small faint">${r.d !== d ? md(r.d) + ' ' : ''}${esc(r.at)}</div>` : '<span class="blank">__ ml/hr</span>'}</div></div>`; }).join('')}
+  </div>`;
+  // lab
+  const lt = labTrend(p, d), lds = Object.keys(p.labs || {}).sort().reverse();
+  html += `<div class="card"><h2>Lab${lt ? `<span class="small faint">　${lt.d === d ? '今天' : md(lt.d)}</span>` : ''}<span class="sp"></span><label class="btn sm sec labcam">拍報告<input type="file" accept="image/*" multiple hidden data-labcam="${p.mrn}"></label></h2>
+    ${lt ? `<div class="labv">${lt.items.map(x => `<span class="${x.f ? 'bad' : ''}">${esc(x.l)} ${x.prev != null && x.prev !== x.v ? `<small>${x.prev}→</small>` : ''}<b>${x.v}</b>${x.f ? `<small>${x.f}</small>` : ''}</span>`).join('')}</div>` : '<div class="small faint">還沒有 Lab。拍 HIS 檢驗報告，或在下面唸／打一行。</div>'}
+    <form class="addline" data-form="lab"><input name="t" placeholder="🎤 唸或打：Hb 13.1 WBC 12 K 4.2" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><button class="btn sm sec">存</button></form>
+    ${lds.length ? `<details class="labh"><summary class="small muted">全部 ${lds.length} 次</summary>${lds.map(x => `<div class="pb"><span class="grow small"><b>${md(x)}</b> ${Object.entries(p.labs[x]).map(([k, v]) => `${esc(icuLabLabel(k))} ${v}`).join(', ')}</span><button class="xb" data-labdel="${x}" aria-label="刪除">×</button></div>`).join('')}</details>` : ''}
   </div>`;
   // handoff for TeamPro
   html += `<div class="card"><h2>交班事項 ${md(d)}</h2>
@@ -873,7 +970,9 @@ function viewBed(mrn){
   $('#app').onclick = e => {
     const t = e.target;
     if(t.closest('[data-picker]')){ bedPicker(roster, mrn); return; }
-    const keep = t.closest('[data-keep]'); if(keep){ const f = keep.dataset.keep, v = icuField(p, f); act(`${p.bed} ${fieldLabel(f)} 用之前的`, () => icuSetField(p, f, d, v.prev), {toast:false}); return; }
+    const keep = t.closest('[data-keep]'); if(keep){ const f = keep.dataset.keep, v = icuField(p, f, d); act(`${p.bed} ${fieldLabel(f)} 沿用上次`, () => icuSetField(p, f, d, v.old.v), {toast:false}); return; }
+    if(t.closest('[data-keepall]')){ act(`${p.bed} 沿用上次的 Bedside`, () => { for(const [f] of ICU_FIELDS){ const v = icuField(p, f, d); if(v.state !== 'set' && v.old && v.old.v !== v.v) icuSetField(p, f, d, v.old.v); } }); return; }
+    const ld = t.closest('[data-labdel]'); if(ld){ act(`已刪除 ${md(ld.dataset.labdel)} 的 Lab`, () => removeLabs(p, ld.dataset.labdel)); return; }
     const fr = t.closest('[data-field]'); if(fr){ openField(p, fr.dataset.field, d); return; }
     const sx = t.closest('[data-sex]'); if(sx){ act(`${p.bed} 性別`, () => { p.sex = p.sex === sx.dataset.sex ? '' : sx.dataset.sex; }, {toast:false}); return; }
     if(t.closest('[data-edithead]')){ editHead(p); return; }
@@ -895,6 +994,8 @@ function viewBed(mrn){
     const f = e.target.closest('form'); if(!f) return; e.preventDefault();
     const v = f.t.value.trim(); if(!v) return;
     if(f.dataset.form === 'item') act('已加入 problem', () => { icuItemAdd(p, v); p.curated = true; }, {toast:false});
+    if(f.dataset.form === 'lab'){ let r; act(`${p.bed} Lab`, () => { r = labsFromLine(p, d, v); }, {toast:false});
+      if(!r.n) toast(r.unknown.length ? `聽不懂：${r.unknown.join('、')}` : '沒有讀到數值'); else toast(`已存 ${r.n} 項${r.unknown.length ? `（沒存：${r.unknown.join('、')}）` : ''}`); return; }
     if(f.dataset.form === 'ho') act('已加入交班事項', () => { const cur = (p.handoff || {})[d]; p.handoff = {...p.handoff, [d]:[cur, v].filter(Boolean).join('. ')}; }, {toast:false});
   };
 }
@@ -1144,6 +1245,9 @@ function parseUI(){
     const {plan, date} = pendingIcu;
     act(`已匯入 ${md(date)} ${icuTypeName(plan.type)}`, () => applyIcuImport(plan, outs, date));
     pendingIcu = null; viewDate = date; location.hash = '#/';
+    // history not curated yet: Claude drafts the whole shift right away
+    const todo = plan.pts.map(q => q.mrn).filter(m => { const p = I.patients[m]; return p && !p.curated && (p.raw || []).length; });
+    if(todo.length && I.settings.apiKey) setTimeout(() => draftHistory(todo, true), 400);
   };
 }
 
@@ -1221,7 +1325,9 @@ function render(){
   const h = location.hash.replace(/^#\/?/, '');
   const [route, arg] = h.split('/');
   $('#app').onclick = null; $('#app').onsubmit = null; $('#app').ontouchstart = null; $('#app').ontouchend = null;
+  FIELD_D = curShift();   // fields and pump rates written on another duty are shown as 上次
   if(route === 'p') viewBed(decodeURIComponent(arg || ''));
+  else if(route === 'handoff') viewHandoff();
   else if(route === 'import') viewImport();
   else if(route === 'settings') viewSettings();
   else viewSheet();
@@ -1237,7 +1343,10 @@ document.addEventListener('click', e => {
   if(e.target.closest('[data-backup]')){ backup(); return; }
   const un = e.target.closest('[data-undo]'); if(un){ undoAt(+un.dataset.undo); return; }
 });
-document.addEventListener('change', e => { const m = e.target.closest('[data-monitor]'); if(m){ const f = m.files[0]; m.value = ''; if(f) readMonitor(f); } });
+document.addEventListener('change', e => {
+  const m = e.target.closest('[data-monitor]'); if(m){ const f = m.files[0]; m.value = ''; if(f) readMonitor(f); return; }
+  const lc = e.target.closest('[data-labcam]'); if(lc){ const fs = [...lc.files]; lc.value = ''; if(fs.length) readLabPhoto(lc.dataset.labcam, fs); }
+});
 window.addEventListener('hashchange', render);
 document.addEventListener('visibilitychange', () => { if(!document.hidden) render(); });
 render();
