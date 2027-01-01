@@ -445,6 +445,17 @@ pre.raw{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,M
 .mgh{font-size:11px;color:var(--muted);margin-bottom:2px;cursor:pointer}
 .mi{font-size:13.5px;padding:1px 0}
 .mi.st{color:var(--faint);text-decoration:line-through}
+.meds{margin:0;padding:0;list-style:none}
+.meds li{display:flex;gap:6px;padding:4px 0;font-size:14px;border-bottom:1px solid var(--line)}
+.meds li:last-child{border-bottom:0}
+.meds .mn{flex:1;min-width:0}
+.meds .mf{color:var(--muted);white-space:nowrap;font-size:13px}
+.meds li.abx{background:var(--abx,#e6f5ec);margin:0 -6px;padding:4px 6px;border-radius:6px}
+.meds li.add .mn{font-weight:600}
+.meds li.add .mn:after{content:" 新";font-size:10px;color:var(--accent);font-weight:500}
+.meds li.dim{color:var(--faint)}
+.meds li.stop{color:var(--faint);text-decoration:line-through}
+.meds .mt{font-size:10.5px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:0 4px;margin-left:6px;white-space:nowrap}
 .nw{font-size:10px;padding:0 5px;border-radius:5px;background:#dcfce7;color:#15803d;margin-left:6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .chip{border:1px solid var(--line);background:none;border-radius:999px;padding:5px 11px;font-size:14px;color:var(--text);cursor:pointer}
@@ -853,16 +864,14 @@ function viewBed(mrn){
   html += `<div class="card"><h2>交班事項 ${md(d)}</h2>
     <div class="fr" data-ho><div class="fv pw">${ho ? esc(ho) : `<span class="faint">${esc(handoffLine(p, d))}（沒寫的話）</span>`}</div></div>
     <form class="addline" data-form="ho"><input name="t" placeholder="例：Hb 7.1 s/p LPR 2U" autocomplete="off"><button class="btn sm sec">加入</button></form></div>`;
-  // meds
-  const grp = MED_GROUPS.filter(g => g[0] !== 'chronic' && (m.groups[g[0]] || []).length);
-  html += `<div class="card"><h2>用藥整理${p.medsDate ? `<span class="small faint">　${md(p.medsDate)} 匯入</span>` : ''}</h2>
-    ${!(p.meds || []).length ? '<div class="small faint">還沒有用藥資料，貼上 TeamPro 用藥後會出現。</div>' : ''}
-    ${grp.map(g => `<div class="mg"><div class="mgh">${g[1]}</div>${m.groups[g[0]].map(x => `<div class="mi">${esc(medLabel(x, true))}${ch.added.includes(medName(x)) ? '<span class="nw">新</span>' : ''}</div>`).join('')}</div>`).join('')}
-    ${ch.stopped.length ? `<div class="mg"><div class="mgh">停用</div><div class="mi st">${ch.stopped.map(esc).join('、')}</div></div>` : ''}
-    ${m.temp ? `<div class="mg"><div class="mgh">今日臨時（ONCE / STAT）</div><div class="mi">${esc(m.temp)}</div></div>` : ''}
-    ${m.eye ? `<div class="mg"><div class="mgh">眼藥</div><div class="mi">${esc(m.eye)}</div></div>` : ''}
-    ${(m.groups.chronic || []).length ? `<details class="mg"><summary class="mgh">慢性口服／其他 ${m.groups.chronic.length} 項</summary>${m.groups.chronic.map(x => `<div class="mi">${esc(medLabel(x, true))}</div>`).join('')}</details>` : ''}
-    ${m.hidden || m.topical ? `<div class="small faint" style="margin-top:6px">另有 PRN／到期 ${m.hidden} 項、外用 ${m.topical} 項沒有列出</div>` : ''}
+  // meds: one plain list like the urology app (antibiotics first); BP / IVF / Abx / 重點藥物 are still worked out behind it
+  const mlist = (p.meds || []).filter(x => !x.carrier).map((x, i) => ({x, i, k:medKind(x), abx:isAbx(x.n)}))
+    .sort((a, b) => (b.abx && b.k === 'active') - (a.abx && a.k === 'active') || (a.k === 'hidden') - (b.k === 'hidden') || a.i - b.i);
+  const mtag = (x, k) => k === 'temp' ? '臨時' : x.exp && k === 'hidden' ? '到期' : /PRN/i.test(x.f) ? 'PRN' : k === 'eye' ? '眼藥' : k === 'topical' ? '外用' : '';
+  html += `<div class="card"><h2>用藥 ${mlist.length ? `${mlist.length} 項` : ''}${p.medsDate ? `<span class="small faint">　${md(p.medsDate)} 匯入</span>` : ''}${ch.added.length || ch.stopped.length ? `<span class="small faint">　${[ch.added.length ? `新增 ${ch.added.length}` : '', ch.stopped.length ? `停 ${ch.stopped.length}` : ''].filter(Boolean).join(' · ')}</span>` : ''}</h2>
+    ${!mlist.length ? '<div class="small faint">還沒有用藥資料，貼上 TeamPro 用藥後會出現。</div>' : `<ul class="meds">${mlist.map(({x, k, abx}) => { const tg = mtag(x, k);
+      return `<li class="${abx && k === 'active' ? 'abx' : ''} ${k === 'hidden' ? 'dim' : ''} ${ch.added.includes(medName(x)) ? 'add' : ''}"><span class="mn">${esc(medLabel(x, true))}${tg ? `<span class="mt">${tg}</span>` : ''}</span>${/PRN|ONCE|STAT/i.test(x.f) && /[a-z]/i.test(x.d || '') ? `<span class="mf">${esc(x.d)}</span>` : ''}</li>`; }).join('')}
+      ${ch.stopped.map(n => `<li class="stop"><span class="mn">${esc(n)}</span><span class="mf">停</span></li>`).join('')}</ul>`}
   </div>`;
   // raw HIS lines
   if((p.raw || []).length){
