@@ -297,45 +297,61 @@ function markRawSeen(p, lines){ p.rawSeen = [...new Set([...(p.rawSeen || []), .
 // ●IVF  .<fluid and rate> ...   ●Diet : NPO          -> IVF / Feeding text
 const HANDOFF_HEAD = /^\s*([A-Z]?\d{2}[A-Z]\d{4}[A-Z]?|\d{4})\s+(\d{5,10})\s*([^\d\s]\S*?)\s+(\d{1,3})\s*(男|女|M|F)(?:\s+(\d{4})[\/\-.]?(\d{1,2})[\/\-.]?(\d{1,2}))?\s*$/i;
 const HANDOFF_HX = /^\s*[\[［＜<〈(（]\s*(underlying|past\s*history|past\s*hx|history|基礎疾病|過去病史)[^\]］＞>〉)）]*[\]］＞>〉)）]\s*[:：]?\s*$/i;
-function parseIcuHandoff(text){
-  const pts = [], bad = [];
-  let cur = null, mode = 'prob', last = null;
+// The lines of one patient's problem list → problems (with sub-items), Phx items, IVF, feeding.
+// A line starting with # / . / ● is always a new problem, even when indented (some lists indent every line).
+function parseProblemLines(lines){
+  const out = {problems:[], hxItems:[], ivf:[], feeding:''};
+  let mode = 'prob', last = null;
   const clean = l => l.replace(/^(?:(?:#\s*\.?|\.|\*|•|●|-|\d+\s*[.)、](?!\d))\s*)+/, '').trim();
-  for(const raw of String(text || '').replace(/\r/g, '').split('\n')){
+  for(const raw of lines){
     const line = raw.replace(/\s+$/, '');
     if(!line.trim()) continue;
-    const h = line.match(HANDOFF_HEAD);
-    if(h){
-      cur = {mrn:h[2], name:h[3], age:+h[4], sex:/男|M/i.test(h[5]) ? 'M' : 'F', bed:h[1].toUpperCase(),
-        adm:h[6] ? `${h[6]}-${pad(+h[7])}-${pad(+h[8])}` : '', meds:[], notes:[], handoff:true, problems:[], hxItems:[], ivf:[], feeding:''};
-      pts.push(cur); mode = 'prob'; last = null; continue;
-    }
-    if(!cur){ bad.push(line); continue; }
     if(HANDOFF_HX.test(line)){ mode = 'hx'; last = null; continue; }
     const ivf = line.match(/^\s*●?\s*IVF\b\s*[:：]?\s*(.*)$/i);
-    if(ivf){ mode = 'ivf'; last = null; if(ivf[1].trim()) cur.ivf.push(clean(ivf[1])); continue; }
+    if(ivf){ mode = 'ivf'; last = null; if(ivf[1].trim()) out.ivf.push(clean(ivf[1])); continue; }
     const diet = line.match(/^\s*●?\s*(diet|飲食|feeding)\s*[:：]?\s*(.*)$/i);
-    if(diet){ mode = 'prob'; last = null; cur.feeding = diet[2].trim(); continue; }
-    if(mode === 'ivf'){ if(/^\s*[.\-•*]/.test(line) || /^\s/.test(line)){ cur.ivf.push(clean(line.trim())); continue; } mode = 'prob'; }
+    if(diet){ mode = 'prob'; last = null; out.feeding = diet[2].trim(); continue; }
+    if(mode === 'ivf'){ if(/^\s*[.\-•*]/.test(line) || /^\s/.test(line)){ out.ivf.push(clean(line.trim())); continue; } mode = 'prob'; }
+    const head = /^\s*(#|\.(?!\d)|●|•|\*)/.test(line);
     const indented = /^\s{2,}|^\t/.test(raw);
-    const sub = last && (indented || /^\s*-\s/.test(line) && !/^\s*-\s*\./.test(line) && mode === 'prob');
+    const sub = last && !head && (indented || /^\s*-\s/.test(line) && !/^\s*-\s*\./.test(line) && mode === 'prob');
     const t = clean(line.trim());
     if(!t) continue;
-    const list = mode === 'hx' ? cur.hxItems : cur.problems;
-    if(sub && last) last.sub.push(t);
-    else { last = {t, sub:[]}; list.push(last); }
+    if(sub) last.sub.push(t);
+    else { last = {t, sub:[]}; (mode === 'hx' ? out.hxItems : out.problems).push(last); }
   }
-  for(const q of pts){
-    q.problems = q.problems.map(x => [x.t, ...x.sub.map(s => '- ' + s)].join('\n'));
-    q.hxItems = q.hxItems.map(x => [x.t, ...x.sub.map(s => '  - ' + s)].join('\n'));
-    q.ivf = q.ivf.join('\n');
+  out.problems = out.problems.map(x => [x.t, ...x.sub.map(s => '- ' + s)].join('\n'));
+  out.hxItems = out.hxItems.map(x => [x.t, ...x.sub.map(s => '  - ' + s)].join('\n'));
+  out.ivf = out.ivf.join('\n');
+  return out;
+}
+function parseIcuHandoff(text){
+  const pts = [], bad = [];
+  let cur = null;
+  for(const raw of String(text || '').replace(/\r/g, '').split('\n')){
+    const h = raw.match(HANDOFF_HEAD);
+    if(h){
+      cur = {mrn:h[2], name:h[3], age:+h[4], sex:/男|M/i.test(h[5]) ? 'M' : 'F', bed:h[1].toUpperCase(),
+        adm:h[6] ? `${h[6]}-${pad(+h[7])}-${pad(+h[8])}` : '', meds:[], notes:[], handoff:true, lines:[]};
+      pts.push(cur); continue;
+    }
+    if(!raw.trim()) continue;
+    if(!cur){ bad.push(raw.trimEnd()); continue; }
+    cur.lines.push(raw);
   }
+  for(const q of pts){ Object.assign(q, parseProblemLines(q.lines)); delete q.lines; }
   return {pts, bad};
 }
 // Either format, or both pasted together: TeamPro blocks give meds; problem-list blocks give the history.
+// The problem list can also be typed or pasted right under a patient's TeamPro meds (as in the urology app):
+// those lines come back as the block's notes and are read the same way.
 function parseIcuText(text){
   const tp = parseTeamPro(text, {icu:true}), ho = parseIcuHandoff(text);
-  for(const q of tp.pts) icuNormalizeMeds(q.meds);
+  for(const q of tp.pts){
+    icuNormalizeMeds(q.meds);
+    const pl = parseProblemLines(q.notes || []);
+    if(pl.problems.length || pl.hxItems.length) Object.assign(q, {handoff:true}, pl);
+  }
   if(!ho.pts.length) return tp;
   if(!tp.pts.length) return ho;
   const by = {}; for(const q of tp.pts) by[q.mrn] = q;
