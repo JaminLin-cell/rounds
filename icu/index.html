@@ -703,18 +703,6 @@ function badges(p){
   if(!(p.meds || []).length) b.push('<span class="bd gray">沒有用藥資料</span>');
   return b.join('');
 }
-function changesHtml(d){
-  const c = icuChanges(d); if(!c) return '';
-  const nm = x => `${x.bed} ${esc(nameOf(x.mrn))}`;
-  const L = [];
-  if(c.admitted.length) L.push(`新入 ${c.admitted.map(nm).join('、')}`);
-  if(c.out.length) L.push(`轉出 ${c.out.map(nm).join('、')}`);
-  for(const m of c.moved) L.push(`換床 ${esc(nameOf(m.mrn))} ${m.from}→${m.to}`);
-  for(const a of c.abx) L.push(`${a.bed} Abx ${[a.added.length ? '新增 ' + a.added.join('、') : '', a.stopped.length ? '停 ' + a.stopped.join('、') : ''].filter(Boolean).join('；')}`);
-  for(const pr of c.pressors) L.push(`<span class="warn">${pr.bed} 升壓劑 ${[pr.added.length ? '新增 ' + pr.added.join('、') : '', pr.stopped.length ? '停 ' + pr.stopped.join('、') : '', pr.changed.length ? pr.changed.join('、') + ' 配法改變' : ''].filter(Boolean).join('；')}</span>`);
-  if(!L.length) return '';
-  return `<div class="card chg"><div class="chgh">跟 ${md(c.since)}（${wd(c.since)}）那班比</div>${L.map(l => `<div>${l}</div>`).join('')}</div>`;
-}
 // Compact row tags: pressors (from the meds), O2 mode (from what was written), antibiotics, DNR.
 function o2Mode(p){
   const v = icuField(p, 'o2').v; if(!v) return '';
@@ -757,7 +745,6 @@ function viewSheet(){
     <div class="acts"><button class="btn sec" data-out="teampro">交班</button><button class="btn sec" data-out="full">複製完整版</button><label class="btn sec mon">拍監視器<input type="file" accept="image/*" capture="environment" hidden data-monitor></label></div>`;
   if(d !== shiftDate() && !I.shifts[shiftDate()]) html += `<div class="card small">這是 ${md(d)} 的名單。今天（${md(shiftDate())}）還沒貼名單。<a href="#/import" class="lnk">貼上</a></div>`;
   if(todo.length) html += `<div class="card small">${todo.length} 床的病史還沒整理。${I.settings.apiKey ? `<button class="btn sm" data-draftall>用 Claude 整理這 ${todo.length} 床</button>` : '到「設定」填入 Claude API key 就能自動整理；也可以點進每床，從病歷原文點選。'}</div>`;
-  html += changesHtml(d);
   if(viewMode() === 'compact'){
     html += '<div class="clist">' + roster.map(({bed, p}) => !p ? `<div class="crow empty"><span class="cb">${bed}</span><span class="faint">空床</span></div>` :
       `<div class="crow" data-go="${p.mrn}"><span class="cb">${bed}</span><div class="cm"><div class="c1"><span class="cn">${esc(p.name)}</span><span class="ca">${esc(sexAge(p))}</span>${rowTitle(p) ? `<span class="ct">${esc(rowTitle(p))}</span>` : ''}</div>${rowTags(p) ? `<div class="tgs">${rowTags(p)}</div>` : ''}</div></div>`).join('') + '</div>';
@@ -825,7 +812,7 @@ function viewBed(mrn){
   const d = curShift() || shiftDate(), roster = icuRoster(d) || [];
   const occ = roster.filter(x => x.p).map(x => x.p);
   const i = occ.findIndex(x => x.mrn === mrn), prevP = i > 0 ? occ[i-1] : null, nextP = i >= 0 && i < occ.length - 1 ? occ[i+1] : null;
-  const m = icuMeds(p.meds), ch = medChanges(p);
+  const m = icuMeds(p.meds);
   const warn = [...new Set([...(p.warnings || []), ...futureDates((p.raw || []).map(x => x.t).join('\n'), today()).map(x => `原文的日期 ${x} 在今天之後，可能寫錯`)])];
   const ho = (p.handoff || {})[d];
   let html = `<div class="top ptop"><button class="ib" data-back aria-label="返回">${ICON.back}</button><h1 data-picker style="cursor:pointer">${esc(p.bed)} ${esc(p.name)} ▾<span class="sub" style="color:var(--hdr-sub)">${md(d)} ${esc(icuTypeName((I.shifts[d] || {}).type))}</span></h1></div>
@@ -868,10 +855,9 @@ function viewBed(mrn){
   const mlist = (p.meds || []).filter(x => !x.carrier).map((x, i) => ({x, i, k:medKind(x), abx:isAbx(x.n)}))
     .sort((a, b) => (b.abx && b.k === 'active') - (a.abx && a.k === 'active') || (a.k === 'hidden') - (b.k === 'hidden') || a.i - b.i);
   const mtag = (x, k) => k === 'temp' ? '臨時' : x.exp && k === 'hidden' ? '到期' : /PRN/i.test(x.f) ? 'PRN' : k === 'eye' ? '眼藥' : k === 'topical' ? '外用' : '';
-  html += `<div class="card"><h2>用藥 ${mlist.length ? `${mlist.length} 項` : ''}${p.medsDate ? `<span class="small faint">　${md(p.medsDate)} 匯入</span>` : ''}${ch.added.length || ch.stopped.length ? `<span class="small faint">　${[ch.added.length ? `新增 ${ch.added.length}` : '', ch.stopped.length ? `停 ${ch.stopped.length}` : ''].filter(Boolean).join(' · ')}</span>` : ''}</h2>
+  html += `<div class="card"><h2>用藥 ${mlist.length ? `${mlist.length} 項` : ''}${p.medsDate ? `<span class="small faint">　${md(p.medsDate)} 匯入</span>` : ''}</h2>
     ${!mlist.length ? '<div class="small faint">還沒有用藥資料，貼上 TeamPro 用藥後會出現。</div>' : `<ul class="meds">${mlist.map(({x, k, abx}) => { const tg = mtag(x, k);
-      return `<li class="${abx && k === 'active' ? 'abx' : ''} ${k === 'hidden' ? 'dim' : ''} ${ch.added.includes(medName(x)) ? 'add' : ''}"><span class="mn">${esc(medLabel(x, true))}${tg ? `<span class="mt">${tg}</span>` : ''}</span>${/PRN|ONCE|STAT/i.test(x.f) && /[a-z]/i.test(x.d || '') ? `<span class="mf">${esc(x.d)}</span>` : ''}</li>`; }).join('')}
-      ${ch.stopped.map(n => `<li class="stop"><span class="mn">${esc(n)}</span><span class="mf">停</span></li>`).join('')}</ul>`}
+      return `<li class="${abx && k === 'active' ? 'abx' : ''} ${k === 'hidden' ? 'dim' : ''}"><span class="mn">${esc(medLabel(x, true))}${tg ? `<span class="mt">${tg}</span>` : ''}</span>${/PRN|ONCE|STAT/i.test(x.f) && /[a-z]/i.test(x.d || '') ? `<span class="mf">${esc(x.d)}</span>` : ''}</li>`; }).join('')}</ul>`}
   </div>`;
   // raw HIS lines
   if((p.raw || []).length){
