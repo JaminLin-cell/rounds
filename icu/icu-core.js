@@ -21,7 +21,7 @@ function shiftDate(now){ const x = now ? new Date(now) : new Date(); if(TODAY_OV
 // ---------- state ----------
 const ABBR_DEFAULT = {betamycin:'Tazocin', norepinephrine:'Levophed', 'cal.':'Kalimate'};
 let I = emptyIcuState();
-function emptyIcuState(){ return {version:3, patients:{}, shifts:{}, abbr:{...ABBR_DEFAULT}, opts:{}, settings:{lastBackup:null, apiKey:''}}; }
+function emptyIcuState(){ return {version:4, patients:{}, shifts:{}, abbr:{...ABBR_DEFAULT}, opts:{}, settings:{lastBackup:null, apiKey:''}}; }
 function newIcuPatient(mrn){
   return {mrn, name:'', age:null, sex:'', bed:'', fullBed:'', prevBed:'', bedChangedOn:null, since:'', out:null, lastSeen:'', adm:'',
     headline:'', dnr:'', hx:'', items:[], curated:false, raw:[], rawSeen:[], rawNew:[],
@@ -59,8 +59,11 @@ function migrateIcu(s){
     }
     for(const f of ICU_MED_FIELDS) if(p.fields && p.fields[f]) p.fields[f] = {...p.fields[f], auto:icuAuto(p.meds)[f]};
   }
+  // v3 -> v4: every duty starts fresh. A history curated on an earlier duty with new lines waiting follows the latest paste
+  // (the old version is kept as prevHx for reference).
+  if((s.version || 1) < 4) for(const p of Object.values(s.patients)) if(p.curated && (p.rawNew || []).length && !p.curatedOn) followLatestHistory(p);
   I = keepI;
-  s.version = 3;
+  s.version = 4;
   return s;
 }
 function loadIcu(){ let s = null; try{ s = JSON.parse(localStorage.getItem(ICU_KEY)); }catch(e){} return migrateIcu(s); }
@@ -211,32 +214,23 @@ function icuMeds(meds){
     pressors:bp.map(m => ({name:medName(m), recipe:drugRecipe(m)})), abxList:(groups.abx || []).map(medName)};
 }
 const icuAuto = meds => { const r = icuMeds(meds); return {...r.auto, pressors:r.pressors}; };
-// New / stopped since the meds of the previous import (by drug name).
-function medChanges(p){
-  if(!p.medsPrev) return {added:[], stopped:[]};
-  const now = icuMeds(p.meds).active.map(medName), before = icuMeds(p.medsPrev).active.map(medName);
-  return {added:[...new Set(now.filter(n => !before.includes(n)))], stopped:[...new Set(before.filter(n => !now.includes(n)))]};
-}
-
-// ---------- bedside fields: carried over from whatever was written last ----------
-//  set      the last value written (any shift; `since` = when)
-//  changed  BP / IVF / Abx whose meds changed after it was written: shows the value from the meds, prev = the old text
-//  auto     never written: the value from the meds
+// ---------- bedside fields: each duty starts fresh ----------
+// The shift being looked at. Fields and pump rates written on another day are only a reference ("上次"), not output.
+let FIELD_D = null;
+const fieldDay = () => FIELD_D || shiftDates().slice(-1)[0] || shiftDate();
+//  set    written in this shift
+//  auto   BP / IVF / Abx not written in this shift: from today's meds
 //  empty
-function icuField(p, f){
-  const h = (p.fields || {})[f], med = ICU_MED_FIELDS.includes(f), auto = med ? icuAuto(p.meds)[f] : '';
-  if(h){
-    if(med && (h.auto || '') !== auto) return {v:auto, state:'changed', since:h.d, prev:h.v};
-    return {v:h.v, state:'set', since:h.d};
-  }
-  if(auto) return {v:auto, state:'auto', since:null};
-  return {v:'', state:'empty', since:null};
+//  old = {v, d}: what was written on an earlier day, used only once the user confirms it
+function icuField(p, f, d = fieldDay()){
+  const h = (p.fields || {})[f], auto = ICU_MED_FIELDS.includes(f) ? icuAuto(p.meds)[f] : '';
+  if(h && h.d === d) return {v:h.v, state:'set', since:h.d};
+  const old = h && h.v ? {v:h.v, d:h.d} : null;
+  return auto ? {v:auto, state:'auto', since:null, old} : {v:'', state:'empty', since:null, old};
 }
 function icuSetField(p, f, d, v){
-  if(v === undefined) v = icuField(p, f).v;
-  const rec = {v:String(v || '').trim(), d};
-  if(ICU_MED_FIELDS.includes(f)) rec.auto = icuAuto(p.meds)[f];
-  p.fields = {...p.fields, [f]:rec};
+  if(v === undefined) v = icuField(p, f, d).v;
+  p.fields = {...p.fields, [f]:{v:String(v || '').trim(), d}};
 }
 // GCS from three taps: E 1-4, V 1-5 / E (intubated) / T (tracheostomy), M 1-6
 const gcsText = (e, v, m) => `E${e || ''}V${v === 'E' ? 'e' : v || ''}M${m || ''}`;
@@ -283,10 +277,18 @@ function curateWith(p, draft){
   p.hx = draft.phx ?? p.hx;
   p.items = (draft.items || []).map(x => ({id:uid(), t:x.t, cc:!!x.cc}));
   if(draft.abx && !(p.fields || {}).abx) p.abxNote = draft.abx;
-  p.curated = true;
+  p.curated = true; p.curatedOn = shiftDate();
   p.rawSeen = [...new Set([...(p.rawSeen || []), ...(p.raw || []).map(x => normLine(x.t))])];
   p.rawNew = [];
 }
+// A history curated on an earlier duty whose problem list has changed: start again from the latest paste.
+function followLatestHistory(p){
+  p.prevHx = {d:p.curatedOn || '', headline:p.headline, hx:p.hx, items:p.items};
+  const h = historyFromRawLines(p.raw);
+  Object.assign(p, {items:h.items, hx:h.hx, headline:'', curated:false, draft:false, rawNew:[], rawSeen:(p.raw || []).map(x => normLine(x.t))});
+}
+// The line that says what the patient is in for: the headline, else the CC or the first problem.
+const headOf = p => p.headline || (((p.items || []).find(x => x.cc) || (p.items || [])[0] || {}).t || '').split('\n')[0];
 function markRawSeen(p, lines){ p.rawSeen = [...new Set([...(p.rawSeen || []), ...lines.map(normLine)])]; p.rawNew = (p.rawNew || []).filter(l => !lines.map(normLine).includes(normLine(l.t))); }
 
 // ---------- the ICU's own problem-list export ----------
@@ -346,6 +348,7 @@ function parseIcuHandoff(text){
 // The problem list can also be typed or pasted right under a patient's TeamPro meds (as in the urology app):
 // those lines come back as the block's notes and are read the same way.
 function parseIcuText(text){
+  text = String(text || '').replace(/\r/g, '').replace(/\n[ \t]*(\)[^\n]*)/g, '$1');   // a line broken before its ")" is one line
   const tp = parseTeamPro(text, {icu:true}), ho = parseIcuHandoff(text);
   for(const q of tp.pts){
     icuNormalizeMeds(q.meds);
@@ -399,6 +402,10 @@ function applyIcuImport(plan, outMrns, d){
     }
     if(q.handoff){
       p.raw = rawLines(q);
+      if(p.curated && (p.curatedOn || '') !== d){   // curated on an earlier duty: if the list changed, follow this paste
+        const seen = new Set(p.rawSeen || []);
+        if(p.raw.some(x => !seen.has(normLine(x.t)))) followLatestHistory(p);
+      }
       if(!p.curated){   // nobody has curated it yet: it simply follows the latest HIS text
         const h = historyFromRaw(q); p.items = h.items; p.hx = h.hx;
         p.rawSeen = p.raw.map(x => normLine(x.t)); p.rawNew = [];
@@ -408,8 +415,8 @@ function applyIcuImport(plan, outMrns, d){
         const known = new Set((p.rawNew || []).map(x => normLine(x.t)));
         p.rawNew = [...(p.rawNew || []), ...fresh.filter(x => !known.has(normLine(x.t)))];
       }
-      if(q.ivf && !(p.fields || {}).ivf) icuSetField(p, 'ivf', d, q.ivf);
-      if(q.feeding && !(p.fields || {}).feeding) icuSetField(p, 'feeding', d, q.feeding);
+      if(q.ivf && icuField(p, 'ivf', d).state !== 'set') icuSetField(p, 'ivf', d, q.ivf);
+      if(q.feeding && icuField(p, 'feeding', d).state !== 'set') icuSetField(p, 'feeding', d, q.feeding);
     }
   }
   for(const mrn of outMrns || []){ const p = I.patients[mrn]; if(p) p.out = d; }
@@ -439,31 +446,6 @@ function icuRoster(d){
   return ICU_BEDS[snap.type].map(bed => { const mrn = snap.beds[bed]; return {bed, p:(mrn && I.patients[mrn]) || null}; });
 }
 // Changes since the last imported shift of the same type (same beds).
-function icuChanges(d){
-  const cur = I.shifts[d]; if(!cur) return null;
-  const pd = Object.keys(I.shifts).filter(k => k < d && I.shifts[k].type === cur.type).sort().pop();
-  if(!pd) return null;
-  const prev = I.shifts[pd];
-  const where = snap => { const m = {}; for(const [b, mrn] of Object.entries(snap.beds)) m[mrn] = b; return m; };
-  const A = where(prev), B = where(cur);
-  const res = {since:pd, admitted:[], out:[], moved:[], abx:[], pressors:[]};
-  for(const [mrn, bed] of Object.entries(B)){
-    if(!(mrn in A)){ res.admitted.push({mrn, bed}); continue; }
-    if(A[mrn] !== bed) res.moved.push({mrn, from:A[mrn], to:bed});
-    const ab = prev.abx[mrn] || [], bb = cur.abx[mrn] || [];
-    const added = bb.filter(x => !ab.includes(x)), stopped = ab.filter(x => !bb.includes(x));
-    if(added.length || stopped.length) res.abx.push({mrn, bed, added, stopped});
-    const pa = prev.pressors[mrn] || [], pb = cur.pressors[mrn] || [];
-    const pr = {mrn, bed,
-      added: pb.filter(x => !pa.some(y => y.name === x.name)).map(x => x.name),
-      stopped: pa.filter(x => !pb.some(y => y.name === x.name)).map(x => x.name),
-      changed: pb.filter(x => pa.some(y => y.name === x.name && y.recipe !== x.recipe)).map(x => x.name)};
-    if(pr.added.length || pr.stopped.length || pr.changed.length) res.pressors.push(pr);
-  }
-  for(const [mrn, bed] of Object.entries(A)) if(!(mrn in B)) res.out.push({mrn, bed});
-  return res;
-}
-
 // ---------- the two outputs ----------
 const sexAge = p => `${p.age ?? ''}${p.sex || ''}`;
 // One bed in the handoff-note format.
@@ -478,12 +460,12 @@ function bedNote(p, opts){
   const vs = opts && opts.d ? vsLine(p, opts.d) : null;
   if(vs && !vs.old) L.push(`V/S: ${vs.text} (${vs.at})`);
   for(const [f, label] of ICU_FIELDS){
-    const v = fieldOut(p, f).v;
+    const v = fieldOut(p, f, opts && opts.d).v;
     if(f === 'bp' && !v) continue;
     if(f === 'other'){ if(v) L.push(v); continue; }
     if(v || (opts && opts.blanks)) L.push(`${label}: ${v}`);
   }
-  const key = keyWithRates(p); if(key) L.push(`重點藥物: ${key}`);
+  const key = keyWithRates(p, opts && opts.d); if(key) L.push(`重點藥物: ${key}`);
   if(m.eye && !(opts && opts.handoff)) L.push(`眼藥: ${m.eye}`);
   if(m.temp) L.push(`今日臨時: ${m.temp}`);
   return L.join('\n');
@@ -492,17 +474,14 @@ function fullNote(d){
   const r = icuRoster(d) || [];
   return `<${d.replace(/-/g, '')} Update>\n\n` + r.map(x => x.p ? bedNote(x.p, {blanks:true, d}) : `[${x.bed}] 空床`).join('\n\n') + '\n';
 }
-// The TeamPro handoff: one entry per occupied bed; untouched beds say Stationary condition.
-// New = not on the list at the previous shift of the same beds (on the very first import nobody counts as new).
-function isNewPatient(p, d){ const c = icuChanges(d); return !!(c && c.admitted.some(x => x.mrn === p.mrn)); }
-// A bed sent in full already carries its headline in the note below, so its default line is just "New patient."
-const defaultHandoff = (p, d, full) => isNewPatient(p, d) ? (full ? 'New patient.' : `New patient. ${p.headline || ''}`.trim()) : 'Stationary condition';
-// Which beds go to the next shift in full: new patients unless the user says otherwise; the choice is kept per shift.
-function handoffFull(p, d){ const v = (p.hoFull || {})[d]; return v == null ? isNewPatient(p, d) : !!v; }
+// The TeamPro handoff: one entry per occupied bed; beds with nothing written say Stationary condition.
+const defaultHandoff = () => 'Stationary condition';
+// Which beds go to the next shift in full: chosen per shift (short by default).
+function handoffFull(p, d){ return !!(p.hoFull || {})[d]; }
 function setHandoffFull(p, d, on){ p.hoFull = {...(p.hoFull || {}), [d]:!!on}; }
 function handoffLine(p, d, full = handoffFull(p, d)){
   const own = (p.handoff || {})[d];
-  return own && own.trim() ? own.trim() : defaultHandoff(p, d, full);
+  return own && own.trim() ? own.trim() : defaultHandoff();
 }
 // In bed order; a bed in full is its handoff line, then its note (no blank fields, no eye drops), set off by blank lines.
 function teamProText(d){
@@ -528,7 +507,7 @@ function saveTeamProText(d, text){
   for(const x of r){
     if(!x.p || !(x.bed in byBed)) continue;
     const t = byBed[x.bed].join('\n').trim();
-    if(t === defaultHandoff(x.p, d, true) || t === defaultHandoff(x.p, d, false)) delete x.p.handoff[d]; else x.p.handoff = {...x.p.handoff, [d]:t};
+    if(t === defaultHandoff()) delete x.p.handoff[d]; else x.p.handoff = {...x.p.handoff, [d]:t};
   }
 }
 
@@ -603,9 +582,10 @@ function pumpDrips(meds){
   });
 }
 const rateKey = m => medName(m);
-const rateNow = (p, key) => { const a = ((p.rates || {})[key] || []); return a[a.length - 1] || null; };
-const dripOff = (p, key) => { const r = rateNow(p, key); return !!r && +r.v === 0; };   // turned down to 0 on the pump
+const rateNow = (p, key) => { const a = ((p.rates || {})[key] || []); return a[a.length - 1] || null; };   // any day (shown as 上次)
 const ratesOn = (p, key, d) => ((p.rates || {})[key] || []).filter(x => x.d === d);
+const rateOn = (p, key, d = fieldDay()) => { const a = ratesOn(p, key, d); return a[a.length - 1] || null; };   // this shift only
+const dripOff = (p, key, d = fieldDay()) => { const r = rateOn(p, key, d); return !!r && +r.v === 0; };   // turned down to 0 on the pump
 function setRate(p, key, d, at, v){
   v = String(v || '').replace(/[^\d.]/g, ''); if(!v) return;
   const a = [...((p.rates || {})[key] || []), {v, at, d}].slice(-RATES_KEEP);
@@ -621,21 +601,21 @@ function withRate(recipe, v){
   return [r, `run ${v}ml/hr`].filter(Boolean).join(' ');
 }
 // BP from the meds, with the latest pump rates.
-function bpWithRates(p){
+function bpWithRates(p, d = fieldDay()){
   const m = icuMeds(p.meds), drips = new Set(pumpDrips(p.meds).map(rateKey));
   const bp = (m.groups.bp || []).filter(x => !/nicardipine|nitroglycerin/.test(pressorOf(x)) || ['IRRE','CONT'].includes(x.f));
-  return bp.filter(x => !(drips.has(rateKey(x)) && dripOff(p, rateKey(x))))
-    .map(x => { const k = rateKey(x), r = drips.has(k) ? rateNow(p, k) : null; return [medName(x), withRate(drugRecipe(x), r && r.v)].filter(Boolean).join(' '); }).join(' + ');
+  return bp.filter(x => !(drips.has(rateKey(x)) && dripOff(p, rateKey(x), d)))
+    .map(x => { const k = rateKey(x), r = drips.has(k) ? rateOn(p, k, d) : null; return [medName(x), withRate(drugRecipe(x), r && r.v)].filter(Boolean).join(' '); }).join(' + ');
 }
 // What a field shows / copies: BP that still comes from the meds gets the pump rates.
-function fieldOut(p, f){
-  const v = icuField(p, f);
-  return f === 'bp' && (v.state === 'auto' || v.state === 'changed') ? {...v, v:bpWithRates(p)} : v;
+function fieldOut(p, f, d = fieldDay()){
+  const v = icuField(p, f, d);
+  return f === 'bp' && v.state === 'auto' ? {...v, v:bpWithRates(p, d)} : v;
 }
 // 重點藥物 with the latest pump rate after each drip.
-function keyWithRates(p){
+function keyWithRates(p, d = fieldDay()){
   const m = icuMeds(p.meds), drips = new Set(pumpDrips(p.meds).map(rateKey));
-  return MED_GROUPS.filter(g => g[3] === 'key').flatMap(g => m.groups[g[0]] || []).filter(x => !(drips.has(rateKey(x)) && dripOff(p, rateKey(x)))).map(x => { const r = drips.has(rateKey(x)) ? rateNow(p, rateKey(x)) : null; return medLabel(x) + (r ? ` [${r.v}ml/hr]` : ''); }).join(', ');
+  return MED_GROUPS.filter(g => g[3] === 'key').flatMap(g => m.groups[g[0]] || []).filter(x => !(drips.has(rateKey(x)) && dripOff(p, rateKey(x), d))).map(x => { const r = drips.has(rateKey(x)) ? rateOn(p, rateKey(x), d) : null; return medLabel(x) + (r ? ` [${r.v}ml/hr]` : ''); }).join(', ');
 }
 
 // O2 shown on the list only when the demand is high.
@@ -712,6 +692,113 @@ function vsLine(p, d){
   if(t) parts.push(`T ${t.t}°C`);
   const at = m ? m.at : t.at;
   return {text:parts.join(' · '), at, d:(m || t).d, old};
+}
+
+// ---------- Lab: p.labs = {date: {key: value}}, p.labHL = {date: {key: 'H'|'L'}} (flags read from the report photo) ----------
+// Keys and reference ranges come from the urology app's LAB_KEYS (core.js); other items keep their own name.
+const LAB_ORDER = ['Hb','WBC','Plt','Na','K','BUN','Crea','CRP','Lac','INR','BilT','AST','ALT','Alb'];
+const LAB_KEEP = 20;
+const icuLabLabel = k => (LAB_KEYS.find(x => x[0] === k) || [k, k])[1];
+function addLabs(p, date, vals, flags){
+  const v = Object.fromEntries(Object.entries(vals || {}).filter(([, x]) => x != null && x !== '' && !isNaN(+x)).map(([k, x]) => [k, +x]));
+  if(!Object.keys(v).length) return 0;
+  p.labs = {...(p.labs || {}), [date]:{...((p.labs || {})[date] || {}), ...v}};
+  if(flags && Object.keys(flags).length) p.labHL = {...(p.labHL || {}), [date]:{...((p.labHL || {})[date] || {}), ...flags}};
+  const ds = Object.keys(p.labs).sort(); for(const x of ds.slice(0, -LAB_KEEP)){ delete p.labs[x]; if(p.labHL) delete p.labHL[x]; }
+  return Object.keys(v).length;
+}
+function removeLabs(p, date){ if(p.labs) delete p.labs[date]; if(p.labHL) delete p.labHL[date]; }
+function labFlagIcu(p, date, k){
+  const hl = ((p.labHL || {})[date] || {})[k]; if(hl) return hl;
+  const def = LAB_KEYS.find(x => x[0] === k), v = ((p.labs || {})[date] || {})[k];
+  if(!def || v == null) return '';
+  return def[2] != null && v < def[2] ? 'L' : def[3] != null && v > def[3] ? 'H' : '';
+}
+// The latest draw on or before d; every item with the value of the draw before it.
+function labTrend(p, d){
+  const ds = Object.keys(p.labs || {}).filter(x => x <= d).sort(), ld = ds.pop(); if(!ld) return null;
+  const cur = p.labs[ld], keys = [...LAB_ORDER.filter(k => k in cur), ...Object.keys(cur).filter(k => !LAB_ORDER.includes(k))];
+  return {d:ld, items:keys.map(k => { const pd = [...ds].reverse().find(x => p.labs[x][k] != null);
+    return {k, l:icuLabLabel(k), v:cur[k], prev:pd ? p.labs[pd][k] : null, pd:pd || null, f:labFlagIcu(p, ld, k)}; })};
+}
+function labText(p, d){
+  const t = labTrend(p, d); if(!t) return '';
+  return t.items.map(x => `${x.l} ${x.prev != null && x.prev !== x.v ? x.prev + '→' : ''}${x.v}`).join(', ') + (t.d !== d ? ` (${md(t.d)})` : '');
+}
+// The photo reader: same screen and keys as the urology app.
+const ICU_LAB_SCHEMA = {type:'object', additionalProperties:false, required:['mrn','results'], properties:{
+  mrn:{type:'string'}, results:{type:'array', items:{type:'object', additionalProperties:false, required:['date','values'], properties:{
+    date:{type:'string'}, values:{type:'array', items:{type:'object', additionalProperties:false, required:['key','value','flag'],
+      properties:{key:{type:'string'}, value:{type:'number'}, flag:{type:'string', enum:['H','L','']}}}}}}}}};
+const ICU_LAB_SYSTEM = `你負責從台灣長庚醫院 HIS「檢驗報告」畫面的照片中擷取檢驗數值（ICU 病人）。
+指定項目對應的 key：WBC, Hb (Hemoglobin), Plt (Platelets), CRP, BUN, Crea (血液 Creatinine，不是尿液), Na, K, AST (GOT), ALT (GPT), ALKP, GGT, BilT (Total Bilirubin), BilD (Direct Bilirubin), Alb (Albumin), INR (不是 P.T 秒數), Lac (Lactate)。
+畫面上其他有數值的項目（例如 pH、PaCO2、PaO2、HCO3、PCT、Troponin、Mg、Ca、P、Ammonia、Glucose、Lipase、ANC）也要列出，key 用畫面上的項目名稱（簡短，去掉單位與檢體）。
+每一欄是一次抽血（欄位標題如 20261230 0456）。每個有數值的日期各輸出一筆，date 用 YYYY-MM-DD；同一天多個時間欄位時逐項合併，取時間較晚的值。
+value 只填數字（去掉 H/L）；畫面標 H 的 flag 填 "H"、標 L 的填 "L"，沒有標記填 ""。沒有出現的項目不要列。
+mrn：畫面上看得到的病歷號（只要數字），看不到填空字串。只填畫面上確實看得到的數字，不要推測。`;
+// {mrn, results} -> saved draws; returns {n, dates, mrnBad}
+function labsFromPhoto(p, res){
+  const mrnBad = !!(res.mrn && String(res.mrn).replace(/\D/g, '') && String(res.mrn).replace(/\D/g, '') !== p.mrn);
+  if(mrnBad) return {n:0, dates:[], mrnBad};
+  let n = 0; const dates = [];
+  for(const r of res.results || []){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(r.date || '')) continue;
+    const vals = {}, fl = {};
+    for(const x of r.values || []){ const k = labKey(x.key); if(!k) continue; vals[k] = x.value; if(x.flag) fl[k] = x.flag; }
+    const c = addLabs(p, r.date, vals, fl); if(c){ n += c; dates.push(r.date); }
+  }
+  return {n, dates, mrnBad};
+}
+// One typed or dictated line ("Hb 12.4 WBC 11.2 BUN/Cr 22/0.9") for draw date d; names the app didn't know are returned.
+function labsFromLine(p, d, text){
+  const got = parseLabSpeech(text, (I.settings || {}).labAlias), vals = {}, unknown = [];
+  for(const x of got){ if(x.k) vals[x.k] = x.v; else if(x.raw) unknown.push(`${x.raw} ${x.v}`); }
+  return {n:addLabs(p, d, vals), unknown};
+}
+
+// ---------- the handoff window: one card per bed, in the order the user speaks ----------
+const vnum = s => parseFloat(String(s || '').replace(/[^\d.]/g, ''));
+// This shift's latest monitor reading and T; stable = nothing out of range and no "?".
+function vsStatus(p, d){
+  const sh = (p.vitals || []).filter(e => e.d === d); if(!sh.length) return null;
+  const m = [...sh].reverse().find(e => e.hr || e.rr || e.spo2 || e.bp), t = [...sh].reverse().find(e => e.t), bad = [];
+  if(m){
+    if(/\?/.test([m.hr, m.rr, m.spo2, m.bp].join(''))) bad.push('?');
+    const hr = vnum(m.hr), rr = vnum(m.rr), sp = vnum(m.spo2), sb = vnum(String(m.bp || '').split('/')[0]);
+    if(hr && (hr < 50 || hr > 120)) bad.push('HR');
+    if(rr && (rr < 8 || rr > 30)) bad.push('RR');
+    if(sp && sp < 92) bad.push('SpO2');
+    if(sb && (sb < 90 || sb > 180)) bad.push('BP');
+  }
+  if(t){ const tv = vnum(t.t); if(tv >= 38 || tv < 35.5) bad.push('T'); }
+  const vs = vsLine(p, d);
+  return {stable:!bad.length, bad, text:vs.text, at:vs.at};
+}
+// A culture result or a named organism anywhere in the Abx line or the history: not empirical.
+const ICU_CULTURE_RE = /\b[A-Za-z]{1,4}\/C\b|culture|\bcul\b|bacteremia|\bMDR|MRSA|VRE|\bCR[A-Z]{1,4}\b|E\.?\s?coli|klebsiella|\bKP\b|pseudomonas|\bPsA\b|acinetobacter|\bAB\b|enterococ|enterobacter|staphylococ|streptococ|candida|serratia|proteus/i;
+// [label, text, cls] rows; empty rows stay so the card shows what is still missing.
+function handoffRows(p, d){
+  const R = [], cc = p.items.filter(x => x.cc), pr = p.items.filter(x => !x.cc), hist = [...cc, ...pr].map(x => x.t).join('\n');
+  const fo = f => fieldOut(p, f, d).v;
+  if(hist) R.push(['病史', hist, '']);
+  if(p.hx) R.push(['Phx', p.hx, 'sub']);
+  const vs = vsStatus(p, d);
+  R.push(['V/S', vs ? (vs.stable ? `Stable（${vs.text}，${vs.at}）` : `${vs.text}（${vs.at}）`) : '', vs && !vs.stable ? 'bad' : '']);
+  R.push(['意識', [fo('gcs'), fo('o2')].filter(Boolean).join('　'), '']);
+  if(fo('bp')) R.push(['升壓劑', fo('bp'), '']);
+  R.push(['Feeding', fo('feeding'), '']);
+  if(fo('ivf')) R.push(['IVF', fo('ivf'), '']);
+  const abx = fo('abx');
+  if(abx) R.push(['Abx', abx + (ICU_CULTURE_RE.test(abx + '\n' + hist) ? '' : '（empirical）'), 'abx']);
+  R.push(['Lab', labText(p, d), '']);
+  const ho = ((p.handoff || {})[d] || '').trim(); if(ho) R.push(['交班', ho, 'ho']);
+  if(fo('other')) R.push(['其他', fo('other'), '']);
+  return R;
+}
+const handoffHead = p => `[${p.bed}] ${sexAge(p)} ${p.name}${p.headline ? '  ' + p.headline : ''}${p.dnr ? '  ' + p.dnr : ''}`;
+function handoffText(d){
+  const r = (icuRoster(d) || []).filter(x => x.p), type = icuTypeName((I.shifts[d] || {}).type);
+  return `<${md(d)} ${type} 交班>\n\n` + r.map(x => [handoffHead(x.p), ...handoffRows(x.p, d).filter(y => y[1]).map(([k, v]) => `${k}: ${v.replace(/\n/g, '\n    ')}`)].join('\n')).join('\n\n') + '\n';
 }
 
 // ---------- iCloud sync (same scheme as the 查房 app: per item, last change wins) ----------
