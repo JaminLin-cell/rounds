@@ -491,6 +491,9 @@ pre.raw{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,M
 .labv .bad b,.labv .bad small:last-child{color:#dc2626}
 .labh{margin-top:6px}
 .sexhint{color:#dc2626;font-size:12px}
+.pend{color:#b45309;font-weight:600}
+.hrw.pend .v{color:#b45309}
+.dsel{width:auto;padding:4px 8px;font-size:13px;margin-left:4px}
 #printArea{display:none}
 @media print{
   body > *:not(#printArea){display:none !important}
@@ -813,6 +816,7 @@ function viewSheet(){
       ${historyHtml(p, true)}
       ${(() => { const vs = vsLine(p, d); return vs && !vs.old ? `<div class="ln"><span class="k">V/S</span><span class="lv">${esc(vs.text)} <span class="since">${esc(vs.at)}</span></span></div>` : ''; })()}
       ${ICU_FIELDS.map(([f, l]) => fieldHtml(p, f, l, true)).join('')}
+      ${culturesLine(p, d) ? `<div class="ln"><span class="k">Culture</span><span class="pw">${esc(culturesLine(p, d))}</span></div>` : ''}
       ${m.key ? `<div class="ln km"><span class="k">重點</span><span>${esc(keyWithRates(p))}</span></div>` : ''}
       ${m.temp ? `<div class="ln km"><span class="k">臨時</span><span>${esc(m.temp)}</span></div>` : ''}
       ${ho ? `<div class="ln hoL"><span class="k">交班</span><span class="pw">${esc(ho)}</span></div>` : ''}
@@ -944,6 +948,11 @@ function viewBed(mrn){
     <form class="addline" data-form="lab"><input name="t" placeholder="🎤 唸或打：Hb 13.1 WBC 12 K 4.2" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><button class="btn sm sec">存</button></form>
     ${lds.length ? `<details class="labh"><summary class="small muted">全部 ${lds.length} 次</summary>${lds.map(x => `<div class="pb"><span class="grow small"><b>${md(x)}</b> ${Object.entries(p.labs[x]).map(([k, v]) => `${esc(icuLabLabel(k))} ${v}`).join(', ')}</span><button class="xb" data-labdel="${x}" aria-label="刪除">×</button></div>`).join('')}</details>` : ''}
   </div>`;
+  // cultures
+  const cul = culturesOf(p, d);
+  html += `<div class="card"><h2>Culture<span class="sp"></span><button data-culadd>＋ 新增</button></h2>
+    ${cul.length ? cul.map(c => `<div class="fr" data-cul="${c.id}"><span class="fl">${esc(c.site)}</span><div class="fv">${md(c.d)}　${c.org ? `<b>${esc(c.org)}</b>` : '<span class="pend">pending</span>'}${c.note ? ` <span class="small muted">${esc(c.note)}</span>` : ''}</div></div>`).join('') : '<div class="small faint">還沒有培養紀錄</div>'}
+  </div>`;
   // handoff for TeamPro
   html += `<div class="card"><h2>交班事項 ${md(d)}</h2>
     <div class="fr" data-ho><div class="fv pw">${ho ? esc(ho) : `<span class="faint">${esc(handoffLine(p, d))}（沒寫的話）</span>`}</div></div>
@@ -972,6 +981,8 @@ function viewBed(mrn){
     if(t.closest('[data-picker]')){ bedPicker(roster, mrn); return; }
     const keep = t.closest('[data-keep]'); if(keep){ const f = keep.dataset.keep, v = icuField(p, f, d); act(`${p.bed} ${fieldLabel(f)} 沿用上次`, () => icuSetField(p, f, d, v.old.v), {toast:false}); return; }
     if(t.closest('[data-keepall]')){ act(`${p.bed} 沿用上次的 Bedside`, () => { for(const [f] of ICU_FIELDS){ const v = icuField(p, f, d); if(v.state !== 'set' && v.old && v.old.v !== v.v) icuSetField(p, f, d, v.old.v); } }); return; }
+    if(t.closest('[data-culadd]')){ editCulture(p, d, null); return; }
+    const cu = t.closest('[data-cul]'); if(cu){ editCulture(p, d, cu.dataset.cul); return; }
     const ld = t.closest('[data-labdel]'); if(ld){ act(`已刪除 ${md(ld.dataset.labdel)} 的 Lab`, () => removeLabs(p, ld.dataset.labdel)); return; }
     const fr = t.closest('[data-field]'); if(fr){ openField(p, fr.dataset.field, d); return; }
     const sx = t.closest('[data-sex]'); if(sx){ act(`${p.bed} 性別`, () => { p.sex = p.sex === sx.dataset.sex ? '' : sx.dataset.sex; }, {toast:false}); return; }
@@ -998,6 +1009,42 @@ function viewBed(mrn){
       if(!r.n) toast(r.unknown.length ? `聽不懂：${r.unknown.join('、')}` : '沒有讀到數值'); else toast(`已存 ${r.n} 項${r.unknown.length ? `（沒存：${r.unknown.join('、')}）` : ''}`); return; }
     if(f.dataset.form === 'ho') act('已加入交班事項', () => { const cur = (p.handoff || {})[d]; p.handoff = {...p.handoff, [d]:[cur, v].filter(Boolean).join('. ')}; }, {toast:false});
   };
+}
+// One culture: site, date sent, result (pending / No growth / organisms), a note such as the sensitivity.
+function editCulture(p, d, id){
+  const c = id ? (p.cultures || []).find(x => x.id === id) : null;
+  const st = {site:c ? c.site : '', d:c ? c.d : d, res:c && c.org ? c.org.split(/\s*,\s*/) : ['pending']};
+  const days = [0, 1, 2, 3].map(n => addDays(d, -n)), bugs = optList('bug').filter(x => x !== 'pending');
+  const chip = (k, v, on, label) => `<button class="chip ${on ? 'on' : ''}" data-k="${k}" data-v="${esc(v)}">${esc(label || v)}</button>`;
+  sheet(`<h3>${esc(p.bed)} Culture<span class="sp"></span><button class="ib" data-close>取消</button></h3>
+    <div class="slbl">部位</div><div class="chips" data-box="site">${optList('site').map(x => chip('site', x, x === st.site)).join('')}<button class="chip add" data-addopt="site">＋</button></div>
+    <div class="slbl">送檢日</div><div class="chips" data-box="d">${days.map((x, i) => chip('d', x, x === st.d, i === 0 ? `今天 ${md(x)}` : md(x))).join('')}<input type="date" class="t dsel" data-dpick value="${days.includes(st.d) ? '' : st.d}"></div>
+    <div class="slbl">結果</div><div class="chips" data-box="res">${['pending', 'No growth', ...bugs].map(x => chip('res', x, st.res.includes(x))).join('')}${st.res.filter(x => !['pending', 'No growth', ...bugs].includes(x)).map(x => chip('res', x, true)).join('')}<button class="chip add" data-addopt="bug">＋</button></div>
+    <input class="t" data-note placeholder="備註，例：S: Tige; R: Mero" value="${esc(c ? c.note : '')}" autocomplete="off" style="margin-top:8px">
+    <div class="row2">${c ? '<button class="btn sec" data-del>刪除</button>' : ''}<button class="btn" data-ok>儲存</button></div>`, (el, close) => {
+      const mark = k => el.querySelectorAll(`[data-k="${k}"]`).forEach(b => b.classList.toggle('on', k === 'res' ? st.res.includes(b.dataset.v) : st[k] === b.dataset.v));
+      el.addEventListener('click', e => {
+        const b = e.target.closest('.chip[data-k]'); if(!b) return;
+        const k = b.dataset.k, v = b.dataset.v;
+        if(k === 'res'){
+          if(v === 'pending' || v === 'No growth') st.res = [v];
+          else { st.res = st.res.filter(x => x !== 'pending' && x !== 'No growth'); st.res = st.res.includes(v) ? st.res.filter(x => x !== v) : [...st.res, v]; if(!st.res.length) st.res = ['pending']; }
+        } else { st[k] = v; if(k === 'd') el.querySelector('[data-dpick]').value = ''; }
+        mark(k);
+      });
+      el.querySelector('[data-dpick]').onchange = e => { if(e.target.value){ st.d = e.target.value; mark('d'); } };
+      el.querySelectorAll('[data-addopt]').forEach(b => b.onclick = () => {
+        const k = b.dataset.addopt, val = (prompt(k === 'site' ? '新增部位（之後都會出現）' : '新增菌名（之後都會出現）') || '').trim(); if(!val) return;
+        I.opts = {...I.opts, [k]:[...new Set([...((I.opts || {})[k] || []), val])]}; save();
+        const nb = document.createElement('button'); nb.className = 'chip'; nb.dataset.k = k === 'site' ? 'site' : 'res'; nb.dataset.v = val; nb.textContent = val; b.before(nb); nb.click();
+      });
+      const del = el.querySelector('[data-del]'); if(del) del.onclick = () => { close(); act(`已刪除 ${c.site} 培養`, () => removeCulture(p, c.id)); };
+      el.querySelector('[data-ok]').onclick = () => {
+        if(!st.site){ toast('先點培養部位'); return; }
+        const rec = {site:st.site, d:st.d, org:st.res.includes('pending') ? '' : st.res.join(', '), note:el.querySelector('[data-note]').value.trim()};
+        close(); act(`${p.bed} ${rec.site} ${rec.org || 'pending'}`, () => c ? setCulture(p, c.id, rec) : addCulture(p, rec), {toast:false});
+      };
+    });
 }
 function editVitals(p, d){
   const list = vitalsOf(p, d).slice().reverse();
@@ -1141,10 +1188,8 @@ function openField(p, f, d){
     st.chips.abx = [...fromMeds];
     builder = `<div class="small muted">用藥裡的抗生素（點 ✎ 改成你習慣的名字，之後都會用這個名字）</div>
       <div class="chips" data-chips="abx" data-multi="1">${fromMeds.map(x => `<button class="chip on" data-v="${esc(x)}">${esc(x)}</button><button class="chip ren" data-ren="${esc(x)}">✎</button>`).join('') || '<span class="small faint">沒有</span>'}</div>
-      <div class="small muted" style="margin-top:8px">培養：先點部位，再點菌名，再按「加入」</div>
-      ${chips('site', optList('site'), [], false)}${chips('bug', optList('bug'), [], true)}
-      <div class="chips"><button class="chip add2" data-addcul>加入這筆培養</button></div><div class="small" data-culs></div>`;
-    compose = () => { const a = (st.chips.abx || []).join(' + '); const c = st.cultures.length ? ` (${st.cultures.join(', ')})` : ''; return a + c; };
+      <div class="small muted" style="margin-top:8px">培養結果請記在病人頁的「Culture」</div>`;
+    compose = () => (st.chips.abx || []).join(' + ');
   }
   sheet(`<h3>${esc(p.bed)} ${fieldLabel(f)}<span class="sp"></span><button class="ib" data-close>取消</button></h3>
     ${builder ? `<div class="bld">${builder}</div><div class="small faint" style="margin:6px 0 2px">點選會改寫下面的文字，最後還可以手動改</div>` : ''}
@@ -1185,15 +1230,6 @@ function openField(p, f, d){
         const chip = b.previousElementSibling; chip.dataset.v = val; chip.textContent = val; b.dataset.ren = val; upd();
         toast(`之後「${old}」都會寫成 ${val}`);
       });
-      const addc = el.querySelector('[data-addcul]');
-      if(addc) addc.onclick = () => {
-        const site = (st.chips.site || [])[0], bugs = st.chips.bug || [];
-        if(!site){ toast('先點培養部位'); return; }
-        st.cultures.push(`${site}: ${bugs.length ? bugs.join(', ') : 'pending'}`);
-        st.chips.site = []; st.chips.bug = [];
-        el.querySelectorAll('[data-chips="site"] .chip, [data-chips="bug"] .chip').forEach(x => x.classList.remove('on'));
-        el.querySelector('[data-culs]').textContent = st.cultures.join('；'); upd();
-      };
       const use = el.querySelector('[data-use]'); if(use) use.onclick = () => { ta.value = m.auto[f]; };
       el.querySelector('[data-clear]').onclick = () => { ta.value = ''; ta.focus(); };
       el.querySelector('[data-ok]').onclick = () => { close(); act(`${p.bed} ${fieldLabel(f)} 已儲存`, () => icuSetField(p, f, d, ta.value), {toast:false}); };
